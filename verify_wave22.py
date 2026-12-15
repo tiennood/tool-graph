@@ -70,7 +70,9 @@ def case_conformal_monitor_and_cli(cli_env: dict[str, str]) -> dict:
 
 def case_v100_packaging_docker_and_docs() -> dict:
     pyproj = tomllib.loads((HERE / "pyproject.toml").read_text(encoding="utf-8"))
-    ver_ok = (pyproj.get("project") or {}).get("version") == "1.0.0"
+    ver_str = str((pyproj.get("project") or {}).get("version") or "")
+    parts = [int(x) for x in ver_str.split(".")[:3] if x.isdigit()]
+    ver_ok = len(parts) >= 3 and tuple(parts) >= (1, 0, 0)
 
     dockerfile = HERE / "Dockerfile"
     df_txt = dockerfile.read_text(encoding="utf-8") if dockerfile.is_file() else ""

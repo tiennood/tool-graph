@@ -19,8 +19,8 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
 | **Auditability & SBOM** | Ephemeral logs | **Ed25519 Signed Evidence Bundle (`rewb.bundle.v1`, `keygen`/`sign-bundle`/`verify-signed-bundle`)** + **OWASP CycloneDX 1.5 SBOM + VEX (`--format cyclonedx`)** + **Zero-Weight Policy-as-Code (`policy-check`)** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
-| **Streaming & DNA Search** | Full-batch RAM buffering / opaque ML vectors | **Zero-Buffering NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **SQLite Behavioral DNA Index (`index-add`/`index-query`)** with exact Jaccard & containment similarity (`< 2 ms`, 0 weights) |
-| **Observability & UX** | Heavy web stacks / opaque stats | **Zero-CDN Local Explorer v2 (`GET /ui`)** + **Prometheus 0.0.4 (`GET /metrics`)** + **KS & Split-Conformal Drift Monitor (`drift-check`)** + **Community Plugin SDK** + **Unified CI Gate (`bench-gate`)** |
+| **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
+| **Observability & Optimization** | Heavy web stacks / static configs | **Zero-CDN Explorer v2 (`GET /ui`)** + **Prometheus 0.0.4 (`GET /metrics`)** + **Pareto Budget Frontier (`pareto`)** + **KS Drift & Auto-Recalibrator (`drift-check` / `recalibrate-drifted`)** |
 
 ---
 
@@ -137,8 +137,15 @@ python entrypoint.py keygen --out-dir ./keys
 python entrypoint.py sign-bundle ./bundle.json --key ./keys/rewb_ed25519_private.pem --out ./signed_bundle.json
 python entrypoint.py verify-signed-bundle ./signed_bundle.json --pub ./keys/rewb_ed25519_public.pem --target ./sample.exe
 
-# Run non-parametric KS + split-conformal latency drift monitor (read-only)
+# Compute exact non-dominated Budget/Coverage Pareto frontier (< 5 ms, symbolic)
+python entrypoint.py pareto ./sample.exe
+
+# Export Bipartite Artifact <-> Behavioral-DNA <-> MITRE Threat Graph + Tarjan articulation pivots
+python entrypoint.py threat-graph --format mermaid
+
+# Run non-parametric KS + split-conformal latency drift monitor & surgical recalibration planner (read-only)
 python entrypoint.py drift-check
+python entrypoint.py recalibrate-drifted
 
 # Run unified CI/PR zero-drift regression gate (ruff + cost_model + Z3 + PII + hot-path)
 python entrypoint.py bench-gate

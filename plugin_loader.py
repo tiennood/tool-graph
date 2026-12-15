@@ -75,6 +75,7 @@ CORE_NAMES = frozenset({
     "policy_engine.py", "cyclonedx_exporter.py",
     "ed25519_signer.py", "metrics_exporter.py",
     "conformal_monitor.py",
+    "pareto_frontier.py", "corpus_threat_graph.py", "ledger_recalibrator.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe

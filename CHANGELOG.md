@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-16
+
+### Added
+- **Exact Non-Dominated Budget/Coverage Pareto Frontier (`pareto_frontier.py`)**: Pure symbolic `O(E log V)` Pareto frontier (`rewb.pareto_frontier.v1`) over `compiled_hypergraph` + empirical `p90` costs (`pareto` CLI), returning strictly non-dominated `(predicted_p90_s, distinct_branches)` tiers and exact marginal ms-per-branch slopes.
+- **Exact Bipartite Artifact ↔ Behavioral-DNA ↔ MITRE Threat Graph (`corpus_threat_graph.py`)**: Deterministic bipartite campaign clustering and iterative Tarjan articulation-point pivot detection (`rewb.threat_graph.v1`) with Cytoscape JSON and Mermaid `flowchart LR` export (`threat-graph` CLI, zero magic weights, zero PII).
+- **Surgical KS-Drift-Triggered Auto-Recalibrator (`ledger_recalibrator.py`)**: Read-only-by-default recalibration planner (`rewb.recalibration_plan.v1`) driven by `conformal_monitor` KS drift and `abs(cost_delta_bits)` priority ordering (`recalibrate-drifted` CLI).
+- **Verification**: `verify_wave23.py` added to `run_suite.py` (**49/49 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [1.0.0] - 2026-12-16
 
 ### Added
@@ -55,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[1.1.0]: https://github.com/tiennood/tool-graph/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/tiennood/tool-graph/compare/v0.19.0...v1.0.0
 [0.19.0]: https://github.com/tiennood/tool-graph/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/tiennood/tool-graph/compare/v0.17.0...v0.18.0

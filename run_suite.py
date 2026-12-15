@@ -130,6 +130,8 @@ SUITE = [
     ("verify_wave21.py", []),
     # Wave 22 (v1.0.0): Non-Parametric KS + Split-Conformal Drift Monitor, Docker, ARCHITECTURE.md.
     ("verify_wave22.py", []),
+    # Wave 23 (v1.1.0): Pareto Frontier, Bipartite Threat Graph + Tarjan Pivots, Surgical Recalibrator.
+    ("verify_wave23.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

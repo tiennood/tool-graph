@@ -741,6 +741,21 @@ def main(argv: list[str]) -> int:
 
         return int(conformal_monitor.main(rest))
 
+    if cmd == "pareto":
+        import pareto_frontier  # noqa: PLC0415
+
+        return int(pareto_frontier._main(["pareto", *rest]))
+
+    if cmd == "threat-graph":
+        import corpus_threat_graph  # noqa: PLC0415
+
+        return int(corpus_threat_graph.main(rest))
+
+    if cmd == "recalibrate-drifted":
+        import ledger_recalibrator  # noqa: PLC0415
+
+        return int(ledger_recalibrator.main(rest))
+
     if cmd == "policy-check":
         import policy_engine  # noqa: PLC0415
 
