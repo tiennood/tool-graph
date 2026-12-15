@@ -19,7 +19,8 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
 | **Auditability** | Ephemeral logs | **Deterministic Offline Evidence Bundle (`rewb.bundle.v1`)**: canonical JSON + SHA-256/BLAKE3 Merkle integrity root verifiable offline byte-for-byte |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
-| **Local UX & Extensibility** | Heavy web stacks / ad-hoc scripts | **Zero-CDN Local Explorer (`GET /ui`)** on `127.0.0.1` + **Community Plugin SDK (`plugin-init` / `plugin-validate`)** enforcing AST & 0-truncation invariants |
+| **Streaming & DNA Search** | Full-batch RAM buffering / opaque ML vectors | **Zero-Buffering NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **SQLite Behavioral DNA Index (`index-add`/`index-query`)** with exact Jaccard & containment similarity (`< 2 ms`, 0 weights) |
+| **Local UX & Extensibility** | Heavy web stacks / ad-hoc scripts | **Zero-CDN Local Explorer (`GET /ui`)** on `127.0.0.1` + **Community Plugin SDK (`plugin-init` / `plugin-validate`)** + **Unified CI Gate (`bench-gate`)** |
 
 ---
 
@@ -115,8 +116,18 @@ python entrypoint.py scan-batch ./samples/* --daemon
 python entrypoint.py daemon status
 python entrypoint.py daemon stop
 
+# Zero-buffering NDJSON streaming triage (O(workers) RAM for 10,000+ paths)
+python entrypoint.py stream ./samples/*
+
+# Index & query persistent zero-weight Behavioral DNA (exact Jaccard & containment in < 2 ms)
+python entrypoint.py index-add ./sample.exe --label sample-v1
+python entrypoint.py index-query ./candidate.exe --top-k 10
+
 # Formally prove all Stage 1-3 kill-chain & verdict theorems in Z3 (~73 ms)
 python entrypoint.py verify-formal
+
+# Run unified CI/PR zero-drift regression gate (ruff + cost_model + Z3 + PII + hot-path)
+python entrypoint.py bench-gate
 
 # Scaffold & AST-validate a community plugin
 python entrypoint.py plugin-init my_analyzer pe --out ./my_plugins

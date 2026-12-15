@@ -656,6 +656,86 @@ def main(argv: list[str]) -> int:
         sys.stdout.flush()
         return 0 if report.get("valid") else 2
 
+    if cmd == "stream":
+        import streaming_pipeline  # noqa: PLC0415
+
+        return int(streaming_pipeline.main(rest))
+
+    if cmd == "index-add":
+        import behavioral_index  # noqa: PLC0415
+        import evidence_bundle  # noqa: PLC0415
+
+        target_files = []
+        label_val: str | None = None
+        auto_flag = False
+        i_idx = 0
+        while i_idx < len(rest):
+            tok = rest[i_idx]
+            if tok == "--label" and i_idx + 1 < len(rest):
+                label_val = rest[i_idx + 1]
+                i_idx += 2
+            elif tok == "--autonomous":
+                auto_flag = True
+                i_idx += 1
+            elif not tok.startswith("-"):
+                target_files.append(tok)
+                i_idx += 1
+            else:
+                i_idx += 1
+        if not target_files:
+            sys.stderr.write("index-add: missing <file>\n")
+            return 64
+        tpath = Path(target_files[0])
+        env = analyze(tpath, autonomous=auto_flag)
+        art_meta = evidence_bundle.hash_artifact(tpath)
+        rec = behavioral_index.index_scan_result(
+            env,
+            artifact_sha256=art_meta["sha256"],
+            label=label_val or tpath.name,
+            domain=env.get("route", {}).get("domain"),
+        )
+        sys.stdout.write(_fast_dumps(rec) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if cmd == "index-query":
+        import behavioral_index  # noqa: PLC0415
+
+        target_files = []
+        top_k = 10
+        min_jaccard = 0.0
+        auto_flag = False
+        q_idx = 0
+        while q_idx < len(rest):
+            tok = rest[q_idx]
+            if tok == "--top-k" and q_idx + 1 < len(rest):
+                top_k = int(rest[q_idx + 1])
+                q_idx += 2
+            elif tok == "--min-jaccard" and q_idx + 1 < len(rest):
+                min_jaccard = float(rest[q_idx + 1])
+                q_idx += 2
+            elif tok == "--autonomous":
+                auto_flag = True
+                q_idx += 1
+            elif not tok.startswith("-"):
+                target_files.append(tok)
+                q_idx += 1
+            else:
+                q_idx += 1
+        if not target_files:
+            sys.stderr.write("index-query: missing <file>\n")
+            return 64
+        env = analyze(target_files[0], autonomous=auto_flag)
+        matches = behavioral_index.query_similar(env, top_k=top_k, min_jaccard=min_jaccard)
+        sys.stdout.write(_fast_dumps({"count": len(matches), "matches": matches}) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if cmd == "bench-gate":
+        import benchmark_gate  # noqa: PLC0415
+
+        return int(benchmark_gate.main(rest))
+
     if cmd == "diff":
         import supply_chain_diff  # noqa: PLC0415
 

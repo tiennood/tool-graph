@@ -459,6 +459,39 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if self.path == "/scan_stream":
+            try:
+                import streaming_pipeline  # noqa: PLC0415
+
+                paths = body.get("paths")
+                if not isinstance(paths, list) or not all(isinstance(p, str) and p.strip() for p in paths):
+                    raise ValueError("missing required list[str] field 'paths'")
+                workers_raw = body.get("workers")
+                eff_workers = int(workers_raw) if workers_raw is not None else None
+                autonomous = bool(body.get("autonomous", True))
+                corr_win = int(body.get("correlate_window", 64))
+                inc_cf = bool(body.get("include_counterfactual", False))
+                self.close_connection = True
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                for ndjson_line in streaming_pipeline.stream_triage_ndjson(
+                    paths,
+                    workers=eff_workers,
+                    autonomous=autonomous,
+                    correlate_window=corr_win,
+                    include_counterfactual=inc_cf,
+                    use_daemon=False,
+                ):
+                    self.wfile.write(ndjson_line.encode("utf-8"))
+                    self.wfile.flush()
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         if self.path == "/explain":
             try:
                 import counterfactual_explainer  # noqa: PLC0415

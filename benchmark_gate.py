@@ -1,0 +1,324 @@
+"""benchmark_gate.py -- Unified Zero-Drift CI/PR Regression Gate.
+
+Breakthrough I: single-command reproducible quality, correctness, security, and
+performance gate combining:
+  1. Static lint hygiene: `ruff check . --no-cache` (0 errors)
+  2. Empirical cost monotonicity: `cost_model.audit()` (0 Kendall inversions)
+  3. Z3 SMT formal proofs: `convergence_formal_verifier.verify_all_theorems()`
+  4. Public-release PII / hardcoded-path / `*test*`-filename hygiene scan
+  5. Sub-ms hot-path sanity check (`compiled_hypergraph` + `fast_serializer`)
+
+Zero hand-tuned weights, zero hardcoded TOOL_P90 floats, zero PII.
+
+    python benchmark_gate.py [--skip-ruff] [--skip-formal] [--skip-cost] [--skip-pii]
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import re
+import shutil
+import subprocess
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+__all__ = [
+    "check_cost_gate",
+    "check_formal_gate",
+    "check_hotpath_gate",
+    "check_pii_hygiene_gate",
+    "check_ruff_gate",
+    "main",
+    "run_regression_gate",
+]
+
+HERE = Path(__file__).resolve().parent
+_WIN_USER_PATH_RE = re.compile(r"[A-Za-z]:\\Users\\[^\\\"\s'<>|]+\\")
+_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("github_pat", re.compile(r"\b(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,})\b")),
+    ("slack_token", re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b")),
+)
+_EXCLUDED_DIRS = frozenset({".git", "vendor", ".rewb_state", "__pycache__", ".hypothesis", "_twins", "data"})
+_TEXT_EXTS = frozenset({".py", ".toml", ".md", ".yml", ".yaml", ".json", ".jsonl", ".txt"})
+
+
+def _list_repo_files(repo_root: Path) -> list[Path]:
+    git_exe = shutil.which("git")
+    if git_exe and (repo_root / ".git").exists():
+        try:
+            proc = subprocess.run(
+                [git_exe, "ls-files"],
+                cwd=str(repo_root),
+                capture_output=True,
+                text=True,
+                stdin=subprocess.DEVNULL,
+                timeout=15,
+                check=False,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                return [repo_root / line.strip() for line in proc.stdout.splitlines() if line.strip()]
+        except OSError:
+            pass
+    files: list[Path] = []
+    for p in repo_root.rglob("*"):
+        if not p.is_file():
+            continue
+        if any(part in _EXCLUDED_DIRS for part in p.relative_to(repo_root).parts):
+            continue
+        files.append(p)
+    return sorted(files)
+
+
+def check_ruff_gate(repo_root: Path) -> dict[str, Any]:
+    """Run `ruff check . --no-cache` and require 0 errors."""
+    started = time.perf_counter()
+    ruff_exe = shutil.which("ruff")
+    cmd = [ruff_exe, "check", ".", "--no-cache"] if ruff_exe else [sys.executable, "-m", "ruff", "check", ".", "--no-cache"]
+    try:
+        proc = subprocess.run(
+            cmd,
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+            stdin=subprocess.DEVNULL,
+            timeout=60,
+            check=False,
+        )
+    except OSError as exc:
+        return {
+            "passed": False,
+            "error": str(exc),
+            "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+        }
+    out = (proc.stdout or "").strip()
+    return {
+        "passed": proc.returncode == 0,
+        "returncode": proc.returncode,
+        "summary": out.splitlines()[-1] if out else "",
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+    }
+
+
+def check_cost_gate() -> dict[str, Any]:
+    """Verify empirical cost model has 0 Kendall inversions and no unexpected unpriceable tools."""
+    started = time.perf_counter()
+    import cost_model  # noqa: PLC0415
+    import planner_runtime as _P  # noqa: F401, PLC0415
+
+    report = cost_model.audit()
+    inversions = int(report.get("inversions", 0))
+    tools = int(report.get("tools", 0))
+    unpriceable = list(report.get("unpriceable") or [])
+    unexpected_unpriceable = [t for t in unpriceable if t != "binwalk_extract"]
+    passed = tools > 0 and inversions == 0 and not unexpected_unpriceable
+    return {
+        "passed": passed,
+        "tools_compared": tools,
+        "inversions": inversions,
+        "unpriceable": unpriceable,
+        "unexpected_unpriceable": unexpected_unpriceable,
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+    }
+
+
+def check_formal_gate() -> dict[str, Any]:
+    """Run all 4 Z3 SMT formal theorems via `convergence_formal_verifier`."""
+    started = time.perf_counter()
+    import convergence_formal_verifier as CFV  # noqa: PLC0415
+
+    cert = CFV.verify_all_theorems(include_live_lattice=True)
+    non_vac = cert.get("theorems", {}).get("non_vacuity", {})
+    return {
+        "passed": bool(cert.get("all_theorems_proved")),
+        "solver": cert.get("solver"),
+        "rules_proved": int(non_vac.get("rules_proved", 0)),
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+    }
+
+
+_P90_SKIP_FILES = frozenset({"cost_model.py", "bench_tools.py", "benchmark_gate.py", "plugin_sdk.py"})
+
+
+def _find_hardcoded_tool_p90(path: Path, text: str) -> list[int]:
+    """Return line numbers of hardcoded numeric TOOL_P90[...] assignments."""
+    if path.suffix.lower() != ".py" or path.name.startswith("verify_") or path.name in _P90_SKIP_FILES:
+        return []
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return []
+    hits: list[int] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign):
+            is_p90_sub = any(
+                isinstance(t, ast.Subscript)
+                and (
+                    (isinstance(t.value, ast.Name) and t.value.id == "TOOL_P90")
+                    or (isinstance(t.value, ast.Attribute) and t.value.attr == "TOOL_P90")
+                )
+                for t in node.targets
+            )
+            if (
+                is_p90_sub
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, (int, float))
+                and not isinstance(node.value.value, bool)
+            ):
+                hits.append(int(node.lineno))
+    return hits
+
+
+def check_pii_hygiene_gate(repo_root: Path) -> dict[str, Any]:
+    """Scan tracked repo files for `*test*` names, hardcoded user paths, secrets, and numeric TOOL_P90."""
+    started = time.perf_counter()
+    files = _list_repo_files(repo_root)
+    test_filenames: list[str] = []
+    hardcoded_user_paths: list[str] = []
+    secret_hits: list[str] = []
+    hardcoded_p90: list[str] = []
+
+    for path in files:
+        if not path.is_file():
+            continue
+        rel = str(path.relative_to(repo_root)).replace("\\", "/")
+        if "test" in path.name.lower():
+            test_filenames.append(rel)
+        if path.suffix.lower() not in _TEXT_EXTS:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        for lineno in _find_hardcoded_tool_p90(path, text):
+            hardcoded_p90.append(f"{rel}:{lineno}")
+        for lineno, line in enumerate(text.splitlines(), start=1):
+            if _WIN_USER_PATH_RE.search(line):
+                hardcoded_user_paths.append(f"{rel}:{lineno}")
+            for kind, pat in _SECRET_PATTERNS:
+                if pat.search(line):
+                    secret_hits.append(f"{rel}:{lineno}:{kind}")
+
+    passed = not test_filenames and not hardcoded_user_paths and not secret_hits and not hardcoded_p90
+    return {
+        "passed": passed,
+        "files_scanned": len(files),
+        "test_filenames": test_filenames[:20],
+        "hardcoded_user_paths": hardcoded_user_paths[:20],
+        "secret_hits": secret_hits[:20],
+        "hardcoded_tool_p90": hardcoded_p90[:20],
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+    }
+
+
+def check_hotpath_gate() -> dict[str, Any]:
+    """Sanity-check sub-ms hot-path performance of `compiled_hypergraph` and `fast_serializer`."""
+    started = time.perf_counter()
+    import compiled_hypergraph as CH  # noqa: PLC0415
+    import fast_serializer as FS  # noqa: PLC0415
+    import planner_runtime as P  # noqa: PLC0415
+    import tools_re  # noqa: PLC0415
+    from models import ExecutionContext  # noqa: PLC0415
+    from typed_graph import REG, PortSpec  # noqa: PLC0415
+    from verdict import VerdictDoc  # noqa: PLC0415
+
+    allow = lambda _t, _s: True  # noqa: E731
+    seeds = {
+        "seed:0": P.Sym("seed:0", PortSpec(tools_re.ArtifactPath, "pe")),
+        "ctx:0": P.Sym("ctx:0", PortSpec(ExecutionContext, "artifact")),
+    }
+    goal = PortSpec(VerdictDoc, "artifact")
+
+    # Warm compile once, then measure 10 cold-query (uncached bandit/custom) runs
+    _ = CH.compiled_hypergraph_plan(goal, seeds, allow, REG, P.LAT)
+    t0 = time.perf_counter()
+    for _ in range(10):
+        res = CH.compiled_hypergraph_plan(goal, seeds, allow, REG, P.LAT)
+    hg_ms = (time.perf_counter() - t0) * 1000.0 / 10.0
+
+    sample_env = {
+        "verdict": {"decision": "allow", "reasons": [], "severity_counts": {"high": 0, "medium": 0, "low": 0, "info": 0}, "budget_ok": True, "total_p90_s": 0.002},
+        "execution": {"plan_status": "ok", "steps": [s[0] for s in res[0]] if res else []},
+        "findings": [],
+        "route": {"domain": "pe", "goals": ["(VerdictDoc, artifact)"], "rationale": "safety"},
+    }
+    t1 = time.perf_counter()
+    for _ in range(200):
+        raw = FS.fast_dumps_bytes(sample_env)
+    ser_us = (time.perf_counter() - t1) * 1e6 / 200.0
+    roundtrip_ok = FS.fast_loads(raw) == sample_env
+
+    passed = res is not None and roundtrip_ok and hg_ms < 5.0 and ser_us < 500.0
+    return {
+        "passed": passed,
+        "compiled_hypergraph_ms": round(hg_ms, 4),
+        "fast_serializer_us": round(ser_us, 2),
+        "roundtrip_ok": roundtrip_ok,
+        "serializer_backend": FS.SERIALIZER_BACKEND,
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+    }
+
+
+def run_regression_gate(
+    *,
+    check_ruff: bool = True,
+    check_formal: bool = True,
+    check_cost: bool = True,
+    check_pii: bool = True,
+    check_hotpath: bool = True,
+    repo_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Execute all enabled CI/PR regression gates and return a machine-verifiable report."""
+    started = time.perf_counter()
+    root = Path(repo_dir).resolve() if repo_dir is not None else HERE
+    gates: dict[str, dict[str, Any]] = {}
+
+    if check_ruff:
+        gates["ruff"] = check_ruff_gate(root)
+    if check_cost:
+        gates["cost_model"] = check_cost_gate()
+    if check_formal:
+        gates["formal_z3"] = check_formal_gate()
+    if check_pii:
+        gates["pii_hygiene"] = check_pii_hygiene_gate(root)
+    if check_hotpath:
+        gates["hotpath"] = check_hotpath_gate()
+
+    all_passed = bool(gates) and all(g.get("passed") is True for g in gates.values())
+    return {
+        "schema_version": "rewb.bench_gate.v1",
+        "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+        "all_gates_passed": all_passed,
+        "gates": gates,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Unified zero-drift CI/PR regression gate.")
+    parser.add_argument("--skip-ruff", action="store_true")
+    parser.add_argument("--skip-formal", action="store_true")
+    parser.add_argument("--skip-cost", action="store_true")
+    parser.add_argument("--skip-pii", action="store_true")
+    parser.add_argument("--skip-hotpath", action="store_true")
+    parser.add_argument("--repo-dir", default=None)
+    args = parser.parse_args(argv)
+
+    report = run_regression_gate(
+        check_ruff=not args.skip_ruff,
+        check_formal=not args.skip_formal,
+        check_cost=not args.skip_cost,
+        check_pii=not args.skip_pii,
+        check_hotpath=not args.skip_hotpath,
+        repo_dir=args.repo_dir,
+    )
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report["all_gates_passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -52,6 +52,9 @@ jobs:
           assert report['tools_compared'] > 0, report
           "
 
+      - name: Run unified zero-drift regression gate
+        run: python benchmark_gate.py
+
       - name: Run isolated verification checks
         run: |
           python -c "
@@ -66,6 +69,8 @@ jobs:
               'verify_router.py',
               'verify_wave15_16.py',
               'verify_wave17.py',
+              'verify_wave18.py',
+              'verify_wave19.py',
           ]
           with tempfile.TemporaryDirectory(prefix='tool_graph_ci_') as tmp:
               tmp_dir = Path(tmp)

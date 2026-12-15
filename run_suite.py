@@ -122,6 +122,8 @@ SUITE = [
     ("verify_wave17.py", []),
     # Wave 18: Z3 Formal Kill-Chain Proof, Zero-CDN Live Explorer UI, Community Plugin SDK.
     ("verify_wave18.py", []),
+    # Wave 19: Zero-Buffering NDJSON Streaming, Behavioral DNA Index, Unified Regression Gate.
+    ("verify_wave19.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
