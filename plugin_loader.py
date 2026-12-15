@@ -74,6 +74,7 @@ CORE_NAMES = frozenset({
     "streaming_pipeline.py", "behavioral_index.py", "benchmark_gate.py",
     "policy_engine.py", "cyclonedx_exporter.py",
     "ed25519_signer.py", "metrics_exporter.py",
+    "conformal_monitor.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe

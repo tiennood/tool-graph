@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tool-graph"
-version = "0.19.0"
+version = "1.0.0"
 description = "Empirical, typed, multi-branch convergent static/dynamic reverse-engineering & threat-triage hypergraph planner"
 readme = "README.md"
 license = { text = "MIT" }
@@ -25,7 +25,7 @@ keywords = [
     "mcp",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Intended Audience :: Information Technology",

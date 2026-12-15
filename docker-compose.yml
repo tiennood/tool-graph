@@ -1,0 +1,35 @@
+services:
+  tool-graph:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tool-graph:1.0.0
+    container_name: tool-graph-daemon
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "127.0.0.1:8765:8765"
+    environment:
+      REWB_STATE_DIR: /var/lib/tool-graph/state
+      REWB_VENDOR_DIR: /opt/tool-graph/vendor
+      REWB_CAS_ENABLED: "1"
+    volumes:
+      - type: volume
+        source: rewb_state
+        target: /var/lib/tool-graph/state
+      - type: bind
+        source: ./samples
+        target: /samples
+        read_only: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys, warm_daemon; sys.exit(0 if warm_daemon.daemon_status().get('running') else 1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+volumes:
+  rewb_state:

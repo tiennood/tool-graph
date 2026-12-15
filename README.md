@@ -20,11 +20,13 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Auditability & SBOM** | Ephemeral logs | **Ed25519 Signed Evidence Bundle (`rewb.bundle.v1`, `keygen`/`sign-bundle`/`verify-signed-bundle`)** + **OWASP CycloneDX 1.5 SBOM + VEX (`--format cyclonedx`)** + **Zero-Weight Policy-as-Code (`policy-check`)** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & DNA Search** | Full-batch RAM buffering / opaque ML vectors | **Zero-Buffering NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **SQLite Behavioral DNA Index (`index-add`/`index-query`)** with exact Jaccard & containment similarity (`< 2 ms`, 0 weights) |
-| **Observability & UX** | Heavy web stacks / opaque stats | **Zero-CDN Local Explorer v2 (`GET /ui`)** + **Prometheus 0.0.4 / JSON Live Metrics (`GET /metrics`)** + **Community Plugin SDK** + **Unified CI Gate (`bench-gate`)** |
+| **Observability & UX** | Heavy web stacks / opaque stats | **Zero-CDN Local Explorer v2 (`GET /ui`)** + **Prometheus 0.0.4 (`GET /metrics`)** + **KS & Split-Conformal Drift Monitor (`drift-check`)** + **Community Plugin SDK** + **Unified CI Gate (`bench-gate`)** |
 
 ---
 
 ## Architecture
+
+> For formal proofs (`log2(1+p90)` zero-inversion monotonicity, `0/0` RPG truncation, Z3 4-theorem SMT verification, Counterfactual MHS, RFC 6962 + Ed25519 attestation, and KS/split-conformal drift math), see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```mermaid
 flowchart TD
@@ -135,6 +137,9 @@ python entrypoint.py keygen --out-dir ./keys
 python entrypoint.py sign-bundle ./bundle.json --key ./keys/rewb_ed25519_private.pem --out ./signed_bundle.json
 python entrypoint.py verify-signed-bundle ./signed_bundle.json --pub ./keys/rewb_ed25519_public.pem --target ./sample.exe
 
+# Run non-parametric KS + split-conformal latency drift monitor (read-only)
+python entrypoint.py drift-check
+
 # Run unified CI/PR zero-drift regression gate (ruff + cost_model + Z3 + PII + hot-path)
 python entrypoint.py bench-gate
 
@@ -175,6 +180,16 @@ assert verify_evidence_bundle(bundle)["valid"] is True
 
 ```bash
 python mcp_server.py
+```
+
+### 6. Docker Quickstart (Non-Root, Loopback-Bound)
+
+```bash
+# Build & launch hardened non-root warm_daemon bound strictly to 127.0.0.1:8765
+docker compose up -d --build
+
+# Check container health (mounts read-only ./samples and persistent rewb_state volume)
+docker compose ps
 ```
 
 ---

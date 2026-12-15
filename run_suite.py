@@ -128,6 +128,8 @@ SUITE = [
     ("verify_wave20.py", []),
     # Wave 21: Ed25519 Signed Evidence Bundles, Prometheus 0.0.4 Live Metrics, CHANGELOG.
     ("verify_wave21.py", []),
+    # Wave 22 (v1.0.0): Non-Parametric KS + Split-Conformal Drift Monitor, Docker, ARCHITECTURE.md.
+    ("verify_wave22.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

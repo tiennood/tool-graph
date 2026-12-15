@@ -736,6 +736,11 @@ def main(argv: list[str]) -> int:
 
         return int(benchmark_gate.main(rest))
 
+    if cmd == "drift-check":
+        import conformal_monitor  # noqa: PLC0415
+
+        return int(conformal_monitor.main(rest))
+
     if cmd == "policy-check":
         import policy_engine  # noqa: PLC0415
 

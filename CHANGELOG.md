@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-16
+
+### Added
+- **Non-Parametric Latency Drift & Split-Conformal Monitor (`conformal_monitor.py`)**: Pure-stdlib `rewb.drift_report.v1` drift analyzer computing tie-safe two-sample Kolmogorov-Smirnov statistics (`D_{m,n}` + Stephens survival p-value), finite-sample split-conformal 90% coverage bounds, and `log2(1 + p90)` empirical cost deltas via CLI `drift-check` (zero magic weights/EMA, read-only over `latency_ledger.jsonl`).
+- **Hardened Non-Root Container Packaging (`Dockerfile`, `docker-compose.yml`, `.dockerignore`)**: Python 3.12-slim non-root container with `HEALTHCHECK`, `127.0.0.1:8765` loopback binding, `no-new-privileges:true`, `cap_drop: [ALL]`, read-only `/samples` mount, and persistent `rewb_state` volume.
+- **Publication-Grade Architecture Reference (`docs/ARCHITECTURE.md`)**: Formal mathematical foundations for empirical `log2(1 + p90)` monotonicity (0 Kendall inversions), 64-bit bitmask Steiner hypergraph planning, Stage 1–3 convergent lattice isolation (`0/0` RPG truncations), Z3 4-theorem verification, Counterfactual Minimum Hitting Set, RFC 6962 + Ed25519 attestation, and non-parametric KS + split-conformal drift monitoring.
+- **Verification**: `verify_wave22.py` added to `run_suite.py` (**48/48 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [0.19.0] - 2026-12-16
 
 ### Added
@@ -47,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[1.0.0]: https://github.com/tiennood/tool-graph/compare/v0.19.0...v1.0.0
 [0.19.0]: https://github.com/tiennood/tool-graph/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/tiennood/tool-graph/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/tiennood/tool-graph/compare/v0.16.0...v0.17.0
