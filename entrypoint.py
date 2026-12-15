@@ -771,6 +771,21 @@ def main(argv: list[str]) -> int:
 
         return int(sdk_client_generator.main(rest))
 
+    if cmd == "stix-export":
+        import stix2_exporter  # noqa: PLC0415
+
+        return int(stix2_exporter.main(rest))
+
+    if cmd == "export-dag":
+        import dag_dot_exporter  # noqa: PLC0415
+
+        return int(dag_dot_exporter.main(rest))
+
+    if cmd == "corpus-diff":
+        import corpus_diff_report  # noqa: PLC0415
+
+        return int(corpus_diff_report.main(rest))
+
     if cmd == "rule-coverage":
         import rule_coverage_analyzer  # noqa: PLC0415
 
@@ -1216,9 +1231,9 @@ def main(argv: list[str]) -> int:
         sys.stderr.write(f"{cmd}: missing file(s)\n")
         return 64
 
-    if out_format not in ("json", "sarif", "stix", "html", "bundle", "cyclonedx"):
+    if out_format not in ("json", "sarif", "stix", "stix2", "html", "bundle", "cyclonedx"):
         sys.stderr.write(
-            f"{cmd}: unsupported --format {out_format!r} (expected json|sarif|stix|html|bundle|cyclonedx)\n"
+            f"{cmd}: unsupported --format {out_format!r} (expected json|sarif|stix|stix2|html|bundle|cyclonedx)\n"
         )
         return 64
 
@@ -1242,6 +1257,14 @@ def main(argv: list[str]) -> int:
             sys.stdout.write(
                 cyclonedx_exporter.export_cyclonedx_str(payload, target_path=target_path) + "\n"
             )
+        elif out_format == "stix2":
+            import stix2_exporter  # noqa: PLC0415
+
+            if isinstance(payload, dict) and isinstance(payload.get("results"), list):
+                stix_doc = stix2_exporter.export_stix2_batch(payload)
+            else:
+                stix_doc = stix2_exporter.export_stix2_bundle(payload, artifact_path=target_path)
+            sys.stdout.write(_fast_dumps(stix_doc) + "\n")
         else:
             import sarif_stix_exporter  # noqa: PLC0415
 

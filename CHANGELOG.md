@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-16
+
+### Added
+- **Deterministic STIX 2.1 Intelligence Bundle Exporter (`stix2_exporter.py`)**: Pure-stdlib deterministic UUIDv5 STIX 2.1 exporter (`44.6 µs` single / `97.4 µs` 3-file batch) emitting deduplicated `identity`, PII-free `file`, `indicator`, MITRE `attack-pattern`, `report`, and `relationship` objects via `--format stix2` and CLI `stix-export`.
+- **Stage-Clustered Graphviz DOT & Mermaid DAG Exporter (`dag_dot_exporter.py`)**: Live 126-tool empirical DAG snapshot (`rewb.dag_snapshot.v1`, `1.653 ms` snapshot / `0.332 ms` DOT / `0.298 ms` Mermaid) with Stage 1–3 convergent cluster subgraphs and `p90`/`log2(1+p90)` edge labels via CLI `export-dag`.
+- **Fail-Closed Corpus Regression Diff Report (`corpus_diff_report.py`)**: Pure-stdlib corpus diff engine (`rewb.corpus_diff.v1`, `8.085 ms` across 1,000 artifacts) computing exact verdict transition matrices, rule/artifact deltas, latency ratios, and fail-closed `BLOCK->ALLOW` downgrade detection (`rc=1`) via CLI `corpus-diff`.
+- **Verification**: `verify_wave26.py` added to `run_suite.py` (**52/52 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [1.3.0] - 2026-12-16
 
 ### Added
@@ -79,6 +87,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[1.4.0]: https://github.com/tiennood/tool-graph/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/tiennood/tool-graph/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/tiennood/tool-graph/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/tiennood/tool-graph/compare/v1.0.0...v1.1.0

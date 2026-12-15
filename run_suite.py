@@ -136,6 +136,8 @@ SUITE = [
     ("verify_wave24.py", []),
     # Wave 25 (v1.3.0): Python/TS SDK Generator, ATT&CK Navigator v4.5 Rule Coverage, SLSA Repro Manifest.
     ("verify_wave25.py", []),
+    # Wave 26 (v1.4.0): STIX 2.1 Exporter, DAG DOT/Mermaid Exporter, Corpus Diff Report.
+    ("verify_wave26.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

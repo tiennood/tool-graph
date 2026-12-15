@@ -105,9 +105,13 @@ python entrypoint.py scan ./sample.exe --ask "is this file safe?"
 
 # Export OASIS SARIF 2.1.0, STIX 2.1, OWASP CycloneDX 1.5 SBOM+VEX, or self-contained HTML report
 python entrypoint.py scan ./sample.exe --format sarif     > report.sarif.json
-python entrypoint.py scan ./sample.exe --format stix      > bundle.stix.json
+python entrypoint.py scan ./sample.exe --format stix2     > bundle.stix2.json
 python entrypoint.py scan ./sample.exe --format cyclonedx > sbom.cdx.json
 python entrypoint.py scan ./sample.exe --format html      > triage.html
+
+# Export Stage 1-3 clustered Graphviz DOT / Mermaid DAG (< 0.35 ms) & run fail-closed corpus regression diff
+python entrypoint.py export-dag --format dot --out ./tool_graph.dot
+python entrypoint.py corpus-diff ./baseline.ndjson ./candidate.ndjson
 
 # Evaluate & formally audit zero-weight declarative Policy-as-Code (TOML/JSON, fail-closed)
 python entrypoint.py policy-check ./sample.exe --policy ./policy.toml
