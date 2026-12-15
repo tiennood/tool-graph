@@ -1,0 +1,115 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tool-graph"
+version = "0.15.0"
+description = "Empirical, typed, multi-branch convergent static/dynamic reverse-engineering & threat-triage hypergraph planner"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Tool-Graph Contributors" }]
+keywords = [
+    "reverse-engineering",
+    "malware-analysis",
+    "threat-triage",
+    "static-analysis",
+    "hypergraph",
+    "yara-x",
+    "lief",
+    "z3",
+    "unicorn",
+    "sarif",
+    "stix",
+    "mcp",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+]
+dependencies = [
+    "pydantic>=2.6,<3.0",
+]
+
+[project.optional-dependencies]
+native = [
+    "lief>=1.0.0",
+    "yara-x>=1.0.0",
+    "orjson>=3.10.0",
+    "msgspec>=0.18.0",
+    "xxhash>=3.4.0",
+    "blake3>=1.0.0",
+    "ahocorasick-rs>=1.0.0",
+    "isal>=1.7.0",
+    "zlib-ng>=1.0.0",
+    "lz4>=4.3.0",
+    "zstandard>=0.23.0",
+    "rapidfuzz>=3.9.0",
+    "numpy>=1.26.0",
+    "pymupdf>=1.24.0",
+    "capstone>=5.0.0",
+    "unicorn>=2.1.0",
+    "z3-solver>=4.13.0",
+    "dnfile>=0.18.0",
+    "minidump>=0.0.24",
+    "pyelftools>=0.31",
+    "watchdog>=4.0.0",
+]
+crypto = [
+    "cryptography>=44.0.0",
+    "asn1crypto>=1.5.1",
+    "signify>=0.9.0",
+    "pycryptodome>=3.20.0",
+]
+office = [
+    "olefile>=0.47",
+    "oletools>=0.60.2",
+    "pypdfium2>=4.30.0",
+    "pypdf>=4.0.0",
+]
+mobile = [
+    "androguard>=4.1.0",
+]
+dev = [
+    "ruff>=0.9.0",
+]
+all = [
+    "tool-graph[native,crypto,office,mobile]",
+]
+
+[project.scripts]
+tool-graph = "entrypoint:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["plugins*"]
+exclude = ["vendor*", ".rewb_state*", "data*"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+extend-exclude = ["vendor", ".rewb_state", "data", "_twins", "_probe.py", "plugins/auto"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+ignore = [
+    "E501",   # long descriptive messages and binary hex signatures
+    "E402",   # intentional ordered registration imports in planner_runtime/router/verify_*
+    "B008",   # Annotated type markers in tool signatures
+    "SIM105", # explicit try/except/pass around optional handle cleanup
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

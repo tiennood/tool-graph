@@ -1,0 +1,51 @@
+# Contributing to `tool-graph`
+
+Thank you for contributing to `tool-graph`! This project is built around a small set of non-negotiable engineering invariants that keep planning deterministic, auditable, and fast.
+
+## Core Architectural Invariants
+
+1. **Zero hand-tuned weights, scores, or EMA**:
+   - Verdicts and convergent kill-chain rules use **exact Boolean / set-algebra rules** naming the triggering rule IDs and corroborated branches — never opaque numeric risk scores.
+   - Routing costs derive strictly from empirical latency measurements: `derive_cost(p90) = log2(1 + p90)`.
+2. **Zero hardcoded `TOOL_P90` floats**:
+   - Every `@REG.tool` MUST initialize `tools_re.TOOL_P90[name] = None`.
+   - Cold latency measurements are recorded empirically into `latency_ledger.jsonl` via `bench_tools.py --record` (`REWB_CAS_ENABLED=0`). `python cost_model.py` must always report **`price_vs_latency_inversions == 0`**.
+3. **Verdict authority isolation**:
+   - Enrichment scanners emit `FindingsDoc@enrich:findings:<lane>` (`authority="enrichment"`).
+   - Only format-authoritative analyzers (`authority="format"`, `Domain("findings:*")`) or multi-branch convergent nodes (`Domain("converged:*")`) may ground verdicts.
+   - All new tools must preserve **`verify_truncation.py` = `0/0` RPG truncations**.
+4. **Untrusted-input & cross-platform safety**:
+   - Enforce `<= 64 MiB` anti-bomb caps on `mmap`/decompression/carving.
+   - Lazy-import heavy optional dependencies (`lief`, `yara_x`, `z3`, `dnfile`, `pymupdf`, `unicorn`, `cryptography`, `olefile`) behind a `threading.Lock` so cold CLI import remains fast.
+   - Close all `mmap`, `memoryview`, file descriptors, and native handles in `finally:` blocks so immediate `unlink()` works on Windows and POSIX.
+   - All tools must be thread-safe under `wave_executor` and `parallel_batch`.
+5. **Verification naming convention**:
+   - Verification scripts live at repo root as `verify_<feature>.py` and are registered in `run_suite.py` (do not create files with `test` in their name).
+   - Every verification run MUST isolate `REWB_LATENCY_LEDGER` and `REWB_STATE_DIR` into temporary directories so committed live state is never mutated.
+
+## Development Workflow
+
+```bash
+# 1. Install core + optional native engines + linter
+pip install -e ".[all,dev]"
+
+# 2. Download optional portable vendor binaries & rulesets (DIE, YARA-Forge, capa-rules)
+python vendor_bootstrap.py
+
+# 3. Lint & format check
+ruff check .
+
+# 4. Run cost-model monotonicity audit (must be 0 inversions)
+python cost_model.py
+
+# 5. Run full isolated verification suite
+python run_suite.py
+```
+
+## Pull Request Checklist
+
+- [ ] `ruff check .` passes cleanly
+- [ ] `python cost_model.py` reports `price_vs_latency_inversions == 0`
+- [ ] `python verify_truncation.py` reports `0/0` RPG truncations
+- [ ] `python run_suite.py` passes 100% without modifying `latency_ledger.jsonl` or `.rewb_state/`
+- [ ] Zero local paths, personal filenames, secrets, or binary samples committed

@@ -1,0 +1,16 @@
+# Auto-onboarded by scan_tools.py (p90 measured empirically in latency_ledger.jsonl).
+[tool]
+name = "sevenzip_list"
+command = ["C:\\Program Files\\7-Zip\\7z.exe", "l", "-slt", "{input}"]
+probe = ["i"]
+authority = "plugin"
+p90_source = "ledger"
+in_py = "ArtifactPath"
+in_domain = "apk"
+out_py = "TextDoc"
+out_domain = "meta:7z"
+timeout_s = 30
+
+[routing]
+keywords = ["7z", "sevenzip", "archive list"]
+domains = ["apk"]

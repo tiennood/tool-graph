@@ -1,0 +1,206 @@
+"""run_suite.py -- the only trustworthy way to run the suite.
+
+Two failures this exists to prevent:
+  * a test that raises before printing PASS produced an EMPTY line, which a
+    `Select-String PASS` runner reported as a blank -- indistinguishable from
+    success in a wall of output;
+  * a test that exits non-zero but still prints PASS.
+
+So: require exit code 0 AND exactly "PASS=True". Anything else is a failure and
+is shown with its output tail.
+
+    python run_suite.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PY = sys.executable
+TMP = Path(tempfile.gettempdir())
+SAMPLES = TMP / "rg_samples"
+if not SAMPLES.is_dir() and (TMP / "rgtest").is_dir():
+    shutil.copytree(TMP / "rgtest", SAMPLES, dirs_exist_ok=True)
+APK_DIR = TMP / "rg_apk"
+APK_SAMPLE = next(
+    (p for p in sorted(APK_DIR.glob("*.apk"), key=lambda x: x.stat().st_size, reverse=True)
+     if p.is_file() and not p.name.startswith("config.")),
+    APK_DIR / "sample.apk",
+)
+SAMPLE_DIR = Path(os.environ.get("REWB_SAMPLE_DIR") or HERE.parent)
+REAL_PDF = next((p for p in sorted(SAMPLE_DIR.glob("*.pdf")) if p.is_file()), TMP / "rg_bench" / "sample.pdf")
+PDF_SAMPLE = REAL_PDF if REAL_PDF.is_file() else (TMP / "rg_bench" / "sample.pdf")
+
+SUITE = [
+    ("verify_cache_ttl.py", []),
+    ("verify_truncation.py", []),
+    ("verify_approval.py", [str(APK_SAMPLE)]),
+    ("verify_clean_samples.py", [str(APK_SAMPLE),
+                                 str(APK_DIR / "config.mdpi.apk"),
+                                 str(APK_DIR / "small.so")]),
+    ("verify_determinism.py", [str(APK_SAMPLE)]),
+    ("verify_ghidra_vertical.py", [str(APK_DIR / "small.so")]),
+    ("verify_entrypoint.py", [str(SAMPLES / "orig.exe"), str(APK_SAMPLE),
+                              str(PDF_SAMPLE)]),
+    ("verify_router.py", [str(SAMPLES / "orig.exe"), str(APK_DIR / "lib.so"),
+                          str(APK_SAMPLE), str(PDF_SAMPLE)]),
+    ("verify_wsl.py", [str(APK_DIR / "small.so")]),
+    ("verify_verdict.py", [str(SAMPLES / "orig.exe"), str(APK_SAMPLE)]),
+    ("verify_fault_injection.py", [str(SAMPLES / "orig.exe"), str(APK_SAMPLE)]),
+    ("verify_vertical.py", [str(SAMPLES / "orig.exe")]),
+    ("verify_expansion.py", [str(SAMPLES / "packed.exe")]),
+    ("verify_multigoal.py", [str(SAMPLES / "packed.exe")]),
+    ("verify_schema_fault.py", [str(SAMPLES / "orig.exe")]),
+    ("verify_ordered_bind.py", [str(SAMPLES / "orig.exe")]),
+    ("verify_postcondition.py", [str(SAMPLES / "packed.exe")]),
+    ("verify_yara.py", [str(SAMPLES / "packed.exe"), str(SAMPLES / "orig.exe")]),
+    ("verify_plugin_gate.py", []),
+    # P0 regressions found by measurement: price-blind fingerprint, lattice
+    # mutation, dead negative cache, env overrides that never reached the
+    # planner. Also locks the structural precheck (128s -> 0.05s).
+    ("verify_p0_fixes.py", []),
+    # Locks the price contract: derivation is monotone, off-switch works, and
+    # with the flag on every measured tool is priced from its own p90.
+    ("verify_cost_model.py", []),
+    # Locks empirical p90 (exact ceil(0.9*n)), pure-stdlib ledger, cache/failure
+    # exclusion, and p90=None refusal across planner/budget/map_elites/plugins.
+    ("verify_latency_ledger.py", []),
+    # Locks the packing contract: the cut sits between two MEASURED bands, and
+    # the sampler never feeds zlib the same bytes twice (0.25 ratio bug).
+    ("verify_packing.py", [str(SAMPLES / "packed.exe"), str(SAMPLES / "orig.exe")]),
+    # Locks the plan-shape search: fixed genome order, DERIVED A* weight pole,
+    # Pareto-only replacement, two identical sweeps.
+    ("verify_map_elites.py", [str(SAMPLES / "orig.exe")]),
+    ("typed_graph.py", []),
+    # R2-R5 scaling retrieval, advanced planning, runtime healing, online adaptation, and integration.
+    ("verify_retrieval_scaling.py", []),
+    ("verify_advanced_planner.py", []),
+    ("verify_runtime_healing.py", []),
+    ("verify_online_adaptation.py", []),
+    ("verify_integration_r2_r5.py", []),
+    ("verify_m5_regressions.py", []),
+    # Phase 3: Cold-Start Auto-Probe, machine tool onboarding, solver="pddl",
+    # zero-weight bandit cost feedback, auto-speculative, and --autonomous persistence.
+    ("verify_autonomous_onboarding.py", []),
+    # Phase 4: Multi-layer archive/carver bridges, typed @REG.adapter traversal,
+    # downstream enrichment/PDF consumers, DAG depth/lineage, and authority isolation.
+    ("verify_deep_graph.py", []),
+    # Phase 5: O((|H|+|V|)log|V|) hypergraph_plan, PE mapped-section vs overlay,
+    # and Tier 3-4.5 selective extraction (NSIS, MSI, XAPK, .app.tar.gz->Mach-O, OLE2, PDF).
+    ("verify_tier45_hypergraph.py", []),
+    # Phase 6: Wave-parallel DAG execution, in-process singletons, zero-copy mmap &
+    # native Rust/C++ accelerators, SIMD CAS, Tier-5 analyzers, multi-core batch, warm daemon.
+    ("verify_speedups.py", []),
+    # Wave 7 & Wave 8: 80-tool native/formal/forensic engines, compiled bitmask hypergraph,
+    # zero-weight IG-bandit, disk-backed CAS, and exact cache invalidation.
+    ("verify_wave7_wave8.py", []),
+    # Wave 9: 85-tool frontier (stream carver, image polyglot, JVM bytecode, crypto
+    # attribution, structured data) + HTTP/1.1 Keep-Alive warm_daemon transport.
+    ("verify_wave9.py", []),
+    # Wave 10: 88-tool PDF OCR bridge, Unix archive carver, Script AST/SIMD auditor,
+    # and cross-file batch Campaign Correlator.
+    ("verify_wave10.py", []),
+    # Wave 11: 94-tool Go/Rust attribution, OLE2/MSI compound, ELF hardening,
+    # recursive extraction bridges, built-in YARA-X, fast_serializer, watch_daemon.
+    ("verify_wave11.py", []),
+    # Wave 12: 99-tool PE Authenticode, .NET IL opcodes, Mach-O codesign, SIMD IOC,
+    # Windows LNK, OASIS SARIF/STIX export, and Keep-Alive WarmDaemonClient.
+    ("verify_wave12.py", []),
+    # Wave 13+14: 107-tool shellcode/RTF-EML/firmware/EVTX/entropy/overlay/toolchain/PDF-active,
+    # HTML dashboard, graph visualizer, YARA disk cache, and #270 Batch-Turbo.
+    ("verify_wave13_14.py", []),
+    # Wave 15+16: 126-tool Stage 1-3 Convergent Kill-Chain DAG, stacked bridges,
+    # Signify X.509, Oletools macro deobf, Malduck config, and YARA-Forge Core.
+    ("verify_wave15_16.py", []),
+    # Wave 17: Breakthroughs (Counterfactual Verdicts, Supply-Chain Diff, Signed
+    # Evidence Bundles) and Community Open-Source Governance Files.
+    ("verify_wave17.py", []),
+]
+
+# Slow, data-dependent, or environment-dependent checks. Not part of the commit
+# gate: they answer "is the graph still healthy", not "does the code still work".
+FULL_SUITE = [
+    # 17s: one planner call per (seed domain x target). Its whole point is to
+    # re-derive expectations from REG, so it belongs with the slow checks.
+    ("verify_graph_oracle.py", []),
+    ("bench_limits.py", [str(SAMPLES / "orig.exe"), str(APK_SAMPLE),
+                         str(APK_DIR / "small.so")]),
+    ("bench_tools.py", [str(SAMPLES / "packed.exe"), str(SAMPLES / "orig.exe"),
+                        str(APK_SAMPLE), str(APK_DIR / "lib.so")]),
+]
+
+
+def _run_one(name: str, args: list[str], env: dict[str, str] | None = None) -> dict:
+    target = HERE / name
+    if not target.exists():
+        return {"check": name, "status": "MISSING", "detail": ""}
+    check_env = dict(env or os.environ)
+    sub_tmp: tempfile.TemporaryDirectory[str] | None = None
+    if "REWB_LATENCY_LEDGER" not in check_env or "REWB_STATE_DIR" not in check_env:
+        sub_tmp = tempfile.TemporaryDirectory(prefix=f"rg_chk_{target.stem}_")
+        if "REWB_LATENCY_LEDGER" not in check_env and "REWB_COST__LEDGER_PATH" not in check_env:
+            isolated = Path(sub_tmp.name) / "latency_ledger.jsonl"
+            committed = HERE / "latency_ledger.jsonl"
+            if committed.is_file():
+                shutil.copy2(committed, isolated)
+            check_env["REWB_LATENCY_LEDGER"] = str(isolated)
+        if "REWB_STATE_DIR" not in check_env:
+            state_tmp = Path(sub_tmp.name) / "state"
+            state_tmp.mkdir(parents=True, exist_ok=True)
+            check_env["REWB_STATE_DIR"] = str(state_tmp)
+    try:
+        run = subprocess.run(
+            [PY, str(target), *args], capture_output=True, text=True,
+            encoding="utf-8", cwd=HERE, env=check_env, timeout=3600,
+        )
+    finally:
+        if sub_tmp is not None:
+            sub_tmp.cleanup()
+    stdout = run.stdout or ""
+    tail = [line for line in stdout.strip().splitlines() if line.strip()][-1:] or [""]
+    ok = run.returncode == 0 and "PASS=True" in stdout
+    if name == "typed_graph.py":  # self-check prints "ok", not PASS=
+        ok = run.returncode == 0 and "ok " in stdout
+    return {
+        "check": name,
+        "status": "PASS" if ok else "FAIL",
+        "exit": run.returncode,
+        "detail": tail[0][:110] if tail else "(no output)",
+    }
+
+
+def _report(rows: list[dict]) -> int:
+    width = max(len(row["check"]) for row in rows)
+    for row in rows:
+        print(f"{row['check']:<{width}}  {row['status']:<5} exit={row.get('exit')}  {row['detail']}")
+    failed = [row for row in rows if row["status"] != "PASS"]
+    print(f"\n{len(rows) - len(failed)}/{len(rows)} passed")
+    if failed:
+        print(json.dumps(failed, indent=2, ensure_ascii=False))
+    return 1 if failed else 0
+
+
+def main(argv: list[str]) -> int:
+    full = "--full" in argv
+    # Each check gets its own isolated temp REWB_LATENCY_LEDGER + REWB_STATE_DIR
+    # inside _run_one so parallel execution never pollutes live state or races.
+    base_env = dict(os.environ)
+    workers = max(1, min(4, os.cpu_count() or 4))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        rows = list(pool.map(lambda item: _run_one(item[0], item[1], env=base_env), SUITE))
+    if full:
+        print("--- fast suite ---")
+        _report(rows)
+        print("\n--- full (benchmarks) ---")
+        bench_rows = [_run_one(name, args, env=base_env) for name, args in FULL_SUITE]
+        rows += bench_rows
+    return _report(rows)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -1,0 +1,13 @@
+# Auto-onboarded by scan_tools.py (p90 measured empirically in latency_ledger.jsonl).
+[tool]
+name = "pypdfium2_text"
+inproc = "inproc_tools:pypdfium2_text_inproc"
+command = ["pypdfium2", "extract-text", "{input}"]
+probe = ["--version"]
+authority = "plugin"
+p90_source = "ledger"
+in_py = "ArtifactPath"
+in_domain = "pdf"
+out_py = "TextDoc"
+out_domain = "pdf"
+timeout_s = 30

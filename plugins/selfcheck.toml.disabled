@@ -1,0 +1,27 @@
+# plugins/selfcheck.toml -- proves the drop-in loader end to end.
+#
+# No external dependency: the "scanner" is python printing a fixed document, so
+# a green result means the loader wired the command, the JSON mapping, the ports,
+# the cost and the router keywords -- not that some tool happens to be installed.
+
+[tool]
+name = "selfcheck_scan"
+command = ["python", "-c", "import json;print(json.dumps({'findings':[{'rule':'selfcheck.demo','severity':'low','message':'plugin pipeline ok'}]}))", "{input}"]
+probe = ["-c", "print(1)"]
+cost = 0.3
+p90 = 1.0
+tier = "fast_static"
+in_py = "ArtifactPath"
+in_domain = "artifact"
+out_py = "FindingsDoc"
+out_domain = "findings:selfcheck"
+
+[tool.output]
+items = "findings"
+rule = "rule"
+severity = "severity"
+message = "message"
+
+[routing]
+keywords = ["selfcheck", "kiểm tra plugin"]
+domains = ["pe", "elf", "apk", "pdf", "artifact"]

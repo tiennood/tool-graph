@@ -1,0 +1,16 @@
+# Auto-onboarded by scan_tools.py (p90 measured empirically in latency_ledger.jsonl).
+[tool]
+name = "exiftool_meta"
+command = ["ExifTool", "-j", "{input}"]
+probe = ["-ver"]
+authority = "plugin"
+p90_source = "ledger"
+in_py = "ArtifactPath"
+in_domain = "artifact"
+out_py = "JsonDoc"
+out_domain = "meta:exiftool"
+timeout_s = 30
+
+[routing]
+keywords = ["exiftool", "exif", "metadata"]
+domains = ["pe", "elf", "apk", "pdf", "artifact"]

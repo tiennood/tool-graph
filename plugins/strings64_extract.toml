@@ -1,0 +1,15 @@
+# Auto-onboarded by scan_tools.py (p90 measured empirically in latency_ledger.jsonl).
+[tool]
+name = "strings64_extract"
+command = ["strings64", "-accepteula", "-nobanner", "-n", "8", "{input}"]
+authority = "plugin"
+p90_source = "ledger"
+in_py = "ArtifactPath"
+in_domain = "family:executable"
+out_py = "TextDoc"
+out_domain = "meta:strings64"
+timeout_s = 30
+
+[routing]
+keywords = ["strings64", "sysinternals strings"]
+domains = ["pe", "elf"]

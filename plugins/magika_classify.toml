@@ -1,0 +1,17 @@
+# Auto-onboarded by scan_tools.py (p90 measured empirically in latency_ledger.jsonl).
+[tool]
+name = "magika_classify"
+inproc = "inproc_tools:magika_classify_inproc"
+command = ["magika", "--json", "{input}"]
+probe = ["--version"]
+authority = "plugin"
+p90_source = "ledger"
+in_py = "ArtifactPath"
+in_domain = "artifact"
+out_py = "JsonDoc"
+out_domain = "meta:magika"
+timeout_s = 30
+
+[routing]
+keywords = ["magika", "mime"]
+domains = ["pe", "elf", "apk", "pdf", "artifact"]

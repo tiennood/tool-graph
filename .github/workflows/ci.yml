@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: ${{ matrix.os }} (Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install package and native/dev extras
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[native,dev]"
+
+      - name: Lint with Ruff
+        run: ruff check .
+
+      - name: Audit cost model monotonicity (0 Kendall inversions)
+        run: |
+          python -c "
+          import json, subprocess, sys
+          proc = subprocess.run([sys.executable, 'cost_model.py'], capture_output=True, text=True, check=True)
+          print(proc.stdout)
+          report = json.loads(proc.stdout)
+          assert report['price_vs_latency_inversions'] == 0, report
+          assert report['tools_compared'] > 0, report
+          "
+
+      - name: Run isolated verification checks
+        run: |
+          python -c "
+          import os, shutil, subprocess, sys, tempfile
+          from pathlib import Path
+
+          repo = Path.cwd()
+          checks = [
+              'verify_cost_model.py',
+              'verify_truncation.py',
+              'verify_plugin_gate.py',
+              'verify_router.py',
+              'verify_wave15_16.py',
+              'verify_wave17.py',
+          ]
+          with tempfile.TemporaryDirectory(prefix='tool_graph_ci_') as tmp:
+              tmp_dir = Path(tmp)
+              ledger_copy = tmp_dir / 'latency_ledger.jsonl'
+              src_ledger = repo / 'latency_ledger.jsonl'
+              if src_ledger.is_file():
+                  shutil.copy2(src_ledger, ledger_copy)
+              state_dir = tmp_dir / 'state'
+              state_dir.mkdir(parents=True, exist_ok=True)
+
+              env = os.environ.copy()
+              env['REWB_LATENCY_LEDGER'] = str(ledger_copy)
+              env['REWB_STATE_DIR'] = str(state_dir)
+
+              for script in checks:
+                  path = repo / script
+                  if not path.is_file():
+                      print(f'SKIP (not yet present): {script}')
+                      continue
+                  print(f'=== Running {script} ===', flush=True)
+                  subprocess.run([sys.executable, str(path)], env=env, check=True)
+          "

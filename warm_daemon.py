@@ -1,0 +1,677 @@
+"""warm_daemon.py -- authenticated localhost-only warm daemon for tool-graph.
+
+Pure Python standard library + repo modules only. Eliminates repeated cold
+Python + plugin + ML-model startup across consecutive scans by keeping a single
+warm process alive on 127.0.0.1 with per-launch 256-bit Bearer token auth.
+
+Security invariants:
+  * Binds strictly to 127.0.0.1 (non-loopback hosts are refused).
+  * Per-launch random secrets.token_hex(32) written atomically to
+    <state_dir>/daemon.json (0o600 where supported, honors REWB_STATE_DIR).
+  * Every route requires `Authorization: Bearer <token>` verified via
+    secrets.compare_digest (HTTP 401 otherwise).
+  * Client uses urllib with an empty ProxyHandler({}) so system HTTP proxies
+    never intercept loopback traffic.
+
+    python warm_daemon.py start [--port 0]
+    python warm_daemon.py status
+    python warm_daemon.py stop
+    python warm_daemon.py serve [--port 0] [--state-dir DIR]
+"""
+from __future__ import annotations
+
+import argparse
+import http.client
+import inspect
+import json
+import os
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+try:
+    import fast_serializer as _fast_serializer
+except ImportError:
+    _fast_serializer = None
+
+try:
+    import orjson as _orjson
+except ImportError:
+    _orjson = None
+
+
+def _dumps_bytes(payload: Any) -> bytes:
+    if _fast_serializer is not None:
+        return _fast_serializer.fast_dumps_bytes(payload)
+    if _orjson is not None:
+        return _orjson.dumps(payload, default=str)
+    return json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+
+
+def _loads_bytes(raw: bytes | str) -> Any:
+    if _fast_serializer is not None:
+        return _fast_serializer.fast_loads(raw)
+    if _orjson is not None:
+        return _orjson.loads(raw)
+    return json.loads(raw.decode("utf-8", "replace") if isinstance(raw, (bytes, bytearray)) else raw)
+
+HERE = Path(__file__).resolve().parent
+LOOPBACK_HOST = "127.0.0.1"
+MAX_BODY_BYTES = 16 * 1024 * 1024
+DAEMON_META_NAME = "daemon.json"
+
+
+def resolve_state_dir(state_dir_path: str | os.PathLike[str] | None = None) -> Path:
+    """Resolve persistent state dir: explicit arg > REWB_STATE_DIR > .rewb_state/."""
+    if state_dir_path is not None:
+        return Path(state_dir_path)
+    env = os.environ.get("REWB_STATE_DIR")
+    if env:
+        return Path(env)
+    return HERE / ".rewb_state"
+
+
+def daemon_meta_path(state_dir_path: str | os.PathLike[str] | None = None) -> Path:
+    return resolve_state_dir(state_dir_path) / DAEMON_META_NAME
+
+
+def _write_meta_atomic(meta_path: Path, payload: dict[str, Any]) -> None:
+    meta_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = meta_path.with_suffix(".json.tmp")
+    raw = json.dumps(payload, indent=2, ensure_ascii=False)
+    tmp.write_text(raw, encoding="utf-8")
+    try:
+        os.chmod(tmp, 0o600)
+    except OSError:
+        pass
+    os.replace(tmp, meta_path)
+    try:
+        os.chmod(meta_path, 0o600)
+    except OSError:
+        pass
+
+
+def _read_meta(state_dir_path: str | os.PathLike[str] | None = None) -> dict[str, Any] | None:
+    meta_path = daemon_meta_path(state_dir_path)
+    if not meta_path.is_file():
+        return None
+    try:
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and data.get("host") == LOOPBACK_HOST and isinstance(data.get("port"), int) and isinstance(data.get("token"), str):
+            return data
+    except (OSError, json.JSONDecodeError):
+        pass
+    return None
+
+
+def _remove_meta_if_owned(meta_path: Path, token: str) -> None:
+    try:
+        if not meta_path.is_file():
+            return
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and secrets.compare_digest(str(data.get("token", "")), token):
+            meta_path.unlink(missing_ok=True)
+    except (OSError, json.JSONDecodeError):
+        pass
+
+
+_CLIENT_POOL = threading.local()
+
+
+def _close_pooled_conn() -> None:
+    entry = getattr(_CLIENT_POOL, "conn", None)
+    _CLIENT_POOL.conn = None
+    if entry is not None:
+        _, _, conn = entry
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def _get_pooled_conn(host: str, port: int, timeout_s: float) -> http.client.HTTPConnection:
+    entry = getattr(_CLIENT_POOL, "conn", None)
+    if entry is not None:
+        c_host, c_port, conn = entry
+        if c_host == host and c_port == port:
+            conn.timeout = timeout_s
+            if conn.sock is not None:
+                try:
+                    conn.sock.settimeout(timeout_s)
+                except OSError:
+                    pass
+            return conn
+        _close_pooled_conn()
+    conn = http.client.HTTPConnection(host, port, timeout=timeout_s)
+    _CLIENT_POOL.conn = (host, port, conn)
+    return conn
+
+
+def _http_call(
+    host: str,
+    port: int,
+    token: str,
+    endpoint: str,
+    *,
+    payload: dict[str, Any] | None = None,
+    method: str = "POST",
+    timeout_s: float = 300.0,
+) -> dict[str, Any]:
+    if host != LOOPBACK_HOST:
+        raise ValueError(f"warm_daemon refuses non-loopback host: {host!r}")
+    path = endpoint if endpoint.startswith("/") else f"/{endpoint}"
+    verb = method.upper()
+    closing_route = (path == "/shutdown")
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Connection": "close" if closing_route else "keep-alive",
+    }
+    body: bytes | None = None
+    if payload is not None:
+        body = _dumps_bytes(payload)
+        headers["Content-Type"] = "application/json"
+
+    for attempt in range(2):
+        conn = _get_pooled_conn(host, port, timeout_s)
+        try:
+            if conn.sock is None:
+                conn.connect()
+                try:
+                    conn.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                except OSError:
+                    pass
+            conn.request(verb, path, body=body, headers=headers)
+            resp = conn.getresponse()
+            raw = resp.read()
+            status = resp.status
+            will_close = resp.will_close or closing_route
+            if will_close:
+                _close_pooled_conn()
+            if status >= 400:
+                detail = raw.decode("utf-8", "replace")
+                raise RuntimeError(f"warm_daemon HTTP {status} on {path}: {detail[:240]}")
+            return _loads_bytes(raw) if raw.strip() else {}
+        except (
+            http.client.RemoteDisconnected,
+            http.client.CannotSendRequest,
+            http.client.BadStatusLine,
+            http.client.ResponseNotReady,
+            BrokenPipeError,
+            ConnectionResetError,
+            OSError,
+        ):
+            _close_pooled_conn()
+            if attempt == 1:
+                raise
+    raise RuntimeError(f"warm_daemon request failed on {path}")
+
+
+class WarmDaemonServer(ThreadingHTTPServer):
+    """Loopback-only authenticated ThreadingHTTPServer holding warm tool-graph state."""
+
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(
+        self,
+        port: int = 0,
+        *,
+        host: str = LOOPBACK_HOST,
+        state_dir_path: str | os.PathLike[str] | None = None,
+        token: str | None = None,
+        prewarmed: dict[str, bool] | None = None,
+    ) -> None:
+        if host != LOOPBACK_HOST:
+            raise ValueError(f"warm_daemon only binds to {LOOPBACK_HOST}, got {host!r}")
+        self.auth_token = token or secrets.token_hex(32)
+        self.started_monotonic = time.monotonic()
+        self.started_at = datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+        self.prewarmed: dict[str, bool] = dict(prewarmed or {})
+        self.meta_path = daemon_meta_path(state_dir_path)
+        self.scan_lock = threading.Lock()
+        super().__init__((LOOPBACK_HOST, int(port)), _WarmDaemonHandler)
+
+    @property
+    def bound_port(self) -> int:
+        return int(self.server_address[1])
+
+    def write_meta(self) -> dict[str, Any]:
+        meta = {
+            "host": LOOPBACK_HOST,
+            "port": self.bound_port,
+            "pid": os.getpid(),
+            "token": self.auth_token,
+            "started_at": self.started_at,
+        }
+        _write_meta_atomic(self.meta_path, meta)
+        return meta
+
+    def cleanup_meta(self) -> None:
+        _remove_meta_if_owned(self.meta_path, self.auth_token)
+
+
+def _dispatch_scan(payload: dict[str, Any]) -> dict[str, Any]:
+    import entrypoint  # noqa: PLC0415
+
+    path = payload.get("path")
+    if not isinstance(path, str) or not path.strip():
+        raise ValueError("missing required string field 'path'")
+    budget = payload.get("budget_s", payload.get("budget"))
+    kwargs: dict[str, Any] = {
+        "ask": payload.get("ask"),
+        "budget_s": float(budget) if budget is not None else None,
+        "approve": bool(payload.get("approve", False)),
+        "solver": payload.get("solver"),
+        "retrieval_mode": payload.get("retrieval_mode"),
+        "auto_adapt": payload.get("auto_adapt"),
+        "autonomous": bool(payload.get("autonomous", False)),
+    }
+    params = inspect.signature(entrypoint.analyze).parameters
+    if "parallel_waves" in params:
+        kwargs["parallel_waves"] = bool(payload.get("parallel_waves", True))
+    if "defer_persist" in params:
+        kwargs["defer_persist"] = bool(payload.get("defer_persist", True))
+    return entrypoint.analyze(path, **kwargs)
+
+
+def _dispatch_scan_batch(payload: dict[str, Any]) -> dict[str, Any]:
+    import entrypoint  # noqa: PLC0415
+
+    paths = payload.get("paths")
+    if not isinstance(paths, list) or not all(isinstance(p, str) and p.strip() for p in paths):
+        raise ValueError("missing required list[str] field 'paths'")
+    budget = payload.get("budget_s", payload.get("budget"))
+    budget_val = float(budget) if budget is not None else None
+    if hasattr(entrypoint, "analyze_batch"):
+        kwargs: dict[str, Any] = {
+            "ask": payload.get("ask"),
+            "budget_s": budget_val,
+            "approve": bool(payload.get("approve", False)),
+            "solver": payload.get("solver"),
+            "retrieval_mode": payload.get("retrieval_mode"),
+            "auto_adapt": payload.get("auto_adapt"),
+            "autonomous": bool(payload.get("autonomous", False)),
+        }
+        params = inspect.signature(entrypoint.analyze_batch).parameters
+        if "parallel_waves" in params:
+            kwargs["parallel_waves"] = bool(payload.get("parallel_waves", True))
+        if "max_workers" in params and payload.get("max_workers") is not None:
+            kwargs["max_workers"] = int(payload["max_workers"])
+        return entrypoint.analyze_batch(paths, **kwargs)
+    started = time.perf_counter()
+    results = [_dispatch_scan({**payload, "path": p}) for p in paths]
+    return {
+        "count": len(results),
+        "elapsed_s": round(time.perf_counter() - started, 4),
+        "results": results,
+    }
+
+
+class _WarmDaemonHandler(BaseHTTPRequestHandler):
+    server: WarmDaemonServer
+    protocol_version = "HTTP/1.1"
+
+    def setup(self) -> None:
+        super().setup()
+        try:
+            self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except OSError:
+            pass
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return  # quiet daemon: never corrupt parent stdout/stderr
+
+    def _send_json(self, status: int, payload: dict[str, Any], *, close: bool = False) -> None:
+        raw = _dumps_bytes(payload)
+        if close:
+            self.close_connection = True
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Connection", "close" if close else "keep-alive")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _authorized(self) -> bool:
+        header = self.headers.get("Authorization") or ""
+        if not header.startswith("Bearer "):
+            return False
+        supplied = header[7:].strip()
+        return bool(supplied) and secrets.compare_digest(supplied, self.server.auth_token)
+
+    def _read_json_body(self) -> dict[str, Any] | None:
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None:
+            return {}
+        try:
+            length = int(raw_len)
+        except ValueError:
+            self._send_json(400, {"error": "invalid Content-Length"})
+            return None
+        if length < 0 or length > MAX_BODY_BYTES:
+            self._send_json(413, {"error": f"body too large ({length} bytes)"})
+            return None
+        if length == 0:
+            return {}
+        try:
+            data = _loads_bytes(self.rfile.read(length))
+        except (OSError, UnicodeDecodeError, ValueError) as exc:
+            self._send_json(400, {"error": f"invalid JSON: {exc}"})
+            return None
+        if not isinstance(data, dict):
+            self._send_json(400, {"error": "JSON body must be an object"})
+            return None
+        return data
+
+    def do_GET(self) -> None:  # noqa: N802
+        if not self._authorized():
+            self._send_json(401, {"error": "unauthorized"})
+            return
+        if self.path == "/health":
+            from typed_graph import REG  # noqa: PLC0415
+
+            self._send_json(200, {
+                "ok": True,
+                "pid": os.getpid(),
+                "tools": len(REG.nodes),
+                "prewarmed": dict(self.server.prewarmed),
+                "uptime_s": round(time.monotonic() - self.server.started_monotonic, 3),
+            })
+            return
+        self._send_json(404, {"error": f"unknown route: {self.path}"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        if not self._authorized():
+            self._send_json(401, {"error": "unauthorized"}, close=True)
+            return
+        if self.path == "/shutdown":
+            self._send_json(200, {"ok": True, "shutting_down": True}, close=True)
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+            return
+        body = self._read_json_body()
+        if body is None:
+            return
+        if self.path == "/scan":
+            try:
+                with self.server.scan_lock:
+                    envelope = _dispatch_scan(body)
+                self._send_json(200, envelope)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/scan_batch":
+            try:
+                with self.server.scan_lock:
+                    batch = _dispatch_scan_batch(body)
+                self._send_json(200, batch)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        self._send_json(404, {"error": f"unknown route: {self.path}"})
+
+
+def _prewarm_runtime() -> dict[str, bool]:
+    """Pre-import core planner/router/entrypoint and in-process native/ML singletons."""
+    import entrypoint  # noqa: F401, PLC0415
+    import planner_runtime  # noqa: F401, PLC0415
+    import router  # noqa: F401, PLC0415
+
+    status: dict[str, bool] = {}
+    for mod_name in ("inproc_tools", "native_accelerators"):
+        try:
+            mod = __import__(mod_name)
+            if hasattr(mod, "prewarm"):
+                status.update(mod.prewarm())
+        except ImportError:
+            pass
+    try:
+        import yara_builtin_rules  # noqa: PLC0415
+
+        if hasattr(yara_builtin_rules, "prewarm"):
+            status["yara_builtin_rules"] = bool(yara_builtin_rules.prewarm())
+    except ImportError:
+        pass
+    return status
+
+
+def serve(
+    *,
+    port: int = 0,
+    host: str = LOOPBACK_HOST,
+    state_dir_path: str | os.PathLike[str] | None = None,
+) -> None:
+    """Pre-warm tool-graph in this process, write daemon.json, and serve until /shutdown."""
+    if host != LOOPBACK_HOST:
+        raise ValueError(f"warm_daemon only binds to {LOOPBACK_HOST}, got {host!r}")
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    prewarmed = _prewarm_runtime()
+    resolved_sdir = resolve_state_dir(state_dir_path)
+    try:
+        import content_cas  # noqa: PLC0415
+
+        if hasattr(content_cas, "load_disk"):
+            content_cas.load_disk(resolved_sdir)
+    except Exception:
+        pass
+    server = WarmDaemonServer(
+        port=port,
+        host=host,
+        state_dir_path=state_dir_path,
+        prewarmed=prewarmed,
+    )
+    server.write_meta()
+    try:
+        server.serve_forever(poll_interval=0.2)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        try:
+            import entrypoint  # noqa: PLC0415
+
+            if hasattr(entrypoint, "flush_autonomous_state"):
+                entrypoint.flush_autonomous_state(resolved_sdir)
+        except Exception:
+            pass
+        try:
+            import content_cas  # noqa: PLC0415
+
+            if hasattr(content_cas, "save_disk"):
+                content_cas.save_disk(resolved_sdir)
+        except Exception:
+            pass
+        server.cleanup_meta()
+        server.server_close()
+
+
+def daemon_status(state_dir_path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
+    """Check whether the warm daemon for `state_dir_path` is alive and authenticated."""
+    meta = _read_meta(state_dir_path)
+    if meta is None:
+        return {"running": False, "state_dir": str(resolve_state_dir(state_dir_path))}
+    try:
+        health = _http_call(
+            meta["host"],
+            meta["port"],
+            meta["token"],
+            "/health",
+            method="GET",
+            timeout_s=2.0,
+        )
+        if health.get("ok") is True:
+            return {
+                "running": True,
+                "host": meta["host"],
+                "port": meta["port"],
+                "pid": health.get("pid", meta.get("pid")),
+                "started_at": meta.get("started_at"),
+                "tools": health.get("tools"),
+                "prewarmed": health.get("prewarmed", {}),
+                "uptime_s": health.get("uptime_s"),
+                "state_dir": str(resolve_state_dir(state_dir_path)),
+            }
+    except (OSError, RuntimeError, http.client.HTTPException, urllib.error.URLError, json.JSONDecodeError):
+        pass
+    return {
+        "running": False,
+        "stale": True,
+        "pid": meta.get("pid"),
+        "port": meta.get("port"),
+        "state_dir": str(resolve_state_dir(state_dir_path)),
+    }
+
+
+def daemon_request(
+    endpoint: str,
+    payload: dict[str, Any] | None = None,
+    *,
+    method: str = "POST",
+    timeout_s: float = 300.0,
+    state_dir_path: str | os.PathLike[str] | None = None,
+) -> dict[str, Any]:
+    """Send an authenticated JSON request to the running local warm daemon."""
+    meta = _read_meta(state_dir_path)
+    if meta is None:
+        raise RuntimeError(f"warm_daemon is not running (no {daemon_meta_path(state_dir_path)})")
+    return _http_call(
+        meta["host"],
+        meta["port"],
+        meta["token"],
+        endpoint,
+        payload=payload,
+        method=method,
+        timeout_s=timeout_s,
+    )
+
+
+def daemon_start(
+    state_dir_path: str | os.PathLike[str] | None = None,
+    *,
+    port: int = 0,
+    wait_s: float = 30.0,
+) -> dict[str, Any]:
+    """Start a detached warm daemon if not already running and wait until /health is ready."""
+    existing = daemon_status(state_dir_path)
+    if existing.get("running"):
+        return existing
+    sdir = resolve_state_dir(state_dir_path)
+    sdir.mkdir(parents=True, exist_ok=True)
+    meta_file = daemon_meta_path(sdir)
+    meta_file.unlink(missing_ok=True)
+
+    cmd = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        "serve",
+        "--port",
+        str(int(port)),
+        "--state-dir",
+        str(sdir),
+    ]
+    env = dict(os.environ, REWB_STATE_DIR=str(sdir))
+    kwargs: dict[str, Any] = {
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+        "cwd": str(HERE),
+        "env": env,
+        "close_fds": True,
+    }
+    if os.name == "nt":
+        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        kwargs["creationflags"] = flags
+    else:
+        kwargs["start_new_session"] = True
+
+    proc = subprocess.Popen(cmd, **kwargs)
+    deadline = time.monotonic() + float(wait_s)
+    while time.monotonic() < deadline:
+        st = daemon_status(sdir)
+        if st.get("running"):
+            return st
+        rc = proc.poll()
+        if rc is not None:
+            raise RuntimeError(f"warm_daemon exited prematurely with rc={rc}")
+        time.sleep(0.1)
+    raise RuntimeError(f"warm_daemon failed to become healthy within {wait_s}s")
+
+
+def daemon_stop(
+    state_dir_path: str | os.PathLike[str] | None = None,
+    *,
+    wait_s: float = 10.0,
+) -> dict[str, Any]:
+    """Request clean /shutdown on the running warm daemon and clean daemon.json."""
+    meta = _read_meta(state_dir_path)
+    meta_file = daemon_meta_path(state_dir_path)
+    if meta is None:
+        meta_file.unlink(missing_ok=True)
+        return {"stopped": True, "was_running": False}
+    was_running = False
+    try:
+        res = _http_call(
+            meta["host"],
+            meta["port"],
+            meta["token"],
+            "/shutdown",
+            method="POST",
+            timeout_s=3.0,
+        )
+        was_running = bool(res.get("ok"))
+    except (OSError, RuntimeError, urllib.error.URLError, json.JSONDecodeError):
+        was_running = False
+
+    deadline = time.monotonic() + float(wait_s)
+    while time.monotonic() < deadline:
+        if not daemon_status(state_dir_path).get("running"):
+            break
+        time.sleep(0.1)
+    _remove_meta_if_owned(meta_file, meta["token"])
+    return {"stopped": True, "was_running": was_running, "pid": meta.get("pid")}
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Authenticated localhost warm daemon for tool-graph.")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    for name in ("start", "serve"):
+        p = sub.add_parser(name)
+        p.add_argument("--port", type=int, default=0)
+        p.add_argument("--state-dir", type=Path, default=None)
+    for name in ("status", "stop"):
+        p = sub.add_parser(name)
+        p.add_argument("--state-dir", type=Path, default=None)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    opts = _parse_args(sys.argv[1:] if argv is None else argv)
+    if opts.cmd == "serve":
+        serve(port=opts.port, state_dir_path=opts.state_dir)
+        return 0
+    if opts.cmd == "start":
+        print(json.dumps(daemon_start(opts.state_dir, port=opts.port), indent=2, ensure_ascii=False))
+        return 0
+    if opts.cmd == "status":
+        print(json.dumps(daemon_status(opts.state_dir), indent=2, ensure_ascii=False))
+        return 0
+    if opts.cmd == "stop":
+        print(json.dumps(daemon_stop(opts.state_dir), indent=2, ensure_ascii=False))
+        return 0
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

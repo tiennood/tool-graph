@@ -1,0 +1,170 @@
+# rewb_config.toml -- operational knobs, not logic.
+#
+# Precedence: env REWB_<SECTION>__<FIELD> (e.g. REWB_PLANNER__MAX_BINDINGS=64)
+# > this file > the defaults in config.py. Tests may still monkeypatch module
+# globals.
+#
+# Two naming conventions coexist here on purpose: flat keys prefixed with their
+# section ([budget] fast_budget_s) and plain keys ([budget] fast_s). config.py
+# reads the plain ones and exposes the prefixed ones as aliases, so neither
+# caller has to care which spelling this file uses.
+
+[planner]
+max_bindings = 32     # branches per node; measured 4x headroom at this graph size
+rpg_candidates = 4    # ports the relaxed graph keeps per input
+rpg_sweeps = 32       # h_add convergence cap; ~0.06s on the current graph
+max_nodes = 20000     # push budget for one plan
+max_depth = 8         # steps; supports 5-7+ layer multi-branch container -> child chains
+
+[planner_cache]
+enabled = true
+max_entries = 256
+ttl_s = 300.0
+
+[packing]
+# Measured deflate ratios (hashing.packing_ratio), not tuned thresholds. The cut
+# is the minimax midpoint of the two bands: (clean_max_ratio+packed_min_ratio)/2.
+# Measured here: clean 0.04-0.52 (fake.exe, orig.exe, notepad.exe, ntdll.dll),
+# packed 0.80-0.98 (UPX PE, 15MB APK). A sample outside its band fails the
+# contract check in verify_packing.py -- no magic number to retune.
+clean_max_ratio = 0.52
+packed_min_ratio = 0.80
+
+[budget]
+fast_s = 2.0
+deep_s = 60.0
+default_s = 10.0
+fast_budget_s = 2.0
+deep_budget_s = 60.0
+default_budget_s = 10.0
+
+[verdict]
+block_high = 1            # a single high finding blocks
+warn_medium = 2           # two mediums warn
+verdict_block_high = 1
+verdict_warn_medium = 2
+
+[ghidra]
+timeout_s = 300.0
+max_mb = 128.0
+ghidra_timeout_s = 300.0
+ghidra_max_mb = 128.0
+
+[wsl]
+distro = "Ubuntu"
+
+[cost]
+# true: every tool's price is derived from its measured p90, so the planner's
+# ranking cannot disagree with wall clock. Measured before flipping: the hand
+# table had 17 price/latency inversions out of 28 tools (worst: pypdf_text was
+# priced 20x above die_scan while being 50x faster). The suite is green on both
+# tables; set REWB_COST__DERIVE_FROM_P90=0 to run on the explicit table again.
+derive_from_p90 = true
+ledger_path = "latency_ledger.jsonl"
+
+[yara]
+# Only used when [cost].derive_from_p90 is OFF. With it on (the default) the
+# price is log2(1 + p90) = 0.38, which still ranks below pefile_imports (0.014):
+# the ranking now comes from the 0.3s scan time, not from this number. The old
+# 2.0 was the hand-set way of keeping a generic scan from answering "is this
+# file safe?" -- the measurement does that job on its own.
+cost = 2.0
+# p90 is measured empirically in latency_ledger.jsonl (never hardcoded here).
+rules_dir = "rules/yara"
+# Above this, only the head and tail are scanned and the document records
+# partial=true: a 143MB APK must not be slurped into RAM.
+max_scan_mb = 64
+timeout_s = 20
+default_severity = "medium"
+max_samples = 5
+
+[capstone]
+max_instructions = 20000
+# Cheaper than objdump_disasm (0.8) because there is no WSL round-trip and no
+# 92MB staging copy: capstone decodes in-process.
+cost = 0.35
+# p90 is measured empirically in latency_ledger.jsonl (never hardcoded here).
+
+# ELF e_machine -> capstone (arch, mode). Adding an architecture is an edit
+# here, not a code change. Names are capstone attributes, resolved at runtime.
+[capstone.arch_map]
+"3" = { arch = "CS_ARCH_X86", mode = "CS_MODE_32" }
+"62" = { arch = "CS_ARCH_X86", mode = "CS_MODE_64" }
+"40" = { arch = "CS_ARCH_ARM", mode = "CS_MODE_ARM" }
+"183" = { arch = "CS_ARCH_ARM64", mode = "CS_MODE_ARM" }
+"8" = { arch = "CS_ARCH_MIPS", mode = "CS_MODE_MIPS32" }
+"20" = { arch = "CS_ARCH_PPC", mode = "CS_MODE_32" }
+"21" = { arch = "CS_ARCH_PPC", mode = "CS_MODE_64" }
+"243" = { arch = "CS_ARCH_RISCV", mode = "CS_MODE_RISCV64" }
+"22" = { arch = "CS_ARCH_SYSZ", mode = "CS_MODE_BIG_ENDIAN" }
+
+# ELF EI_DATA -> capstone mode bit.
+[capstone.endian_map]
+ELFDATA2LSB = "CS_MODE_LITTLE_ENDIAN"
+ELFDATA2MSB = "CS_MODE_BIG_ENDIAN"
+
+# Mnemonic rules for analyze_disasm. One instruction matches the first rule
+# whose `opcodes` contains its head and whose optional `operand_regex` matches
+# the operand text. Entries sharing an `id` merge into one finding, which is how
+# one rule covers x86 and ARM without a second code path.
+[[disasm.rules]]
+id = "disasm.direct_syscall"
+severity = "medium"
+message = "{count} direct syscall instruction(s) -- kernel reached without libc"
+opcodes = ["syscall", "int", "sysenter", "svc", "swi", "ecall", "sc"]
+high_above = 8
+
+[[disasm.rules]]
+id = "disasm.anti_analysis"
+severity = "medium"
+message = "rdtsc/cpuid used (timing checks or VM detection)"
+opcodes = ["rdtsc", "rdtscp", "cpuid", "sidt", "sgdt"]
+
+# ARM's `mrs` is as common as `mov`, so it only counts when it reads a counter
+# or an ID register -- exactly what a timing check or VM probe would.
+[[disasm.rules]]
+id = "disasm.anti_analysis"
+opcodes = ["mrs"]
+operand_regex = 'cnt(?:vct|frq|pct|kctl)_el0|midr_el1|pmccntr|ccsidr'
+
+[[disasm.rules]]
+id = "disasm.indirect_branch"
+severity = "medium"
+message = "{count} indirect call/jmp through a register"
+opcodes = ["call", "jmp"]
+# Register operands only. `call qword ptr [rip + ...]` is the PLT/GOT mechanism
+# every PIE uses, so counting it turns a normal binary into a finding (measured:
+# 648 hits vs a handful for register-indirect) -- and it is not the pattern an
+# obfuscator needs.
+operand_regex = '^(?:\*|\*%|r(?:ax|bx|cx|dx|si|di|bp|sp|[89]|1[0-5])$|e(?:ax|bx|cx|dx|si|di|bp|sp)$|[abcd]l$|[abcd]h$)'
+
+# bx/blx/lr on ARM32, br/blr on ARM64, jalr/jr on MIPS and RISC-V: the operand
+# is always a register or a memory slot, so the opcode alone is the signal.
+[[disasm.rules]]
+id = "disasm.indirect_branch"
+severity = "medium"
+message = "{count} indirect call/jmp through a register"
+opcodes = ["bx", "blx", "br", "blr", "jalr", "jr", "jr.hb"]
+# `bx lr` / `br x30` is the ordinary ARM return instruction, not an indirect
+# jump worth flagging.
+operand_regex = '^(?!lr$|x30$)'
+
+# Which findings lane a verdict may be computed from, per file type.
+# Adding a scanner to the safety question = a line here, not a code change.
+[verdict.lanes]
+apk = "findings:manifest"
+pe = "findings:imports"
+elf = "findings:sections"
+pdf = "findings:pdf"
+macho = "findings:macho"
+oledoc = "findings:office"
+ooxml = "findings:ooxml"
+wasm = "findings:wasm"
+memdump = "findings:memdump"
+sqlite = "findings:sqlite"
+pcap = "findings:pcap"
+image = "findings:image"
+jar = "findings:jar"
+structured = "findings:structured"
+unix_archive = "findings:unix_archive"
+script = "findings:script"

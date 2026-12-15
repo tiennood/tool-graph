@@ -1,0 +1,16 @@
+# Auto-onboarded by scan_tools.py (p90 measured empirically in latency_ledger.jsonl).
+[tool]
+name = "floss_static_strings"
+command = ["floss", "--only", "static", "-j", "{input}"]
+probe = ["--version"]
+authority = "plugin"
+p90_source = "ledger"
+in_py = "ArtifactPath"
+in_domain = "pe"
+out_py = "JsonDoc"
+out_domain = "meta:floss"
+timeout_s = 60
+
+[routing]
+keywords = ["floss"]
+domains = ["pe"]

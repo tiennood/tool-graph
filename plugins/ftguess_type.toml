@@ -1,0 +1,17 @@
+# Auto-onboarded by scan_tools.py (p90 measured empirically in latency_ledger.jsonl).
+[tool]
+name = "ftguess_type"
+inproc = "inproc_tools:ftguess_type_inproc"
+command = ["ftguess", "{input}"]
+probe = ["--help"]
+authority = "plugin"
+p90_source = "ledger"
+in_py = "ArtifactPath"
+in_domain = "family:document"
+out_py = "TextDoc"
+out_domain = "meta:ftguess"
+timeout_s = 30
+
+[routing]
+keywords = ["ftguess", "oletools"]
+domains = ["pdf"]

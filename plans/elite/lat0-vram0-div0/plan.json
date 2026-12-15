@@ -1,0 +1,19 @@
+{
+  "cell": [
+    "lat0",
+    "vram0",
+    "div0"
+  ],
+  "plan": [
+    "pefile_imports"
+  ],
+  "cost": 0.05,
+  "p90": 0.01,
+  "score": 0.06,
+  "genome": {
+    "weight": 1.0,
+    "max_depth": 4,
+    "max_nodes": 20000,
+    "banned": []
+  }
+}

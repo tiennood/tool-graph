@@ -1,0 +1,926 @@
+"""entrypoint.py -- CLI + MCP stdio server for re-workbench.
+
+Two rules this module exists to enforce:
+
+  * stdout carries ONE json document and nothing else. MCP speaks JSON-RPC over
+    stdout, so a stray log line from androguard or the planner breaks the
+    connection. Every log sink is pointed at stderr, and androguard's loguru
+    sinks are removed before any tool runs.
+  * exit codes separate "clean" from "could not analyse":
+      0 allow | 1 warn | 2 block | 3 inconclusive
+    A script must never read inconclusive as harmless.
+
+    re-workbench scan <file> [--ask "..."] [--budget 5] [--json]
+    re-workbench --mcp
+"""
+import json
+import logging
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import Any
+
+import consumers  # noqa: F401 -- registers the vertical nodes
+import planner_runtime as P
+import router
+import tools_re
+from models import FindingsDoc
+
+try:
+    import fast_serializer as _fast_ser
+except ImportError:
+    _fast_ser = None
+
+try:
+    import orjson as _orjson
+except ImportError:
+    _orjson = None
+
+
+def _fast_dumps(obj: Any) -> str:
+    if _fast_ser is not None:
+        return _fast_ser.fast_dumps_str(obj)
+    if _orjson is not None:
+        try:
+            return _orjson.dumps(obj).decode("utf-8")
+        except TypeError:
+            pass
+    return json.dumps(obj, ensure_ascii=False)
+
+
+def _fast_loads(text: str | bytes) -> Any:
+    if _fast_ser is not None:
+        return _fast_ser.fast_loads(text)
+    if _orjson is not None:
+        return _orjson.loads(text)
+    return json.loads(text)
+
+
+def _dump_verdict(verdict: Any) -> dict[str, Any]:
+    if _fast_ser is not None:
+        return _fast_ser.fast_dump_model(verdict)
+    return verdict.model_dump()
+
+
+def _dump_findings(doc: Any) -> list[dict[str, Any]]:
+    if doc is None:
+        return []
+    if _fast_ser is not None:
+        return _fast_ser.fast_dump_findings(doc)
+    return [f.model_dump() for f in doc.findings]
+
+
+EXIT = {"allow": 0, "warn": 1, "block": 2, "inconclusive": 3}
+TELEMETRY = Path(__import__("tempfile").gettempdir()) / "rg_cache" / "router_queries.jsonl"
+DEFAULT_ASK = "file này có an toàn không"
+DEFAULT_STATE_DIR = Path(__file__).with_name(".rewb_state")
+_TELEMETRY_LOCK = threading.Lock()
+_AUTO_STATE_LOCK = threading.Lock()
+_AUTO_STATE_CACHE: dict[str, tuple[tuple[int, int, int, int], Any, Any, list[str]]] = {}
+
+
+def _state_stat_sig(sdir: Path) -> tuple[int, int, int, int]:
+    b_path = sdir / "bandit_state.json"
+    d_path = sdir / "distiller_state.json"
+    try:
+        bs = b_path.stat()
+        b_sig = (bs.st_size, bs.st_mtime_ns)
+    except OSError:
+        b_sig = (-1, -1)
+    try:
+        ds = d_path.stat()
+        d_sig = (ds.st_size, ds.st_mtime_ns)
+    except OSError:
+        d_sig = (-1, -1)
+    return (*b_sig, *d_sig)
+
+
+def flush_autonomous_state(sdir: Path | None = None) -> None:
+    """Flush any RAM-cached autonomous state for `sdir` (or all cached dirs) to disk."""
+    targets: list[tuple[Path, Any, Any, list[str]]] = []
+    with _AUTO_STATE_LOCK:
+        if sdir is not None:
+            key = str(sdir.resolve())
+            entry = _AUTO_STATE_CACHE.get(key)
+            if entry is not None:
+                targets.append((Path(key), entry[1], entry[2], entry[3]))
+        else:
+            for key, entry in _AUTO_STATE_CACHE.items():
+                targets.append((Path(key), entry[1], entry[2], entry[3]))
+    for dest_dir, bandit, distiller, compiled_macros in targets:
+        _persist_autonomous_state(dest_dir, bandit, distiller, compiled_macros)
+
+
+def state_dir() -> Path:
+    """Resolve persistent autonomous state directory (REWB_STATE_DIR override)."""
+    override = os.environ.get("REWB_STATE_DIR")
+    return Path(override) if override else DEFAULT_STATE_DIR
+
+
+def _save_atomic(save_fn, dest: Path) -> None:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix + f".{os.getpid()}.tmp")
+    try:
+        save_fn(tmp)
+        os.replace(tmp, dest)
+    except OSError:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _silence_libraries() -> None:
+    """Everything chatty must end up on stderr."""
+    logging.basicConfig(stream=sys.stderr, level=logging.WARNING, force=True)
+    try:
+        from loguru import logger
+
+        logger.remove()
+        logger.add(sys.stderr, level="ERROR")
+    except Exception:
+        pass
+
+
+def _telemetry(
+    query: str,
+    domain: str,
+    goals: list[str],
+    status: str,
+    *,
+    buf: list[str] | None = None,
+) -> None:
+    line = _fast_dumps({
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "file_family": domain,
+        "query_text": query,
+        "matched_goals": goals,
+        "feasible": status,
+    }) + "\n"
+    if buf is not None:
+        with _TELEMETRY_LOCK:
+            buf.append(line)
+        return
+    try:
+        with _TELEMETRY_LOCK:
+            TELEMETRY.parent.mkdir(parents=True, exist_ok=True)
+            with TELEMETRY.open("a", encoding="utf-8") as handle:
+                handle.write(line)
+    except OSError:
+        pass  # telemetry must never fail the scan
+
+
+def _flush_telemetry_buf(buf: list[str]) -> None:
+    if not buf:
+        return
+    try:
+        with _TELEMETRY_LOCK:
+            TELEMETRY.parent.mkdir(parents=True, exist_ok=True)
+            with TELEMETRY.open("a", encoding="utf-8") as handle:
+                handle.write("".join(buf))
+            buf.clear()
+    except OSError:
+        pass
+
+
+def _load_autonomous_state(sdir: Path) -> tuple[Any, Any, list[str]]:
+    import online_adaptation as OA  # noqa: PLC0415
+
+    resolved_key = str(sdir.resolve())
+    sig = _state_stat_sig(sdir)
+    with _AUTO_STATE_LOCK:
+        cached = _AUTO_STATE_CACHE.get(resolved_key)
+        if cached is not None and cached[0] == sig:
+            return cached[1], cached[2], cached[3]
+
+    bandit_path = sdir / "bandit_state.json"
+    distiller_path = sdir / "distiller_state.json"
+    if bandit_path.is_file():
+        try:
+            bandit = OA.ContextualThompsonBandit.load(bandit_path)
+        except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            bandit = OA.ContextualThompsonBandit()
+    else:
+        bandit = OA.ContextualThompsonBandit()
+
+    if distiller_path.is_file():
+        try:
+            distiller = OA.TrajectoryDistiller.load(
+                distiller_path, lattice=P.LAT, registry=P.REG
+            )
+        except (OSError, ValueError, KeyError, json.JSONDecodeError):
+            distiller = OA.TrajectoryDistiller(lattice=P.LAT, registry=P.REG)
+    else:
+        distiller = OA.TrajectoryDistiller(lattice=P.LAT, registry=P.REG)
+
+    compiled_macros: list[str] = []
+    for spec in distiller.discover_candidates(min_len=2, max_len=5, min_support=3):
+        try:
+            OA.compile_macro(spec, P.REG)
+            compiled_macros.append(spec.name)
+        except (KeyError, ValueError):
+            continue
+    with _AUTO_STATE_LOCK:
+        if len(_AUTO_STATE_CACHE) >= 32:
+            _AUTO_STATE_CACHE.clear()
+        _AUTO_STATE_CACHE[resolved_key] = (sig, bandit, distiller, compiled_macros)
+    return bandit, distiller, compiled_macros
+
+
+def _persist_autonomous_state(sdir: Path, bandit: Any, distiller: Any, compiled_macros: list[str]) -> None:
+    import online_adaptation as OA  # noqa: PLC0415
+
+    for spec in distiller.discover_candidates(min_len=2, max_len=5, min_support=3):
+        try:
+            OA.compile_macro(spec, P.REG)
+            if spec.name not in compiled_macros:
+                compiled_macros.append(spec.name)
+        except (KeyError, ValueError):
+            continue
+    _save_atomic(bandit.save, sdir / "bandit_state.json")
+    _save_atomic(distiller.save, sdir / "distiller_state.json")
+    resolved_key = str(sdir.resolve())
+    sig = _state_stat_sig(sdir)
+    with _AUTO_STATE_LOCK:
+        _AUTO_STATE_CACHE[resolved_key] = (sig, bandit, distiller, compiled_macros)
+
+
+def analyze(
+    path: str | Path,
+    ask: str | None = None,
+    budget_s: float | None = None,
+    approve: bool = False,
+    *,
+    solver: str | None = None,
+    retrieval_mode: str | None = None,
+    auto_adapt: bool | None = None,
+    autonomous: bool = False,
+    parallel_waves: bool = True,
+    defer_persist: bool = False,
+    _shared_state: tuple[Path, Any, Any, list[str]] | None = None,
+    _telemetry_buf: list[str] | None = None,
+) -> dict[str, Any]:
+    """Route -> plan -> execute -> verdict, returning the shared envelope."""
+    started = time.perf_counter()
+    target = Path(path)
+    query = ask or DEFAULT_ASK
+
+    eff_retrieval = retrieval_mode if retrieval_mode is not None else ("scaled" if autonomous else "keyword")
+    eff_auto_adapt = (True if auto_adapt is None else bool(auto_adapt)) if autonomous else bool(auto_adapt)
+
+    bandit = None
+    distiller = None
+    session_mem = None
+    sdir: Path | None = None
+    compiled_macros: list[str] = []
+
+    if autonomous:
+        import runtime_healing as RH  # noqa: PLC0415
+
+        if _shared_state is not None:
+            sdir, bandit, distiller, compiled_macros = _shared_state
+        else:
+            sdir = state_dir()
+            bandit, distiller, compiled_macros = _load_autonomous_state(sdir)
+        session_mem = RH.SessionRepairMemory()
+
+    eff_solver = (
+        solver
+        if solver is not None
+        else ("hypergraph" if autonomous else "best_first")
+    )
+    request, trace = router.route(
+        query, target, retrieval_mode=eff_retrieval, approve=approve, solver=eff_solver
+    )
+    domain = trace["domain"]
+    _telemetry(query, domain, [str(g) for g in request.goals], request.status, buf=_telemetry_buf)
+
+    from verdict import VerdictDoc, decide
+
+    if request.status != "ok":
+        exec_block: dict[str, Any] = {
+            "plan_status": request.status, "steps": [], "elapsed_s": 0.0,
+            "budget_s": request.budget_s, "predicted_p90_s": 0.0,
+            "dag_depth": 0, "dag_layers": [],
+        }
+        if autonomous and sdir is not None:
+            exec_block["autonomous"] = {
+                "solver": eff_solver,
+                "retrieval_mode": eff_retrieval,
+                "state_dir": str(sdir),
+                "compiled_macros": list(compiled_macros),
+            }
+        return {
+            "verdict": _dump_verdict(decide(None, request.status)),
+            "execution": exec_block,
+            "findings": [],
+            "route": {"domain": domain, "goals": [str(g) for g in request.goals],
+                      "rationale": request.rationale},
+        }
+
+    run = P.run(
+        "cli", target, domain, tuple(request.goals),
+        max_depth=request.max_depth,
+        max_p90_budget=budget_s if budget_s is not None else request.budget_s,
+        approve=approve,
+        solver=eff_solver,
+        session_memory=session_mem,
+        auto_adapt=eff_auto_adapt,
+        auto_speculative=autonomous,
+        bandit=bandit,
+        bandit_ctx_key=domain if autonomous else None,
+        use_bandit_cost=autonomous,
+        distiller=distiller,
+        parallel_waves=parallel_waves,
+    )
+
+    if (
+        autonomous
+        and not defer_persist
+        and sdir is not None
+        and bandit is not None
+        and distiller is not None
+        and _shared_state is None
+    ):
+        _persist_autonomous_state(sdir, bandit, distiller, compiled_macros)
+
+    findings_docs = [
+        value for value in run.get("outputs", {}).values()
+        if isinstance(value, FindingsDoc)
+    ]
+
+    def _merge_findings(docs: list[FindingsDoc], authority: str = "format") -> FindingsDoc | None:
+        if not docs:
+            return None
+        merged: list[Any] = []
+        seen: set[tuple[str, str, str]] = set()
+        for doc in docs:
+            for finding in doc.findings:
+                sig = (finding.rule, finding.severity, finding.message)
+                if sig in seen:
+                    continue
+                seen.add(sig)
+                merged.append(finding)
+        return FindingsDoc(findings=merged, authority=authority)
+
+    format_docs = [
+        doc for doc in findings_docs
+        if getattr(doc, "authority", "format") == "format"
+    ]
+    produced_verdicts = [
+        value for value in run.get("outputs", {}).values()
+        if isinstance(value, VerdictDoc)
+    ]
+    format_findings = _merge_findings(format_docs, authority="format")
+    all_findings = _merge_findings(findings_docs, authority="merged")
+    eff_budget = budget_s if budget_s is not None else request.budget_s
+    if format_docs:
+        verdict = decide(format_findings, run["plan_status"], run["predicted_p90_s"], eff_budget)
+    elif produced_verdicts and run["plan_status"] in ("ok", "ok_after_repair"):
+        verdict = produced_verdicts[-1]
+    elif findings_docs and run["plan_status"] in ("ok", "ok_after_repair"):
+        verdict = decide(all_findings, "enrichment_only", run["predicted_p90_s"], eff_budget)
+    else:
+        verdict = decide(None, run["plan_status"], run["predicted_p90_s"], eff_budget)
+    exec_payload: dict[str, Any] = {
+        "plan_status": run["plan_status"],
+        "steps": [step["tool"] for step in run["steps"]],
+        "elapsed_s": round(time.perf_counter() - started, 3),
+        "budget_s": budget_s if budget_s is not None else request.budget_s,
+        "predicted_p90_s": run["predicted_p90_s"],
+        "cache_hits": run.get("cache_hits", []),
+        "approved": approve,
+        "dag_depth": run.get("dag_depth", 0),
+        "dag_layers": run.get("dag_layers", []),
+    }
+    if autonomous and sdir is not None and bandit is not None and distiller is not None:
+        enrichment_ranking: list[str] = []
+        if hasattr(bandit, "select_enrichment"):
+            enrich_cands = [
+                name
+                for name, node in P.REG.nodes.items()
+                if node.kind == "tool"
+                and str(P.parse_port(node.out).dom).startswith("enrich:findings:")
+                and len(node.ins) == 1
+                and P.product_is_subtype(
+                    P.PortSpec(tools_re.ArtifactPath, domain),
+                    P.parse_port(node.ins[0]),
+                    P.LAT,
+                )
+            ]
+            if enrich_cands:
+                try:
+                    enrichment_ranking = bandit.select_enrichment(
+                        domain, enrich_cands, budget_s=eff_budget
+                    )
+                except ValueError:
+                    enrichment_ranking = []
+        exec_payload["autonomous"] = {
+            "solver": eff_solver,
+            "retrieval_mode": eff_retrieval,
+            "state_dir": str(sdir),
+            "compiled_macros": compiled_macros,
+            "bandit_arms": len(set(bandit.ok) | set(bandit.fail)),
+            "bandit_version": int(getattr(bandit, "_version", 0)),
+            "distiller_records": len(distiller.records),
+            "enrichment_ranking": enrichment_ranking,
+        }
+    return {
+        "verdict": _dump_verdict(verdict),
+        "execution": exec_payload,
+        "findings": _dump_findings(all_findings),
+        "route": {"domain": domain, "goals": [str(g) for g in request.goals],
+                  "rationale": request.rationale},
+    }
+
+
+def analyze_batch(
+    paths: list[str | Path],
+    ask: str | None = None,
+    budget_s: float | None = None,
+    approve: bool = False,
+    *,
+    solver: str | None = None,
+    retrieval_mode: str | None = None,
+    auto_adapt: bool | None = None,
+    autonomous: bool = False,
+    parallel_waves: bool = True,
+    max_workers: int | None = None,
+    correlate: bool = False,
+) -> dict[str, Any]:
+    """Warm single-process multi-core batch analysis: pays startup & state I/O once."""
+    import parallel_batch  # noqa: PLC0415
+
+    shared: tuple[Path, Any, Any, list[str]] | None = None
+    if autonomous:
+        sdir = state_dir()
+        bandit, distiller, compiled_macros = _load_autonomous_state(sdir)
+        shared = (sdir, bandit, distiller, compiled_macros)
+
+    telemetry_buf: list[str] = []
+
+    def _one(item: Path) -> dict[str, Any]:
+        return analyze(
+            item,
+            ask=ask,
+            budget_s=budget_s,
+            approve=approve,
+            solver=solver,
+            retrieval_mode=retrieval_mode,
+            auto_adapt=auto_adapt,
+            autonomous=autonomous,
+            parallel_waves=parallel_waves,
+            _shared_state=shared,
+            _telemetry_buf=telemetry_buf,
+        )
+
+    batch = parallel_batch.run_parallel_batch(paths, _one, max_workers=max_workers)
+    _flush_telemetry_buf(telemetry_buf)
+    if shared is not None:
+        _persist_autonomous_state(*shared)
+    if correlate or autonomous:
+        import campaign_correlator  # noqa: PLC0415
+
+        batch["correlation"] = campaign_correlator.correlate_batch_results(batch)
+    return batch
+
+
+# --------------------------------------------------------------------------- #
+# MCP (stdio, JSON-RPC 2.0) -- minimal but protocol-correct
+# --------------------------------------------------------------------------- #
+
+TOOL_SCHEMA = {
+    "name": "scan",
+    "description": "Route a natural-language question about a file, plan, execute and return a verdict.",
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "path": {"type": "string"},
+            "ask": {"type": "string"},
+            "budget_s": {"type": "number"},
+            "approve": {"type": "boolean"},
+            "solver": {"type": "string", "enum": ["best_first", "astar", "idastar", "mcts", "pddl", "hypergraph"]},
+            "retrieval_mode": {"type": "string", "enum": ["keyword", "scaled"]},
+            "auto_adapt": {"type": "boolean"},
+            "autonomous": {"type": "boolean"},
+        },
+        "required": ["path"],
+    },
+}
+
+
+def _mcp_result(call_id: Any, payload: Any, is_error: bool = False) -> dict:
+    return {
+        "jsonrpc": "2.0",
+        "id": call_id,
+        "result": {
+            "content": [{"type": "text", "text": _fast_dumps(payload)}],
+            "isError": is_error,
+        },
+    }
+
+
+def serve_mcp() -> None:
+    out = sys.stdout
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            message = _fast_loads(line)
+        except ValueError:
+            continue
+        method = message.get("method")
+        call_id = message.get("id")
+
+        if method == "initialize":
+            response = {
+                "jsonrpc": "2.0", "id": call_id,
+                "result": {
+                    "protocolVersion": message.get("params", {}).get("protocolVersion", "2024-11-05"),
+                    "capabilities": {"tools": {}},
+                    "serverInfo": {"name": "re-workbench", "version": "0.1"},
+                },
+            }
+        elif method == "tools/list":
+            response = {"jsonrpc": "2.0", "id": call_id, "result": {"tools": [TOOL_SCHEMA]}}
+        elif method == "tools/call":
+            params = message.get("params", {})
+            args = params.get("arguments", {})
+            try:
+                envelope = analyze(
+                    args["path"],
+                    args.get("ask"),
+                    args.get("budget_s"),
+                    bool(args.get("approve", False)),
+                    solver=str(args["solver"]) if "solver" in args and args["solver"] is not None else None,
+                    retrieval_mode=(
+                        str(args["retrieval_mode"])
+                        if "retrieval_mode" in args and args["retrieval_mode"] is not None
+                        else None
+                    ),
+                    auto_adapt=bool(args["auto_adapt"]) if "auto_adapt" in args and args["auto_adapt"] is not None else None,
+                    autonomous=bool(args.get("autonomous", False)),
+                )
+                response = _mcp_result(call_id, envelope)
+            except Exception as exc:  # noqa: BLE001 -- report, do not kill the session
+                response = _mcp_result(call_id, {"error": str(exc)}, is_error=True)
+        elif call_id is None:
+            continue  # notification: no response, ever
+        else:
+            response = {
+                "jsonrpc": "2.0", "id": call_id,
+                "error": {"code": -32601, "message": f"unknown method {method}"},
+            }
+
+        out.write(_fast_dumps(response) + "\n")
+        out.flush()
+
+
+# --------------------------------------------------------------------------- #
+# CLI
+# --------------------------------------------------------------------------- #
+
+
+def main(argv: list[str]) -> int:
+    _silence_libraries()
+    args = list(argv)
+    if "--mcp" in args:
+        serve_mcp()
+        return 0
+    if not args:
+        sys.stderr.write("usage: re-workbench scan|scan-batch|daemon ...\n")
+        return 64
+
+    cmd = args[0]
+    rest = args[1:]
+
+    if cmd == "watch":
+        import watch_daemon  # noqa: PLC0415
+
+        return int(watch_daemon.main(rest))
+
+    if cmd == "setup-vendor":
+        import vendor_bootstrap  # noqa: PLC0415
+
+        return int(vendor_bootstrap.main(rest))
+
+    if cmd == "diff":
+        import supply_chain_diff  # noqa: PLC0415
+
+        return int(supply_chain_diff.main(rest))
+
+    if cmd == "explain":
+        import counterfactual_explainer  # noqa: PLC0415
+
+        target_files = [t for t in rest if not t.startswith("-")]
+        if not target_files:
+            sys.stderr.write("explain: missing <file>\n")
+            return 64
+        ask_val = None
+        auto_flag = "--autonomous" in rest
+        for i, tok in enumerate(rest):
+            if tok == "--ask" and i + 1 < len(rest):
+                ask_val = rest[i + 1]
+        env = analyze(target_files[0], ask=ask_val, autonomous=auto_flag)
+        proof = counterfactual_explainer.explain_verdict_counterfactual(env)
+        sys.stdout.write(_fast_dumps(proof) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if cmd == "bundle":
+        import evidence_bundle  # noqa: PLC0415
+
+        target_files = []
+        out_file: str | None = None
+        ask_val = None
+        auto_flag = False
+        b_idx = 0
+        while b_idx < len(rest):
+            tok = rest[b_idx]
+            if tok == "--out" and b_idx + 1 < len(rest):
+                out_file = rest[b_idx + 1]
+                b_idx += 2
+            elif tok == "--ask" and b_idx + 1 < len(rest):
+                ask_val = rest[b_idx + 1]
+                b_idx += 2
+            elif tok == "--autonomous":
+                auto_flag = True
+                b_idx += 1
+            elif not tok.startswith("-"):
+                target_files.append(tok)
+                b_idx += 1
+            else:
+                b_idx += 1
+        if not target_files:
+            sys.stderr.write("bundle: missing <file>\n")
+            return 64
+        env = analyze(target_files[0], ask=ask_val, autonomous=auto_flag)
+        b_doc = evidence_bundle.export_evidence_bundle(env, target_path=target_files[0])
+        if out_file:
+            saved = evidence_bundle.save_evidence_bundle(b_doc, out_file)
+            sys.stdout.write(_fast_dumps({"saved": str(saved), "schema_version": b_doc.get("schema_version")}) + "\n")
+        else:
+            sys.stdout.write(_fast_dumps(b_doc) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if cmd == "verify-bundle":
+        import evidence_bundle  # noqa: PLC0415
+
+        target_files = []
+        target_art: str | None = None
+        v_idx = 0
+        while v_idx < len(rest):
+            tok = rest[v_idx]
+            if tok == "--target" and v_idx + 1 < len(rest):
+                target_art = rest[v_idx + 1]
+                v_idx += 2
+            elif not tok.startswith("-"):
+                target_files.append(tok)
+                v_idx += 1
+            else:
+                v_idx += 1
+        if not target_files:
+            sys.stderr.write("verify-bundle: missing <bundle.json>\n")
+            return 64
+        loaded = evidence_bundle.load_evidence_bundle(target_files[0])
+        ver = evidence_bundle.verify_evidence_bundle(loaded, target_path=target_art)
+        sys.stdout.write(_fast_dumps(ver) + "\n")
+        sys.stdout.flush()
+        return 0 if ver.get("valid") else 2
+
+    if cmd == "graph":
+        import graph_visualizer  # noqa: PLC0415
+
+        g_fmt = "mermaid"
+        g_domain: str | None = None
+        g_dir = "LR"
+        g_idx = 0
+        while g_idx < len(rest):
+            tok = rest[g_idx]
+            if tok == "--format" and g_idx + 1 < len(rest):
+                g_fmt = rest[g_idx + 1].strip().lower()
+                g_idx += 2
+            elif tok == "--domain" and g_idx + 1 < len(rest):
+                g_domain = rest[g_idx + 1].strip()
+                g_idx += 2
+            elif tok == "--direction" and g_idx + 1 < len(rest):
+                g_dir = rest[g_idx + 1].strip().upper()
+                g_idx += 2
+            else:
+                g_idx += 1
+        if g_fmt == "json":
+            sys.stdout.write(graph_visualizer.export_topology_json() + "\n")
+        elif g_fmt == "mermaid":
+            sys.stdout.write(
+                graph_visualizer.export_mermaid_dag(direction=g_dir, domain_filter=g_domain) + "\n"
+            )
+        else:
+            sys.stderr.write(f"graph: unsupported --format {g_fmt!r} (expected mermaid|json)\n")
+            return 64
+        sys.stdout.flush()
+        return 0
+
+    if cmd == "daemon":
+        import warm_daemon  # noqa: PLC0415
+
+        action = rest[0] if rest else "status"
+        port = 0
+        idx = 1
+        while idx < len(rest):
+            if rest[idx] == "--port" and idx + 1 < len(rest):
+                port = int(rest[idx + 1])
+                idx += 2
+            else:
+                idx += 1
+        if action == "start":
+            info = warm_daemon.daemon_start(port=port)
+            sys.stdout.write(_fast_dumps(info) + "\n")
+            sys.stdout.flush()
+            return 0
+        if action == "stop":
+            info = warm_daemon.daemon_stop()
+            sys.stdout.write(_fast_dumps(info) + "\n")
+            sys.stdout.flush()
+            return 0
+        if action == "status":
+            info = warm_daemon.daemon_status()
+            sys.stdout.write(_fast_dumps(info) + "\n")
+            sys.stdout.flush()
+            return 0
+        sys.stderr.write(f"daemon: unknown action {action!r} (expected start|stop|status)\n")
+        return 64
+
+    if cmd not in ("scan", "scan-batch"):
+        sys.stderr.write("usage: re-workbench scan <file> [--ask Q] [--budget S] [--autonomous] [--daemon]\n")
+        return 64
+
+    paths: list[str] = []
+    ask: str | None = None
+    budget: float | None = None
+    approve = False
+    solver: str | None = None
+    retrieval_mode: str | None = None
+    auto_adapt: bool | None = None
+    autonomous = False
+    parallel_waves = True
+    use_daemon = False
+    correlate = False
+    out_format = "json"
+    idx = 0
+    while idx < len(rest):
+        tok = rest[idx]
+        if tok == "--ask" and idx + 1 < len(rest):
+            ask = rest[idx + 1]
+            idx += 2
+        elif tok == "--budget" and idx + 1 < len(rest):
+            budget = float(rest[idx + 1])
+            idx += 2
+        elif tok == "--solver" and idx + 1 < len(rest):
+            solver = rest[idx + 1]
+            idx += 2
+        elif tok == "--retrieval-mode" and idx + 1 < len(rest):
+            retrieval_mode = rest[idx + 1]
+            idx += 2
+        elif tok == "--approve":
+            approve = True
+            idx += 1
+        elif tok == "--auto-adapt":
+            auto_adapt = True
+            idx += 1
+        elif tok == "--autonomous":
+            autonomous = True
+            idx += 1
+        elif tok == "--no-parallel-waves":
+            parallel_waves = False
+            idx += 1
+        elif tok == "--daemon":
+            use_daemon = True
+            idx += 1
+        elif tok == "--correlate":
+            correlate = True
+            idx += 1
+        elif tok == "--format" and idx + 1 < len(rest):
+            out_format = rest[idx + 1].strip().lower()
+            idx += 2
+        elif tok == "--json":
+            idx += 1
+        elif not tok.startswith("-"):
+            paths.append(tok)
+            idx += 1
+        else:
+            idx += 1
+
+    if not paths:
+        sys.stderr.write(f"{cmd}: missing file(s)\n")
+        return 64
+
+    if out_format not in ("json", "sarif", "stix", "html", "bundle"):
+        sys.stderr.write(f"{cmd}: unsupported --format {out_format!r} (expected json|sarif|stix|html|bundle)\n")
+        return 64
+
+    def _emit_output(payload: Any, target_path: str | None = None) -> None:
+        if out_format == "json":
+            sys.stdout.write(_fast_dumps(payload) + "\n")
+        elif out_format == "html":
+            import html_report_generator  # noqa: PLC0415
+
+            sys.stdout.write(
+                html_report_generator.render_html_report(payload, target_path=target_path) + "\n"
+            )
+        elif out_format == "bundle":
+            import evidence_bundle  # noqa: PLC0415
+
+            bundle = evidence_bundle.export_evidence_bundle(payload, target_path=target_path)
+            sys.stdout.write(_fast_dumps(bundle) + "\n")
+        else:
+            import sarif_stix_exporter  # noqa: PLC0415
+
+            sys.stdout.write(
+                sarif_stix_exporter.export_report(payload, fmt=out_format, target_path=target_path) + "\n"
+            )
+        sys.stdout.flush()
+
+    def _daemon_call(route_path: str, body: dict[str, Any]) -> dict[str, Any]:
+        import warm_daemon  # noqa: PLC0415
+
+        st = warm_daemon.daemon_status()
+        if not st.get("running"):
+            warm_daemon.daemon_start()
+        try:
+            import async_daemon_client  # noqa: PLC0415
+
+            return async_daemon_client.get_client().request("POST", route_path, body)
+        except Exception:
+            return warm_daemon.daemon_request(route_path, body)
+
+    if cmd == "scan":
+        if use_daemon:
+            envelope = _daemon_call(
+                "/scan",
+                {
+                    "path": str(Path(paths[0]).resolve()),
+                    "ask": ask,
+                    "budget_s": budget,
+                    "approve": approve,
+                    "solver": solver,
+                    "retrieval_mode": retrieval_mode,
+                    "auto_adapt": auto_adapt,
+                    "autonomous": autonomous,
+                    "parallel_waves": parallel_waves,
+                },
+            )
+        else:
+            envelope = analyze(
+                paths[0],
+                ask,
+                budget,
+                approve,
+                solver=solver,
+                retrieval_mode=retrieval_mode,
+                auto_adapt=auto_adapt,
+                autonomous=autonomous,
+                parallel_waves=parallel_waves,
+            )
+        _emit_output(envelope, target_path=paths[0])
+        return EXIT.get(envelope["verdict"]["decision"], 3)
+
+    # scan-batch
+    if use_daemon:
+        batch_out = _daemon_call(
+            "/scan_batch",
+            {
+                "paths": [str(Path(p).resolve()) for p in paths],
+                "ask": ask,
+                "budget_s": budget,
+                "approve": approve,
+                "solver": solver,
+                "retrieval_mode": retrieval_mode,
+                "auto_adapt": auto_adapt,
+                "autonomous": autonomous,
+                "parallel_waves": parallel_waves,
+                "correlate": correlate,
+            },
+        )
+    else:
+        batch_out = analyze_batch(
+            paths,
+            ask=ask,
+            budget_s=budget,
+            approve=approve,
+            solver=solver,
+            retrieval_mode=retrieval_mode,
+            auto_adapt=auto_adapt,
+            autonomous=autonomous,
+            parallel_waves=parallel_waves,
+            correlate=correlate,
+        )
+    _emit_output(batch_out)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
