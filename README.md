@@ -17,10 +17,10 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Cross-Branch Reasoning** | Isolated flat list of findings | **Stage 1 → Stage 2 → Stage 3 Convergent Kill-Chain DAG**: pure Boolean set-algebra MITRE ATT&CK corroboration across parallel branches |
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
-| **Auditability & SBOM** | Ephemeral logs | **Offline Evidence Bundle (`rewb.bundle.v1`)** + **OWASP CycloneDX 1.5 SBOM + VEX (`--format cyclonedx`, `< 0.5 ms`)** + **Zero-Weight Policy-as-Code (`policy-check`)** |
+| **Auditability & SBOM** | Ephemeral logs | **Ed25519 Signed Evidence Bundle (`rewb.bundle.v1`, `keygen`/`sign-bundle`/`verify-signed-bundle`)** + **OWASP CycloneDX 1.5 SBOM + VEX (`--format cyclonedx`)** + **Zero-Weight Policy-as-Code (`policy-check`)** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & DNA Search** | Full-batch RAM buffering / opaque ML vectors | **Zero-Buffering NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **SQLite Behavioral DNA Index (`index-add`/`index-query`)** with exact Jaccard & containment similarity (`< 2 ms`, 0 weights) |
-| **Local UX & Extensibility** | Heavy web stacks / ad-hoc scripts | **Zero-CDN Local Explorer v2 (`GET /ui`)** (Topology, Scan+Counterfactual, Supply-Chain Diff, `/formal`, `/index/query`) + **Community Plugin SDK** + **Unified CI Gate (`bench-gate`)** |
+| **Observability & UX** | Heavy web stacks / opaque stats | **Zero-CDN Local Explorer v2 (`GET /ui`)** + **Prometheus 0.0.4 / JSON Live Metrics (`GET /metrics`)** + **Community Plugin SDK** + **Unified CI Gate (`bench-gate`)** |
 
 ---
 
@@ -130,6 +130,11 @@ python entrypoint.py index-query ./candidate.exe --top-k 10
 # Formally prove all Stage 1-3 kill-chain & verdict theorems in Z3 (~73 ms)
 python entrypoint.py verify-formal
 
+# Generate Ed25519 keypair, sign an evidence bundle, and verify offline (< 0.5 ms)
+python entrypoint.py keygen --out-dir ./keys
+python entrypoint.py sign-bundle ./bundle.json --key ./keys/rewb_ed25519_private.pem --out ./signed_bundle.json
+python entrypoint.py verify-signed-bundle ./signed_bundle.json --pub ./keys/rewb_ed25519_public.pem --target ./sample.exe
+
 # Run unified CI/PR zero-drift regression gate (ruff + cost_model + Z3 + PII + hot-path)
 python entrypoint.py bench-gate
 
@@ -192,7 +197,7 @@ python run_suite.py
 
 - **Loopback-Only Daemon**: `warm_daemon.py` binds strictly to `127.0.0.1`, refuses non-loopback hosts, and enforces per-launch `secrets.token_hex(32)` Bearer authentication (`0o600` `daemon.json`, constant-time `secrets.compare_digest`).
 - **Safe Static Analysis**: Unpacking and emulation run under strict memory/instruction/decompression caps (10,000-instruction Unicorn cap with zero real OS syscalls, 64 MiB anti-bomb stream cap, DTD/XXE rejection in XML parsers, path-traversal guards on all archives).
-- See [SECURITY.md](SECURITY.md) for vulnerability reporting and [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines.
+- See [SECURITY.md](SECURITY.md) for vulnerability reporting, [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines, and [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## License
 

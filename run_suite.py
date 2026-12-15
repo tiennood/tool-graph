@@ -126,6 +126,8 @@ SUITE = [
     ("verify_wave19.py", []),
     # Wave 20: Zero-Weight Policy-as-Code, OWASP CycloneDX 1.5 SBOM/VEX, Live Explorer UI v2.
     ("verify_wave20.py", []),
+    # Wave 21: Ed25519 Signed Evidence Bundles, Prometheus 0.0.4 Live Metrics, CHANGELOG.
+    ("verify_wave21.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

@@ -330,7 +330,16 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         return  # quiet daemon: never corrupt parent stdout/stderr
 
+    def _record_http_metric(self, status: int) -> None:
+        try:
+            import metrics_exporter  # noqa: PLC0415
+
+            metrics_exporter.GLOBAL_METRICS.record_http(self.path, status)
+        except Exception:
+            pass
+
     def _send_json(self, status: int, payload: dict[str, Any], *, close: bool = False) -> None:
+        self._record_http_metric(status)
         raw = _dumps_bytes(payload)
         if close:
             self.close_connection = True
@@ -349,6 +358,7 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
         *,
         close: bool = False,
     ) -> None:
+        self._record_http_metric(status)
         if close:
             self.close_connection = True
         self.send_response(status)
@@ -444,6 +454,30 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if route_path == "/metrics":
+            try:
+                import urllib.parse  # noqa: PLC0415
+
+                import metrics_exporter  # noqa: PLC0415
+
+                qs = urllib.parse.parse_qs(query_str)
+                fmt = (qs.get("format", [""])[0] or "").strip().lower()
+                live = metrics_exporter.collect_live_gauges()
+                if fmt == "json":
+                    self._send_json(200, metrics_exporter.render_metrics_json(extra_gauges=live))
+                else:
+                    body_bytes = metrics_exporter.render_prometheus(extra_gauges=live).encode("utf-8")
+                    self._send_bytes(
+                        200,
+                        body_bytes,
+                        {
+                            "Content-Type": metrics_exporter.PROMETHEUS_CONTENT_TYPE,
+                            "Cache-Control": "no-store",
+                        },
+                    )
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
     def do_POST(self) -> None:  # noqa: N802
@@ -459,8 +493,17 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             return
         if self.path == "/scan":
             try:
+                t0 = time.perf_counter()
                 with self.server.scan_lock:
                     envelope = _dispatch_scan(body)
+                elapsed_s = time.perf_counter() - t0
+                try:
+                    import metrics_exporter  # noqa: PLC0415
+
+                    dec = str((envelope.get("verdict") or {}).get("decision") or "inconclusive")
+                    metrics_exporter.GLOBAL_METRICS.record_scan(dec, elapsed_s)
+                except Exception:
+                    pass
                 self._send_json(200, envelope)
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
@@ -471,6 +514,16 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             try:
                 with self.server.scan_lock:
                     batch = _dispatch_scan_batch(body)
+                try:
+                    import metrics_exporter  # noqa: PLC0415
+
+                    for item in batch.get("results") or ():
+                        if isinstance(item, dict):
+                            dec = str((item.get("verdict") or {}).get("decision") or "inconclusive")
+                            dur = float((item.get("execution") or {}).get("elapsed_s") or 0.0)
+                            metrics_exporter.GLOBAL_METRICS.record_scan(dec, dur)
+                except Exception:
+                    pass
                 self._send_json(200, batch)
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})

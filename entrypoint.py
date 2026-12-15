@@ -769,6 +769,105 @@ def main(argv: list[str]) -> int:
         sys.stdout.flush()
         return EXIT.get(str(report.get("policy_decision", "")), 3)
 
+    if cmd == "keygen":
+        import ed25519_signer  # noqa: PLC0415
+
+        out_dir_val: str | None = None
+        prefix_val = "rewb_ed25519"
+        overwrite_flag = False
+        k_idx = 0
+        while k_idx < len(rest):
+            tok = rest[k_idx]
+            if tok == "--out-dir" and k_idx + 1 < len(rest):
+                out_dir_val = rest[k_idx + 1]
+                k_idx += 2
+            elif tok == "--prefix" and k_idx + 1 < len(rest):
+                prefix_val = rest[k_idx + 1]
+                k_idx += 2
+            elif tok == "--overwrite":
+                overwrite_flag = True
+                k_idx += 1
+            else:
+                k_idx += 1
+        kp = ed25519_signer.generate_keypair(
+            out_dir=out_dir_val, prefix=prefix_val, overwrite=overwrite_flag
+        )
+        sys.stdout.write(_fast_dumps(kp) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if cmd == "sign-bundle":
+        import ed25519_signer  # noqa: PLC0415
+
+        target_files = []
+        key_path: str | None = None
+        out_file = None
+        s_idx = 0
+        while s_idx < len(rest):
+            tok = rest[s_idx]
+            if tok == "--key" and s_idx + 1 < len(rest):
+                key_path = rest[s_idx + 1]
+                s_idx += 2
+            elif tok == "--out" and s_idx + 1 < len(rest):
+                out_file = rest[s_idx + 1]
+                s_idx += 2
+            elif not tok.startswith("-"):
+                target_files.append(tok)
+                s_idx += 1
+            else:
+                s_idx += 1
+        if not target_files or not key_path:
+            sys.stderr.write("sign-bundle: usage: sign-bundle <bundle.json> --key <priv.pem> [--out FILE]\n")
+            return 64
+        payload = _fast_loads(Path(target_files[0]).read_text(encoding="utf-8"))
+        signed = ed25519_signer.sign_payload(payload, key_path)
+        if out_file:
+            saved = ed25519_signer.save_attestation(signed, out_file)
+            sys.stdout.write(
+                _fast_dumps({
+                    "saved": str(saved),
+                    "schema_version": signed.get("schema_version"),
+                    "key_id": signed.get("key_id"),
+                    "payload_sha256": signed.get("payload_sha256"),
+                })
+                + "\n"
+            )
+        else:
+            sys.stdout.write(_fast_dumps(signed) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if cmd == "verify-signed-bundle":
+        import ed25519_signer  # noqa: PLC0415
+
+        target_files = []
+        pub_path: str | None = None
+        target_art = None
+        vs_idx = 0
+        while vs_idx < len(rest):
+            tok = rest[vs_idx]
+            if tok == "--pub" and vs_idx + 1 < len(rest):
+                pub_path = rest[vs_idx + 1]
+                vs_idx += 2
+            elif tok == "--target" and vs_idx + 1 < len(rest):
+                target_art = rest[vs_idx + 1]
+                vs_idx += 2
+            elif not tok.startswith("-"):
+                target_files.append(tok)
+                vs_idx += 1
+            else:
+                vs_idx += 1
+        if not target_files or not pub_path:
+            sys.stderr.write(
+                "verify-signed-bundle: usage: verify-signed-bundle <signed.json> --pub <pub.pem> [--target FILE]\n"
+            )
+            return 64
+        att = ed25519_signer.load_attestation(target_files[0])
+        ver = ed25519_signer.verify_attestation(att, pub_path, target_path=target_art)
+        sys.stdout.write(_fast_dumps(ver) + "\n")
+        sys.stdout.flush()
+        return 0 if ver.get("valid") else 1
+
     if cmd == "diff":
         import supply_chain_diff  # noqa: PLC0415
 

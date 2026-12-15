@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to `tool-graph` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.19.0] - 2026-12-16
+
+### Added
+- **Ed25519 Cryptographic Signing (`ed25519_signer.py`)**: `rewb.attestation.v1` Ed25519 signing and offline verification for evidence bundles and policy receipts (`keygen`, `sign-bundle`, `verify-signed-bundle`), catching payload tampering even if Merkle roots are recomputed.
+- **Zero-Dependency Prometheus & JSON Live Metrics (`metrics_exporter.py`)**: Thread-safe `MetricsRegistry` exposing Prometheus `0.0.4` text exposition and JSON telemetry via Bearer-authenticated `GET /metrics` in `warm_daemon.py` (exact counters and summaries, zero weights/EMA).
+- **Release History (`CHANGELOG.md`)**: Keep-a-Changelog tracking across public releases.
+
+## [0.18.0] - 2026-12-16
+
+### Added
+- **Zero-Weight Policy-as-Code Engine (`policy_engine.py`)**: Fail-closed Boolean/set-algebra policy evaluation (`rewb.policy_eval.v1`) supporting TOML/JSON policies (`allowlist_signers` gated on verified non-tampered X.509, `block_mitre_techniques`, `block_rules`, `warn_rules`, `require_x509_verified_for_pe`, `max_predicted_p90_s`) and CLI `policy-check`.
+- **OWASP CycloneDX 1.5 SBOM + VEX Exporter (`cyclonedx_exporter.py`)**: Sub-millisecond `--format cyclonedx` export with deterministic UUIDv5 `serialNumber`, PII-free basename `metadata.component`, extracted toolchain/library components, and VEX vulnerability mappings.
+- **Live Explorer UI v2 (`live_explorer_ui.py`)**: Added zero-CDN pure-DOM **Z3 Formal Proof** (`GET /formal`) and **Behavioral DNA Index** (`GET /index/stats`, `POST /index/query`) tabs behind strict Bearer authentication and CSP headers.
+- **Verification**: `verify_wave20.py` added to `run_suite.py` (**46/46 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
+## [0.17.0] - 2026-12-16
+
+### Added
+- **Zero-Buffering NDJSON Streaming Triage (`streaming_pipeline.py`)**: Bounded `O(workers)` RAM streaming triage (`rewb.stream_event.v1`), CLI `stream`, and Bearer-authenticated `POST /scan_stream` (`application/x-ndjson`) with rolling campaign clustering.
+- **Persistent Zero-Weight Behavioral DNA Index (`behavioral_index.py`)**: SQLite WAL inverted index (`<state_dir>/behavioral_index.db`) indexing deterministic behavioral tokens (`imphash:*`, `rich:*`, `yara:*`, `killchain:*`, `rule:*`, `ioc_host:*`, `ctph_shingle:*`) with `< 2 ms` exact Jaccard & containment queries (`index-add`, `index-query`).
+- **Unified Zero-Drift CI/PR Regression Gate (`benchmark_gate.py`)**: Single-command `bench-gate` (`rewb.bench_gate.v1`) enforcing `ruff`, `cost_model` 0 inversions, Z3 formal theorems, PII/hygiene, and sub-ms hot-path bounds, wired into `.github/workflows/ci.yml`.
+- **Verification**: `verify_wave19.py` added to `run_suite.py` (**45/45 PASS**).
+
+## [0.16.0] - 2026-12-16
+
+### Added
+- **Z3 Formal Kill-Chain Verifier (`convergence_formal_verifier.py`)**: Formal SMT proofs (Soundness, Monotonicity, Non-Vacuity, and Authority & Lattice Isolation) over all Stage 1–3 convergent kill-chain rules and `verdict.decide()` via CLI `verify-formal` (`~73 ms`).
+- **Zero-CDN Interactive Local Explorer (`live_explorer_ui.py`)**: Self-contained dark-mode SPA served at `warm_daemon` `GET /ui` with Bearer-protected `/topology`, `/explain`, `/diff`, and `/bundle` routes.
+- **Community Plugin SDK & Scaffolder (`plugin_sdk.py`)**: CLI `plugin-init` and static AST/truncation `plugin-validate` gate enforcing `TOOL_P90[name] = None`, zero magic weights, and handle cleanup.
+- **Verification**: `verify_wave18.py` added to `run_suite.py` (**44/44 PASS**).
+
+## [0.15.0] - 2026-12-16
+
+### Added
+- **Initial Public Open-Source Release (`126` Empirical Priceable Tools, `0` Kendall Inversions)**:
+  - **Typed Product-Lattice & 64-bit Bitmask Steiner Hypergraph Planner** (`typed_graph.py`, `compiled_hypergraph.py`, `planner_runtime.py`) with zero-weight empirical `log2(1 + p90)` routing (`cost_model.py`, `latency_ledger.py`) and wave-parallel execution (`wave_executor.py`).
+  - **Stage 1–3 Multi-Branch Convergent Kill-Chain Architecture** (`convergent_pe_fusion.py`, `convergent_unix_fusion.py`, `convergent_doc_fusion.py`, `convergent_dynamic_fusion.py`, `convergent_meta_fusion.py`) and stacked recursive payload bridges (`recursive_bridges.py`, `stacked_payload_bridges.py`).
+  - **Zero-Copy `mmap` & Native Rust/C++/SIMD Analyzers**: PE/ELF/Mach-O/Strings/OOXML/DEX/Wasm/OLE2-MSI/PDF/RTF-EML/LNK/.NET/JVM/Image-Polyglot/Shellcode/Firmware/EVTX/SQLite/Minidump/PCAP/Structured-Data + Unicorn micro-emulation + Z3 SMT deobfuscation + YARA-X/YARA-Forge + LIEF/cryptography/signify X.509 attribution.
+  - **3 Core Algorithmic Breakthroughs**: Proof-Carrying Counterfactual Verdicts (`counterfactual_explainer.py`), Supply-Chain Differential Behavioral Graph (`supply_chain_diff.py`), and Deterministic Offline Evidence Bundles (`evidence_bundle.py`, `rewb.bundle.v1`).
+  - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
+  - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
+
+[0.19.0]: https://github.com/tiennood/tool-graph/compare/v0.18.0...v0.19.0
+[0.18.0]: https://github.com/tiennood/tool-graph/compare/v0.17.0...v0.18.0
+[0.17.0]: https://github.com/tiennood/tool-graph/compare/v0.16.0...v0.17.0
+[0.16.0]: https://github.com/tiennood/tool-graph/compare/v0.15.0...v0.16.0
+[0.15.0]: https://github.com/tiennood/tool-graph/releases/tag/v0.15.0
