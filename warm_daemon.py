@@ -408,6 +408,20 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             html_bytes = live_explorer_ui.render_explorer_bytes()
             self._send_bytes(200, html_bytes, live_explorer_ui.explorer_security_headers())
             return
+        if route_path == "/openapi.json":
+            import openapi_spec  # noqa: PLC0415
+
+            spec_bytes = openapi_spec.export_openapi_bytes()
+            self._send_bytes(
+                200,
+                spec_bytes,
+                {
+                    "Content-Type": "application/json; charset=utf-8",
+                    "X-Content-Type-Options": "nosniff",
+                    "Cache-Control": "no-store",
+                },
+            )
+            return
         if not self._authorized():
             self._send_json(401, {"error": "unauthorized"})
             return
@@ -475,6 +489,26 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                             "Cache-Control": "no-store",
                         },
                     )
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if route_path == "/threat-graph":
+            try:
+                import corpus_threat_graph  # noqa: PLC0415
+
+                graph = corpus_threat_graph.build_threat_graph(
+                    state_dir=self.server.meta_path.parent
+                )
+                self._send_json(200, graph)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if route_path == "/drift":
+            try:
+                import conformal_monitor  # noqa: PLC0415
+
+                report = conformal_monitor.analyze_ledger_drift()
+                self._send_json(200, report)
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
@@ -642,6 +676,25 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                     state_dir=self.server.meta_path.parent,
                 )
                 self._send_json(200, {"count": len(matches), "matches": matches})
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/pareto":
+            try:
+                import pareto_frontier  # noqa: PLC0415
+
+                raw_path = body.get("path")
+                raw_dom = body.get("domain")
+                p_arg = str(raw_path).strip() if isinstance(raw_path, str) and raw_path.strip() else None
+                d_arg = str(raw_dom).strip() if isinstance(raw_dom, str) and raw_dom.strip() else None
+                if p_arg is None and d_arg is None:
+                    raise ValueError("missing required string field 'path' or 'domain'")
+                report = pareto_frontier.compute_pareto_frontier(
+                    p_arg, domain=d_arg, approve=bool(body.get("approve", False))
+                )
+                self._send_json(200, report)
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
             except Exception as exc:  # noqa: BLE001

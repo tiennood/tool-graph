@@ -1,0 +1,457 @@
+"""openapi_spec.py -- Zero-dependency OpenAPI 3.1.0 specification generator for `warm_daemon`.
+
+Pure Python stdlib (`argparse`, `json`, `typing`) emitting a complete, valid
+OpenAPI 3.1.0 JSON document covering every `warm_daemon` HTTP/1.1 Keep-Alive
+endpoint, `bearerAuth` HTTP security scheme, request/response schemas, and
+loopback server metadata in <0.5ms.
+
+CLI:
+    python openapi_spec.py
+    python openapi_spec.py --version 1.2.0 --server-url http://127.0.0.1:8765
+"""
+import argparse
+import json
+from typing import Any
+
+OPENAPI_VERSION = "3.1.0"
+DEFAULT_API_VERSION = "1.2.0"
+DEFAULT_SERVER_URL = "http://127.0.0.1:8765"
+
+_AUTH_REQUIRED: list[dict[str, list[str]]] = [{"bearerAuth": []}]
+_PUBLIC: list[dict[str, list[str]]] = []
+
+
+def _json_content(schema_ref_or_obj: dict[str, Any]) -> dict[str, Any]:
+    return {"application/json": {"schema": schema_ref_or_obj}}
+
+
+def _ref(name: str) -> dict[str, str]:
+    return {"$ref": f"#/components/schemas/{name}"}
+
+
+def _auth_responses(ok_desc: str, ok_content: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "200": {"description": ok_desc, "content": ok_content},
+        "400": {"description": "Invalid request payload", "content": _json_content(_ref("ErrorResponse"))},
+        "401": {"description": "Missing or invalid Bearer token", "content": _json_content(_ref("ErrorResponse"))},
+    }
+
+
+def _build_schemas() -> dict[str, Any]:
+    return {
+        "ErrorResponse": {
+            "type": "object",
+            "required": ["error"],
+            "properties": {"error": {"type": "string"}},
+        },
+        "HealthResponse": {
+            "type": "object",
+            "required": ["ok", "pid", "tools", "uptime_s"],
+            "properties": {
+                "ok": {"type": "boolean"},
+                "pid": {"type": "integer"},
+                "tools": {"type": "integer"},
+                "prewarmed": {"type": "object", "additionalProperties": {"type": "boolean"}},
+                "uptime_s": {"type": "number"},
+            },
+        },
+        "ScanRequest": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {
+                "path": {"type": "string", "description": "Local file path to analyze"},
+                "ask": {"type": ["string", "null"], "description": "Optional natural-language analysis goal"},
+                "budget_s": {"type": ["number", "null"], "description": "Optional wall-clock budget in seconds"},
+                "approve": {"type": "boolean", "default": False},
+                "autonomous": {"type": "boolean", "default": False},
+                "defer_persist": {"type": "boolean", "default": True},
+                "parallel_waves": {"type": "boolean", "default": True},
+                "solver": {"type": ["string", "null"], "enum": ["hypergraph", "astar", "best_first", None]},
+            },
+        },
+        "Finding": {
+            "type": "object",
+            "required": ["rule", "severity", "message"],
+            "properties": {
+                "rule": {"type": "string"},
+                "severity": {"type": "string", "enum": ["info", "low", "medium", "high"]},
+                "message": {"type": "string"},
+                "evidence": {"type": "object", "additionalProperties": True},
+            },
+        },
+        "ScanEnvelope": {
+            "type": "object",
+            "required": ["execution", "findings", "route", "verdict"],
+            "properties": {
+                "execution": {"type": "object", "additionalProperties": True},
+                "findings": {"type": "array", "items": _ref("Finding")},
+                "route": {"type": "object", "additionalProperties": True},
+                "verdict": {
+                    "type": "object",
+                    "required": ["decision", "reasons", "severity_counts", "budget_ok", "total_p90_s"],
+                    "properties": {
+                        "decision": {"type": "string", "enum": ["allow", "warn", "block", "inconclusive"]},
+                        "reasons": {"type": "array", "items": {"type": "string"}},
+                        "severity_counts": {"type": "object", "additionalProperties": {"type": "integer"}},
+                        "budget_ok": {"type": "boolean"},
+                        "total_p90_s": {"type": "number"},
+                    },
+                },
+            },
+        },
+        "ScanBatchRequest": {
+            "type": "object",
+            "required": ["paths"],
+            "properties": {
+                "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                "ask": {"type": ["string", "null"]},
+                "budget_s": {"type": ["number", "null"]},
+                "approve": {"type": "boolean", "default": False},
+                "autonomous": {"type": "boolean", "default": False},
+                "correlate": {"type": "boolean", "default": False},
+                "parallel_waves": {"type": "boolean", "default": True},
+                "max_workers": {"type": ["integer", "null"]},
+            },
+        },
+        "ScanBatchResponse": {
+            "type": "object",
+            "required": ["count", "elapsed_s", "results"],
+            "properties": {
+                "count": {"type": "integer"},
+                "elapsed_s": {"type": "number"},
+                "per_file_ms": {"type": "number"},
+                "workers": {"type": "integer"},
+                "results": {"type": "array", "items": _ref("ScanEnvelope")},
+                "correlation": {"type": "object", "additionalProperties": True},
+            },
+        },
+        "ScanStreamRequest": {
+            "type": "object",
+            "required": ["paths"],
+            "properties": {
+                "paths": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+                "workers": {"type": ["integer", "null"]},
+                "autonomous": {"type": "boolean", "default": True},
+                "correlate_window": {"type": "integer", "default": 64},
+                "include_counterfactual": {"type": "boolean", "default": False},
+            },
+        },
+        "ExplainRequest": {
+            "type": "object",
+            "properties": {
+                "result": _ref("ScanEnvelope"),
+                "path": {"type": "string", "description": "Optional file path if result is omitted"},
+                "ask": {"type": ["string", "null"]},
+                "autonomous": {"type": "boolean", "default": False},
+            },
+        },
+        "DiffRequest": {
+            "type": "object",
+            "required": ["v1", "v2"],
+            "properties": {
+                "v1": {"type": "string", "description": "Baseline artifact path"},
+                "v2": {"type": "string", "description": "Candidate artifact path"},
+                "autonomous": {"type": "boolean", "default": True},
+                "verify_x509": {"type": "boolean", "default": True},
+            },
+        },
+        "BundleRequest": {
+            "type": "object",
+            "properties": {
+                "result": _ref("ScanEnvelope"),
+                "path": {"type": "string"},
+                "target_path": {"type": "string"},
+            },
+        },
+        "IndexQueryRequest": {
+            "type": "object",
+            "properties": {
+                "result": _ref("ScanEnvelope"),
+                "path": {"type": "string"},
+                "top_k": {"type": "integer", "default": 10},
+                "min_jaccard": {"type": "number", "default": 0},
+            },
+        },
+        "ParetoRequest": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {
+                "path": {"type": "string", "description": "Local file path for Pareto frontier analysis"},
+                "domain": {"type": ["string", "null"], "description": "Optional explicit artifact domain override"},
+            },
+        },
+        "GenericObject": {
+            "type": "object",
+            "additionalProperties": True,
+        },
+    }
+
+
+def _build_paths() -> dict[str, Any]:
+    return {
+        "/health": {
+            "get": {
+                "operationId": "getHealth",
+                "summary": "Daemon liveness, registered tool count, and prewarmed native engine status",
+                "tags": ["system"],
+                "security": _AUTH_REQUIRED,
+                "responses": _auth_responses("Daemon health status", _json_content(_ref("HealthResponse"))),
+            }
+        },
+        "/ui": {
+            "get": {
+                "operationId": "getExplorerUi",
+                "summary": "Zero-CDN dark-mode interactive local explorer SPA (static zero-data shell)",
+                "tags": ["ui"],
+                "security": _PUBLIC,
+                "responses": {
+                    "200": {
+                        "description": "Self-contained HTML5 explorer UI",
+                        "content": {"text/html; charset=utf-8": {"schema": {"type": "string"}}},
+                    }
+                },
+            }
+        },
+        "/openapi.json": {
+            "get": {
+                "operationId": "getOpenApiSpec",
+                "summary": "OpenAPI 3.1.0 machine-readable schema for all warm_daemon endpoints",
+                "tags": ["system"],
+                "security": _PUBLIC,
+                "responses": {
+                    "200": {
+                        "description": "OpenAPI 3.1.0 JSON specification",
+                        "content": _json_content(_ref("GenericObject")),
+                    }
+                },
+            }
+        },
+        "/topology": {
+            "get": {
+                "operationId": "getTopology",
+                "summary": "Live tool-graph DAG topology, Mermaid diagram, and empirical p90 latency table",
+                "tags": ["analytics"],
+                "security": _AUTH_REQUIRED,
+                "responses": _auth_responses("Live topology stats", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/scan": {
+            "post": {
+                "operationId": "postScan",
+                "summary": "Analyze a single artifact and return the 4-key execution/findings/route/verdict envelope",
+                "tags": ["triage"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("ScanRequest"))},
+                "responses": _auth_responses("Single-artifact scan envelope", _json_content(_ref("ScanEnvelope"))),
+            }
+        },
+        "/scan_batch": {
+            "post": {
+                "operationId": "postScanBatch",
+                "summary": "Multi-core parallel batch triage with optional cross-file campaign correlation",
+                "tags": ["triage"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("ScanBatchRequest"))},
+                "responses": _auth_responses("Batch triage results", _json_content(_ref("ScanBatchResponse"))),
+            }
+        },
+        "/scan_stream": {
+            "post": {
+                "operationId": "postScanStream",
+                "summary": "Zero-buffering NDJSON streaming triage over bounded in-flight worker pool",
+                "tags": ["triage"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("ScanStreamRequest"))},
+                "responses": _auth_responses(
+                    "NDJSON stream of rewb.stream_event.v1 records",
+                    {"application/x-ndjson": {"schema": {"type": "string"}}},
+                ),
+            }
+        },
+        "/explain": {
+            "post": {
+                "operationId": "postExplain",
+                "summary": "Compute proof-carrying counterfactual verdict explanation and runner-up plan deltas",
+                "tags": ["explainability"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("ExplainRequest"))},
+                "responses": _auth_responses("Counterfactual proof certificate", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/diff": {
+            "post": {
+                "operationId": "postDiff",
+                "summary": "Supply-chain differential behavioral graph comparing artifact v1 vs v2",
+                "tags": ["supply-chain"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("DiffRequest"))},
+                "responses": _auth_responses("Behavioral supply-chain delta", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/bundle": {
+            "post": {
+                "operationId": "postBundle",
+                "summary": "Export canonical PII-free RFC 6962 Merkle evidence bundle (rewb.bundle.v1)",
+                "tags": ["attestation"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("BundleRequest"))},
+                "responses": _auth_responses("Signed/Merkle evidence bundle", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/formal": {
+            "get": {
+                "operationId": "getFormalProof",
+                "summary": "Run Z3 SMT formal verification of all 4 Stage 1-3 kill-chain convergence theorems",
+                "tags": ["verification"],
+                "security": _AUTH_REQUIRED,
+                "responses": _auth_responses("Z3 formal proof certificate", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/index/stats": {
+            "get": {
+                "operationId": "getIndexStats",
+                "summary": "Persistent cross-architecture behavioral DNA SQLite index statistics",
+                "tags": ["index"],
+                "security": _AUTH_REQUIRED,
+                "responses": _auth_responses("Behavioral index stats", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/index/query": {
+            "post": {
+                "operationId": "postIndexQuery",
+                "summary": "Query persistent behavioral DNA index by set-theoretic Jaccard similarity",
+                "tags": ["index"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("IndexQueryRequest"))},
+                "responses": _auth_responses("Similar indexed artifacts", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/metrics": {
+            "get": {
+                "operationId": "getMetrics",
+                "summary": "Live Prometheus 0.0.4 exposition or JSON operational telemetry",
+                "tags": ["observability"],
+                "security": _AUTH_REQUIRED,
+                "parameters": [
+                    {
+                        "name": "format",
+                        "in": "query",
+                        "required": False,
+                        "schema": {"type": "string", "enum": ["prometheus", "json"], "default": "prometheus"},
+                    }
+                ],
+                "responses": _auth_responses(
+                    "Prometheus text or JSON metrics",
+                    {
+                        "text/plain; version=0.0.4; charset=utf-8": {"schema": {"type": "string"}},
+                        "application/json": {"schema": _ref("GenericObject")},
+                    },
+                ),
+            }
+        },
+        "/pareto": {
+            "post": {
+                "operationId": "postPareto",
+                "summary": "Compute exact non-dominated (predicted_p90_s, distinct_branches) Pareto frontier",
+                "tags": ["analytics"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("ParetoRequest"))},
+                "responses": _auth_responses("Pareto frontier report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/threat-graph": {
+            "get": {
+                "operationId": "getThreatGraph",
+                "summary": "Bipartite artifact <-> behavioral-DNA threat graph with Tarjan pivot tokens",
+                "tags": ["analytics"],
+                "security": _AUTH_REQUIRED,
+                "responses": _auth_responses("Bipartite threat graph JSON", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/drift": {
+            "get": {
+                "operationId": "getDrift",
+                "summary": "Non-parametric two-sample KS latency drift and split-conformal coverage report",
+                "tags": ["observability"],
+                "security": _AUTH_REQUIRED,
+                "responses": _auth_responses("Conformal drift report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/shutdown": {
+            "post": {
+                "operationId": "postShutdown",
+                "summary": "Gracefully flush autonomous state + CAS to disk and stop the local daemon",
+                "tags": ["system"],
+                "security": _AUTH_REQUIRED,
+                "responses": _auth_responses("Shutdown acknowledgement", _json_content(_ref("GenericObject"))),
+            }
+        },
+    }
+
+
+def build_openapi_spec(
+    *,
+    version: str = DEFAULT_API_VERSION,
+    server_url: str = DEFAULT_SERVER_URL,
+) -> dict[str, Any]:
+    """Build the complete OpenAPI 3.1.0 specification dictionary for `warm_daemon`."""
+    return {
+        "openapi": OPENAPI_VERSION,
+        "info": {
+            "title": "tool-graph Warm Daemon API",
+            "version": str(version),
+            "description": (
+                "Authenticated loopback HTTP/1.1 Keep-Alive API for empirical typed "
+                "multi-branch reverse-engineering, convergent threat triage, supply-chain "
+                "differential analysis, Z3 formal verification, and offline Merkle attestation."
+            ),
+            "license": {"name": "MIT"},
+        },
+        "servers": [{"url": str(server_url), "description": "Local loopback warm_daemon"}],
+        "security": _AUTH_REQUIRED,
+        "paths": _build_paths(),
+        "components": {
+            "securitySchemes": {
+                "bearerAuth": {
+                    "type": "http",
+                    "scheme": "bearer",
+                    "description": "Per-launch 256-bit random token stored in <state_dir>/daemon.json (0o600).",
+                }
+            },
+            "schemas": _build_schemas(),
+        },
+    }
+
+
+def export_openapi_json(
+    *,
+    version: str = DEFAULT_API_VERSION,
+    server_url: str = DEFAULT_SERVER_URL,
+    indent: int | None = 2,
+) -> str:
+    """Serialize the OpenAPI 3.1.0 specification to deterministic JSON text."""
+    return json.dumps(build_openapi_spec(version=version, server_url=server_url), indent=indent, ensure_ascii=False)
+
+
+def export_openapi_bytes(
+    *,
+    version: str = DEFAULT_API_VERSION,
+    server_url: str = DEFAULT_SERVER_URL,
+    indent: int | None = None,
+) -> bytes:
+    """Serialize the OpenAPI 3.1.0 specification directly to UTF-8 JSON bytes."""
+    return export_openapi_json(version=version, server_url=server_url, indent=indent).encode("utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Export OpenAPI 3.1.0 JSON spec for tool-graph warm_daemon.")
+    parser.add_argument("--version", default=DEFAULT_API_VERSION, help="API version string")
+    parser.add_argument("--server-url", default=DEFAULT_SERVER_URL, help="Base server URL")
+    parser.add_argument("--compact", action="store_true", help="Emit compact single-line JSON")
+    args = parser.parse_args(argv)
+    print(export_openapi_json(version=args.version, server_url=args.server_url, indent=None if args.compact else 2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

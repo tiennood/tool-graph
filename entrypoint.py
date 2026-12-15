@@ -756,6 +756,16 @@ def main(argv: list[str]) -> int:
 
         return int(ledger_recalibrator.main(rest))
 
+    if cmd == "openapi":
+        import openapi_spec  # noqa: PLC0415
+
+        return int(openapi_spec.main(rest))
+
+    if cmd == "policy-audit":
+        import policy_optimizer  # noqa: PLC0415
+
+        return int(policy_optimizer.main(rest))
+
     if cmd == "policy-check":
         import policy_engine  # noqa: PLC0415
 

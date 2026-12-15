@@ -132,6 +132,8 @@ SUITE = [
     ("verify_wave22.py", []),
     # Wave 23 (v1.1.0): Pareto Frontier, Bipartite Threat Graph + Tarjan Pivots, Surgical Recalibrator.
     ("verify_wave23.py", []),
+    # Wave 24 (v1.2.0): OpenAPI 3.1.0 Generator, Formal Policy Auditor, Live Explorer UI v3.
+    ("verify_wave24.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

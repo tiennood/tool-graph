@@ -20,7 +20,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Auditability & SBOM** | Ephemeral logs | **Ed25519 Signed Evidence Bundle (`rewb.bundle.v1`, `keygen`/`sign-bundle`/`verify-signed-bundle`)** + **OWASP CycloneDX 1.5 SBOM + VEX (`--format cyclonedx`)** + **Zero-Weight Policy-as-Code (`policy-check`)** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Observability & Optimization** | Heavy web stacks / static configs | **Zero-CDN Explorer v2 (`GET /ui`)** + **Prometheus 0.0.4 (`GET /metrics`)** + **Pareto Budget Frontier (`pareto`)** + **KS Drift & Auto-Recalibrator (`drift-check` / `recalibrate-drifted`)** |
+| **Observability & Optimization** | Heavy web stacks / static configs | **Zero-CDN Explorer v3 (`GET /ui`, 6 tabs incl. `/pareto`, `/threat-graph`, `/drift`)** + **OpenAPI 3.1.0 (`GET /openapi.json`)** + **Prometheus 0.0.4 (`GET /metrics`)** + **Formal Policy Auditor (`policy-audit`)** |
 
 ---
 
@@ -109,8 +109,12 @@ python entrypoint.py scan ./sample.exe --format stix      > bundle.stix.json
 python entrypoint.py scan ./sample.exe --format cyclonedx > sbom.cdx.json
 python entrypoint.py scan ./sample.exe --format html      > triage.html
 
-# Evaluate zero-weight declarative Policy-as-Code (TOML/JSON, fail-closed)
+# Evaluate & formally audit zero-weight declarative Policy-as-Code (TOML/JSON, fail-closed)
 python entrypoint.py policy-check ./sample.exe --policy ./policy.toml
+python entrypoint.py policy-audit ./policy.toml
+
+# Export OpenAPI 3.1.0 schema for all warm_daemon routes (also served at GET /openapi.json)
+python entrypoint.py openapi > openapi.json
 
 # Multi-core batch scan with cross-file campaign correlation
 python entrypoint.py scan-batch ./samples/* --autonomous

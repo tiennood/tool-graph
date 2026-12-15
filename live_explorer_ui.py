@@ -141,6 +141,7 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
   <button data-tab="diff">3. Supply-Chain Diff (v1 vs v2)</button>
   <button data-tab="formal">4. Z3 Formal Proof</button>
   <button data-tab="dna">5. Behavioral DNA Index</button>
+  <button data-tab="analytics">6. Pareto &amp; Drift Analytics</button>
 </nav>
 
 <main>
@@ -228,6 +229,30 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
     <table>
       <thead><tr><th>Jaccard</th><th>Containment</th><th>Label</th><th>Domain</th><th>SHA-256</th><th>Shared Tokens</th></tr></thead>
       <tbody id="dnaRows"></tbody>
+    </table>
+  </section>
+
+  <section id="tab-analytics" class="tab">
+    <div class="row">
+      <input id="paretoDomain" type="text" value="pe" placeholder="Domain (pe, elf, macho, pdf, apk...)" style="width:200px">
+      <input id="paretoPath" class="grow" type="text" placeholder="Optional artifact path (overrides domain)">
+      <button id="btnPareto" class="primary">Compute /pareto</button>
+      <button id="btnThreatGraph">Load /threat-graph</button>
+      <button id="btnDrift">Check /drift</button>
+    </div>
+    <div id="analyticsErr" class="err"></div>
+    <div id="analyticsCards" class="grid"></div>
+    <div class="section-title">Non-Dominated Budget / Coverage Pareto Frontier</div>
+    <table>
+      <thead><tr><th>Target</th><th>Branches</th><th>Predicted p90 (ms)</th><th>log2(1+p90)</th><th>Marginal ms/branch</th><th>Steps</th></tr></thead>
+      <tbody id="paretoRows"></tbody>
+    </table>
+    <div class="section-title">Corpus Threat Graph &amp; Tarjan Articulation Pivots</div>
+    <pre id="threatGraphPre">(click Load /threat-graph)</pre>
+    <div class="section-title">Non-Parametric KS &amp; Split-Conformal Latency Drift</div>
+    <table>
+      <thead><tr><th>Tool</th><th>Status</th><th>KS D</th><th>p-value</th><th>Coverage</th><th>Cost Delta (bits)</th></tr></thead>
+      <tbody id="driftRows"></tbody>
     </table>
   </section>
 </main>
@@ -583,6 +608,112 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
         tr.appendChild(el("td", "muted", m.domain || "-"));
         tr.appendChild(el("td", "muted", String(m.sha256 || "").slice(0, 16)));
         tr.appendChild(el("td", "muted", (m.shared_tokens || []).slice(0, 8).join(", ")));
+        tbody.appendChild(tr);
+      }
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  // Tab 6: Pareto Frontier, Threat Graph & KS Drift Analytics
+  document.getElementById("btnPareto").addEventListener("click", async () => {
+    const err = document.getElementById("analyticsErr");
+    err.textContent = "";
+    const dom = document.getElementById("paretoDomain").value.trim();
+    const path = document.getElementById("paretoPath").value.trim();
+    const body = path ? {path: path} : {domain: dom || "pe"};
+    try {
+      const res = await api("/pareto", {method: "POST", body: JSON.stringify(body)});
+      const pts = res.frontier || res.pareto_frontier || [];
+      const cards = document.getElementById("analyticsCards");
+      clear(cards);
+      addCard(cards, "Domain", res.domain || dom || "-");
+      addCard(cards, "Pareto Points", pts.length);
+      addCard(cards, "Elapsed", (res.elapsed_ms !== undefined ? res.elapsed_ms + " ms" : "-"));
+      const tbody = document.getElementById("paretoRows");
+      clear(tbody);
+      if (!pts.length){
+        const tr = el("tr");
+        const td = el("td", "muted", "No feasible Pareto points.");
+        td.colSpan = 6;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+      for (const p of pts){
+        const tr = el("tr");
+        tr.appendChild(el("td", "", p.target || p.label || "-"));
+        tr.appendChild(el("td", "", p.distinct_branches ?? "-"));
+        const p90ms = typeof p.predicted_p90_s === "number" ? (p.predicted_p90_s * 1000).toFixed(3) : "-";
+        tr.appendChild(el("td", "", p90ms));
+        tr.appendChild(el("td", "muted", typeof p.empirical_cost === "number" ? p.empirical_cost.toFixed(4) : "-"));
+        tr.appendChild(el("td", "muted", typeof p.marginal_ms_per_branch === "number" ? p.marginal_ms_per_branch.toFixed(3) : "-"));
+        tr.appendChild(el("td", "muted", (p.steps || []).join(" -> ")));
+        tbody.appendChild(tr);
+      }
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  document.getElementById("btnThreatGraph").addEventListener("click", async () => {
+    const err = document.getElementById("analyticsErr");
+    err.textContent = "";
+    try {
+      const res = await api("/threat-graph", {method: "GET"});
+      const cards = document.getElementById("analyticsCards");
+      clear(cards);
+      addCard(cards, "Nodes", (res.nodes || []).length);
+      addCard(cards, "Edges", (res.edges || []).length);
+      addCard(cards, "Campaigns", (res.campaigns || []).length);
+      addCard(cards, "Tarjan Pivots", (res.pivot_tokens || []).length);
+      document.getElementById("threatGraphPre").textContent = JSON.stringify(
+        {campaigns: res.campaigns || [], pivot_tokens: res.pivot_tokens || []},
+        null,
+        2
+      );
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  document.getElementById("btnDrift").addEventListener("click", async () => {
+    const err = document.getElementById("analyticsErr");
+    err.textContent = "";
+    try {
+      const res = await api("/drift", {method: "GET"});
+      const st = res.summary || {};
+      const cards = document.getElementById("analyticsCards");
+      clear(cards);
+      addCard(cards, "Tools Analyzed", res.tools_analyzed ?? 0);
+      addCard(cards, "Drifted", st.drifted_count ?? 0, (st.drifted_count || 0) > 0 ? "warn" : "ok");
+      addCard(cards, "Improved", st.improved_count ?? 0, "ok");
+      addCard(cards, "Mean Coverage", typeof st.mean_empirical_coverage === "number" ? st.mean_empirical_coverage.toFixed(3) : "-");
+      const tbody = document.getElementById("driftRows");
+      clear(tbody);
+      const toolsObj = res.tools || {};
+      const names = Object.keys(toolsObj).sort();
+      if (!names.length){
+        const tr = el("tr");
+        const td = el("td", "muted", "No tool drift records.");
+        td.colSpan = 6;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+      for (const name of names){
+        const r = toolsObj[name] || {};
+        const tr = el("tr");
+        tr.appendChild(el("td", "", name));
+        const tdSt = el("td");
+        const lbl = r.drifted ? "DRIFTED" : (r.improved ? "IMPROVED" : "STABLE");
+        const cls = r.drifted ? "warn" : "ok";
+        tdSt.appendChild(el("span", "pill " + cls, lbl));
+        tr.appendChild(tdSt);
+        tr.appendChild(el("td", "muted", typeof r.ks_statistic === "number" ? r.ks_statistic.toFixed(4) : "-"));
+        tr.appendChild(el("td", "muted", typeof r.p_value === "number" ? r.p_value.toFixed(4) : "-"));
+        tr.appendChild(el("td", "muted", typeof r.empirical_coverage === "number" ? r.empirical_coverage.toFixed(3) : "-"));
+        tr.appendChild(el("td", "muted", typeof r.cost_delta_bits === "number" ? r.cost_delta_bits.toFixed(6) : "-"));
         tbody.appendChild(tr);
       }
     } catch (e) {
