@@ -70,6 +70,7 @@ CORE_NAMES = frozenset({
     "malduck_config_extractor.py", "convergent_meta_fusion.py",
     "counterfactual_explainer.py", "supply_chain_diff.py",
     "evidence_bundle.py", "vendor_bootstrap.py",
+    "live_explorer_ui.py", "convergence_formal_verifier.py", "plugin_sdk.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe

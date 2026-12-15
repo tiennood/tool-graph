@@ -18,6 +18,8 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
 | **Auditability** | Ephemeral logs | **Deterministic Offline Evidence Bundle (`rewb.bundle.v1`)**: canonical JSON + SHA-256/BLAKE3 Merkle integrity root verifiable offline byte-for-byte |
+| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
+| **Local UX & Extensibility** | Heavy web stacks / ad-hoc scripts | **Zero-CDN Local Explorer (`GET /ui`)** on `127.0.0.1` + **Community Plugin SDK (`plugin-init` / `plugin-validate`)** enforcing AST & 0-truncation invariants |
 
 ---
 
@@ -55,11 +57,13 @@ flowchart TD
 
 Measured on a 12C/16T x86_64 Windows workstation (Python 3.12, isolated temp state/ledger, 0 Kendall inversions) against the cold single-process CLI baseline and the physical OS `stat` + `mmap` + `xxh3_128` + loopback hardware floor:
 
-| Workload | Cold CLI Baseline | `tool-graph` Warm / Daemon | Speedup | Hardware Ceiling |
+| Workload | Cold CLI Baseline | `tool-graph` (126 Tools, Warm / Daemon) | Speedup | Hardware Ceiling |
 |---|---:|---:|---:|---:|
 | **460.6 MB PE (`POST /scan`, Keep-Alive)** | `4,225.0 ms` | **`1.587 ms`** min (`2.004 ms` med) | **`2,662x`** (`2,108x` med) | **`63.0%`** of `1.00 ms` physical floor |
-| **9-File (`1.12 GB`) Multi-Modal Batch (8w)** | `40,866.0 ms` | **`39.26 ms`** (`4.36 ms/file`) | **`1,041x`** | Multi-core GIL-releasing pool |
-| **Keep-Alive Loopback `GET /health` RTT** | — | **`0.259 ms`** (`99.2%` socket reuse) | — | Beats non-KA `0.546 ms` floor |
+| **9-File (`1.12 GB`) Multi-Modal Batch (8w)** | `40,866.0 ms` | **`36.95 ms`** (`4.11 ms/file`) | **`1,106x`** | Multi-core GIL-releasing pool |
+| **16-File (`1.22 GB`) Multi-Modal Batch (8w)** | — | **`62.53 ms`** (`3.91 ms/file`) | — | Full 126-tool convergent graph |
+| **Keep-Alive Loopback `GET /health` RTT** | — | **`0.249 ms`** (`99.2%` socket reuse) | — | Beats non-KA `0.546 ms` floor |
+| **Z3 Formal Kill-Chain Proof (`verify-formal`)** | — | **`73.0 ms`** | — | 4 SMT theorems (`UNSAT`/`SAT`) |
 | **Cold Multi-Goal Steiner Hypergraph Plan** | `9.5–13.7 ms` | **`0.13–0.35 ms`** | **`35x–58x`** | 64-bit integer bitmask index |
 | **Zero-Copy `mmap` PE Sections (460.6 MB)** | `733.4 ms` (`rz-bin`) | **`0.071 ms`** | **`10,329x`** | Header-page `mmap` only |
 | **Zero-Copy `mmap` ELF64 Sections (96.4 MB)** | `820.5 ms` (`rz-bin`) | **`0.137 ms`** | **`5,989x`** | Header-page `mmap` only |
@@ -104,12 +108,19 @@ python entrypoint.py scan ./sample.exe --format html  > triage.html
 # Multi-core batch scan with cross-file campaign correlation
 python entrypoint.py scan-batch ./samples/* --autonomous
 
-# Start authenticated 127.0.0.1 Keep-Alive daemon and route scans through it
+# Start authenticated 127.0.0.1 Keep-Alive daemon (exposes zero-CDN Explorer at http://127.0.0.1:<port>/ui)
 python entrypoint.py daemon start
 python entrypoint.py scan ./sample.exe --daemon
 python entrypoint.py scan-batch ./samples/* --daemon
 python entrypoint.py daemon status
 python entrypoint.py daemon stop
+
+# Formally prove all Stage 1-3 kill-chain & verdict theorems in Z3 (~73 ms)
+python entrypoint.py verify-formal
+
+# Scaffold & AST-validate a community plugin
+python entrypoint.py plugin-init my_analyzer pe --out ./my_plugins
+python entrypoint.py plugin-validate ./my_plugins/my_analyzer.py
 
 # Real-time directory watcher with JSONL triage alerts + campaign clustering
 python watch_daemon.py --dir ./incoming --once

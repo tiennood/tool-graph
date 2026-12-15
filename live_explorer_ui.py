@@ -1,0 +1,478 @@
+"""live_explorer_ui.py -- Zero-CDN interactive local web explorer for warm_daemon `/ui`.
+
+Provides a self-contained dark-mode HTML5/CSS/JS SPA (zero external CDNs, strict
+DOM `textContent` rendering for 0 XSS, session-memory-only Bearer token auth on
+`127.0.0.1`) exposing:
+  1. Live DAG topology & empirical p90 latency table (`GET /topology`, `GET /health`)
+  2. Interactive file scan + Proof-Carrying Counterfactual Verdict viewer (`POST /scan`)
+  3. Interactive Supply-Chain Differential Behavioral Graph (`POST /diff`)
+  4. One-click exports: RFC 6962 Merkle Evidence Bundle, SARIF 2.1.0, STIX 2.1, HTML (`POST /export`)
+"""
+from __future__ import annotations
+
+import html
+from typing import Any
+
+__all__ = [
+    "CSP_HEADER",
+    "build_topology_payload",
+    "explorer_security_headers",
+    "render_explorer_bytes",
+    "render_explorer_html",
+]
+
+CSP_HEADER = (
+    "default-src 'none'; "
+    "script-src 'unsafe-inline'; "
+    "style-src 'unsafe-inline'; "
+    "connect-src 'self'; "
+    "img-src 'self' data:; "
+    "base-uri 'none'; "
+    "form-action 'none'; "
+    "frame-ancestors 'none'"
+)
+
+
+def explorer_security_headers() -> dict[str, str]:
+    """Strict local-only HTTP security headers for `/ui` responses."""
+    return {
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": CSP_HEADER,
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Cache-Control": "no-store",
+    }
+
+
+def build_topology_payload(*, domain: str | None = None) -> dict[str, Any]:
+    """Build live JSON topology + empirical p90 table for `GET /topology`."""
+    import cost_model
+    import graph_visualizer
+    from typed_graph import REG, parse_port, type_name
+
+    stats = graph_visualizer.export_topology_stats()
+    mermaid = graph_visualizer.export_mermaid_dag(domain_filter=domain) if domain else graph_visualizer.export_mermaid_dag()
+    tools_rows: list[dict[str, Any]] = []
+    for name in sorted(REG.nodes):
+        node = REG.nodes[name]
+        p90 = cost_model.measured_p90(name)
+        derived = cost_model.derive_cost(p90) if p90 is not None else None
+        in_ports = [f"{type_name(p.py)}@{p.dom}" for p in (parse_port(t) for t in node.ins)]
+        out_p = parse_port(node.out)
+        tools_rows.append(
+            {
+                "name": name,
+                "kind": node.kind,
+                "tier": node.execution_tier,
+                "inputs": in_ports,
+                "output": f"{type_name(out_p.py)}@{out_p.dom}",
+                "p90_ms": round(p90 * 1000.0, 4) if p90 is not None else None,
+                "derived_cost": round(derived, 6) if derived is not None else None,
+            }
+        )
+    return {
+        "stats": stats,
+        "tools": tools_rows,
+        "mermaid": mermaid,
+    }
+
+
+_HTML_TEMPLATE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root{
+  --bg:#0d1117;--panel:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;
+  --accent:#58a6ff;--ok:#3fb950;--warn:#d29922;--bad:#f85149;--info:#79c0ff;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--border)}
+header h1{margin:0;font-size:16px;font-weight:600;letter-spacing:.2px}
+.auth-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input,select,button{background:#0d1117;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:13px}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
+button{cursor:pointer;background:#21262d;font-weight:500}
+button:hover{border-color:var(--accent)}
+button.primary{background:#1f6feb;border-color:#1f6feb;color:#fff}
+button.primary:hover{background:#388bfd}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--border)}
+.pill.allow,.pill.ok{color:var(--ok);border-color:var(--ok)}
+.pill.warn,.pill.medium{color:var(--warn);border-color:var(--warn)}
+.pill.block,.pill.high{color:var(--bad);border-color:var(--bad)}
+.pill.info,.pill.low,.pill.inconclusive{color:var(--info);border-color:var(--info)}
+nav{display:flex;gap:6px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--border)}
+nav button.active{background:#1f6feb;border-color:#1f6feb;color:#fff}
+main{max-width:1320px;margin:0 auto;padding:18px 20px}
+.tab{display:none}
+.tab.active{display:block}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px 14px}
+.card .k{color:var(--muted);font-size:12px;margin-bottom:4px}
+.card .v{font-size:20px;font-weight:600}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.grow{flex:1;min-width:220px}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-top:8px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--border);font-size:13px;vertical-align:top}
+th{color:var(--muted);font-weight:600;background:#11161d}
+pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:12px;overflow:auto;max-height:360px;font-size:12px;line-height:1.45;color:#c9d1d9}
+.err{color:var(--bad);margin:8px 0;font-size:13px}
+.muted{color:var(--muted)}
+.section-title{margin:16px 0 8px;font-size:14px;font-weight:600;color:var(--accent)}
+</style>
+</head>
+<body>
+<header>
+  <h1>__TITLE__ <span class="muted">(127.0.0.1 loopback)</span></h1>
+  <div class="auth-bar">
+    <input id="tokenInput" type="password" placeholder="Bearer token (from daemon.json)" autocomplete="off" size="30">
+    <button id="btnHealth" class="primary">Connect /health</button>
+    <span id="healthBadge" class="pill info">disconnected</span>
+  </div>
+</header>
+
+<nav>
+  <button data-tab="topology" class="active">1. Live DAG Topology</button>
+  <button data-tab="scan">2. File Scan &amp; Counterfactual Proof</button>
+  <button data-tab="diff">3. Supply-Chain Diff (v1 vs v2)</button>
+</nav>
+
+<main>
+  <section id="tab-topology" class="tab active">
+    <div class="row">
+      <button id="btnLoadTopo" class="primary">Refresh /topology</button>
+      <input id="toolFilter" class="grow" type="text" placeholder="Filter tools by name, domain, or tier...">
+      <button id="btnCopyMermaid">Copy Mermaid DAG</button>
+    </div>
+    <div id="topoErr" class="err"></div>
+    <div id="topoCards" class="grid"></div>
+    <div class="section-title">Registered Tools &amp; Empirical Latency Ledger</div>
+    <table>
+      <thead><tr><th>Tool</th><th>Tier</th><th>Inputs</th><th>Output</th><th>p90 (ms)</th><th>log2(1+p90)</th></tr></thead>
+      <tbody id="topoRows"></tbody>
+    </table>
+    <div class="section-title">Mermaid DAG Source</div>
+    <pre id="mermaidPre">(click Refresh /topology)</pre>
+  </section>
+
+  <section id="tab-scan" class="tab">
+    <div class="row">
+      <input id="scanPath" class="grow" type="text" placeholder="Artifact path on local host (e.g. ./sample.exe)">
+      <input id="scanAsk" class="grow" type="text" value="is this file safe?" placeholder="Natural-language question">
+      <input id="scanBudget" type="number" step="0.5" min="0.5" placeholder="Budget (s)" style="width:110px">
+      <label><input id="scanAuto" type="checkbox" checked> autonomous</label>
+      <button id="btnScan" class="primary">Run /scan</button>
+    </div>
+    <div class="row">
+      <button class="expBtn" data-fmt="bundle">Export Merkle Bundle (rewb.bundle.v1)</button>
+      <button class="expBtn" data-fmt="sarif">Export SARIF 2.1.0</button>
+      <button class="expBtn" data-fmt="stix">Export STIX 2.1</button>
+      <button class="expBtn" data-fmt="html">Export HTML Report</button>
+    </div>
+    <div id="scanErr" class="err"></div>
+    <div id="scanCards" class="grid"></div>
+    <div class="section-title">Proof-Carrying Counterfactual Verdict</div>
+    <div id="cfBox" class="card muted">Run a scan to inspect winning DAG cost vs runner-ups and minimal flip set.</div>
+    <div class="section-title">Findings</div>
+    <table>
+      <thead><tr><th>Severity</th><th>Rule</th><th>Message</th><th>Evidence</th></tr></thead>
+      <tbody id="scanFindings"></tbody>
+    </table>
+  </section>
+
+  <section id="tab-diff" class="tab">
+    <div class="row">
+      <input id="diffV1" class="grow" type="text" placeholder="Baseline artifact v1 path">
+      <input id="diffV2" class="grow" type="text" placeholder="Candidate artifact v2 path">
+      <button id="btnDiff" class="primary">Run Supply-Chain /diff</button>
+    </div>
+    <div id="diffErr" class="err"></div>
+    <div id="diffCards" class="grid"></div>
+    <div class="section-title">Behavioral Kill-Chain Delta</div>
+    <table>
+      <thead><tr><th>Severity</th><th>Rule</th><th>Message</th><th>Evidence</th></tr></thead>
+      <tbody id="diffFindings"></tbody>
+    </table>
+  </section>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  let lastScanResult = null;
+  let lastScanPath = "";
+  let cachedTools = [];
+  let cachedMermaid = "";
+
+  function el(tag, cls, text){
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = String(text);
+    return n;
+  }
+  function clear(node){ while (node.firstChild) node.removeChild(node.firstChild); }
+
+  function authHeaders(){
+    const tok = document.getElementById("tokenInput").value.trim();
+    const h = {"Content-Type": "application/json"};
+    if (tok) h["Authorization"] = "Bearer " + tok;
+    return h;
+  }
+
+  async function api(path, opts){
+    const res = await fetch(path, Object.assign({headers: authHeaders()}, opts || {}));
+    const txt = await res.text();
+    let data = null;
+    try { data = JSON.parse(txt); } catch (_e) { data = {raw: txt}; }
+    if (!res.ok) throw new Error("HTTP " + res.status + ": " + (data.error || txt.slice(0, 200)));
+    return data;
+  }
+
+  function addCard(parent, k, v, pillCls){
+    const c = el("div", "card");
+    c.appendChild(el("div", "k", k));
+    if (pillCls){
+      const d = el("div", "v");
+      d.appendChild(el("span", "pill " + pillCls, v));
+      c.appendChild(d);
+    } else {
+      c.appendChild(el("div", "v", v));
+    }
+    parent.appendChild(c);
+  }
+
+  function renderFindings(tbody, findings){
+    clear(tbody);
+    if (!findings || !findings.length){
+      const tr = el("tr");
+      const td = el("td", "muted", "No findings.");
+      td.colSpan = 4;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+    for (const f of findings){
+      const tr = el("tr");
+      const tdSev = el("td");
+      const sev = String(f.severity || "info").toLowerCase();
+      tdSev.appendChild(el("span", "pill " + sev, sev.toUpperCase()));
+      tr.appendChild(tdSev);
+      tr.appendChild(el("td", "", f.rule || ""));
+      tr.appendChild(el("td", "", f.message || ""));
+      tr.appendChild(el("td", "muted", JSON.stringify(f.evidence || {})));
+      tbody.appendChild(tr);
+    }
+  }
+
+  // Tab navigation
+  for (const btn of document.querySelectorAll("nav button[data-tab]")){
+    btn.addEventListener("click", () => {
+      for (const b of document.querySelectorAll("nav button")) b.classList.remove("active");
+      for (const s of document.querySelectorAll("section.tab")) s.classList.remove("active");
+      btn.classList.add("active");
+      document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+    });
+  }
+
+  // Health check
+  document.getElementById("btnHealth").addEventListener("click", async () => {
+    const badge = document.getElementById("healthBadge");
+    try {
+      const h = await api("/health", {method: "GET"});
+      badge.className = "pill ok";
+      badge.textContent = "pid=" + h.pid + " tools=" + h.tools + " up=" + Math.round(h.uptime_s || 0) + "s";
+    } catch (e) {
+      badge.className = "pill block";
+      badge.textContent = e.message;
+    }
+  });
+
+  // Topology loader
+  function renderToolRows(){
+    const q = document.getElementById("toolFilter").value.trim().toLowerCase();
+    const tbody = document.getElementById("topoRows");
+    clear(tbody);
+    for (const t of cachedTools){
+      const hay = (t.name + " " + t.tier + " " + (t.inputs || []).join(" ") + " " + t.output).toLowerCase();
+      if (q && !hay.includes(q)) continue;
+      const tr = el("tr");
+      tr.appendChild(el("td", "", t.name));
+      tr.appendChild(el("td", "muted", t.tier || ""));
+      tr.appendChild(el("td", "muted", (t.inputs || []).join(", ")));
+      tr.appendChild(el("td", "", t.output || ""));
+      tr.appendChild(el("td", "", t.p90_ms !== null && t.p90_ms !== undefined ? String(t.p90_ms) : "unmeasured"));
+      tr.appendChild(el("td", "muted", t.derived_cost !== null && t.derived_cost !== undefined ? String(t.derived_cost) : "-"));
+      tbody.appendChild(tr);
+    }
+  }
+  document.getElementById("toolFilter").addEventListener("input", renderToolRows);
+
+  document.getElementById("btnLoadTopo").addEventListener("click", async () => {
+    const err = document.getElementById("topoErr");
+    err.textContent = "";
+    try {
+      const data = await api("/topology", {method: "GET"});
+      cachedTools = data.tools || [];
+      cachedMermaid = data.mermaid || "";
+      const cards = document.getElementById("topoCards");
+      clear(cards);
+      const st = data.stats || {};
+      addCard(cards, "Total Nodes", st.total_nodes ?? cachedTools.length);
+      addCard(cards, "Connected", st.connected_nodes ?? "-");
+      addCard(cards, "Dead-End Sinks", st.dead_end_count ?? "-");
+      addCard(cards, "Max DAG Depth", st.max_depth ?? "-");
+      addCard(cards, "Unique Domains", st.unique_domains ?? "-");
+      renderToolRows();
+      document.getElementById("mermaidPre").textContent = cachedMermaid;
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  document.getElementById("btnCopyMermaid").addEventListener("click", async () => {
+    if (cachedMermaid && navigator.clipboard) {
+      await navigator.clipboard.writeText(cachedMermaid);
+    }
+  });
+
+  // File Scan + Counterfactual Proof
+  document.getElementById("btnScan").addEventListener("click", async () => {
+    const err = document.getElementById("scanErr");
+    err.textContent = "";
+    const path = document.getElementById("scanPath").value.trim();
+    if (!path){ err.textContent = "Enter a file path."; return; }
+    const ask = document.getElementById("scanAsk").value.trim() || "is this file safe?";
+    const budgetVal = document.getElementById("scanBudget").value.trim();
+    const payload = {
+      path: path,
+      ask: ask,
+      autonomous: document.getElementById("scanAuto").checked,
+      explain: true
+    };
+    if (budgetVal) payload.budget_s = Number(budgetVal);
+    try {
+      const res = await api("/scan", {method: "POST", body: JSON.stringify(payload)});
+      lastScanResult = res;
+      lastScanPath = path;
+      const cards = document.getElementById("scanCards");
+      clear(cards);
+      const v = res.verdict || {};
+      const ex = res.execution || {};
+      const rt = res.route || {};
+      addCard(cards, "Verdict", String(v.decision || "unknown").toUpperCase(), String(v.decision || "info").toLowerCase());
+      addCard(cards, "Domain", rt.domain || "-");
+      addCard(cards, "Steps", (ex.steps || []).length);
+      addCard(cards, "DAG Depth", ex.dag_depth ?? "-");
+      addCard(cards, "Predicted p90", (ex.predicted_p90_s ?? v.total_p90_s ?? 0) + "s");
+      renderFindings(document.getElementById("scanFindings"), res.findings || []);
+
+      const cfBox = document.getElementById("cfBox");
+      clear(cfBox);
+      let cf = res.counterfactual || null;
+      if (!cf){
+        try {
+          cf = await api("/explain", {method: "POST", body: JSON.stringify({result: res})});
+        } catch (_cfErr) {
+          cf = null;
+        }
+      }
+      if (cf){
+        cfBox.appendChild(el("pre", "", JSON.stringify(cf, null, 2)));
+      } else {
+        cfBox.appendChild(el("div", "muted", "Counterfactual proof unavailable."));
+      }
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  // One-click Exports via POST /bundle (rewb.bundle.v1, SARIF 2.1.0, STIX 2.1, HTML)
+  for (const btn of document.querySelectorAll("button.expBtn")){
+    btn.addEventListener("click", async () => {
+      const err = document.getElementById("scanErr");
+      err.textContent = "";
+      if (!lastScanResult){ err.textContent = "Run a scan first."; return; }
+      const fmt = btn.dataset.fmt;
+      try {
+        const bundle = await api("/bundle", {
+          method: "POST",
+          body: JSON.stringify({
+            result: lastScanResult,
+            target_path: lastScanPath,
+            include_sarif: fmt === "sarif" || fmt === "bundle",
+            include_stix: fmt === "stix" || fmt === "bundle"
+          })
+        });
+        let body = "";
+        let mime = "application/json";
+        let ext = "bundle.json";
+        if (fmt === "sarif"){
+          body = JSON.stringify(bundle.sarif || bundle, null, 2);
+          ext = "sarif.json";
+        } else if (fmt === "stix"){
+          body = JSON.stringify(bundle.stix || bundle, null, 2);
+          ext = "stix.json";
+        } else if (fmt === "html"){
+          const pre = JSON.stringify(bundle, null, 2).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+          body = "<!DOCTYPE html><html><head><meta charset=utf-8><title>tool-graph Report</title></head><body><pre>" + pre + "</pre></body></html>";
+          mime = "text/html";
+          ext = "html";
+        } else {
+          body = JSON.stringify(bundle, null, 2);
+        }
+        const blob = new Blob([body], {type: mime});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "tool-graph-report." + ext;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        err.textContent = e.message;
+      }
+    });
+  }
+
+  // Supply-Chain Diff
+  document.getElementById("btnDiff").addEventListener("click", async () => {
+    const err = document.getElementById("diffErr");
+    err.textContent = "";
+    const v1 = document.getElementById("diffV1").value.trim();
+    const v2 = document.getElementById("diffV2").value.trim();
+    if (!v1 || !v2){ err.textContent = "Enter both v1 and v2 artifact paths."; return; }
+    try {
+      const res = await api("/diff", {method: "POST", body: JSON.stringify({v1_path: v1, v2_path: v2})});
+      const cards = document.getElementById("diffCards");
+      clear(cards);
+      const dec = (res.verdict && res.verdict.decision) ? res.verdict.decision : "unknown";
+      addCard(cards, "Delta Verdict", String(dec).toUpperCase(), String(dec).toLowerCase());
+      addCard(cards, "Added Rules", (res.added_rules || []).length);
+      addCard(cards, "Removed Rules", (res.removed_rules || []).length);
+      addCard(cards, "Delta Findings", (res.findings || []).length);
+      renderFindings(document.getElementById("diffFindings"), res.findings || []);
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+})();
+</script>
+</body>
+</html>
+"""
+
+
+def render_explorer_html(*, title: str = "tool-graph Explorer") -> str:
+    """Render the zero-CDN, XSS-safe interactive local explorer SPA."""
+    safe_title = html.escape(str(title), quote=True)
+    return _HTML_TEMPLATE.replace("__TITLE__", safe_title)
+
+
+def render_explorer_bytes(*, title: str = "tool-graph Explorer") -> bytes:
+    """Render UTF-8 encoded HTML bytes for `warm_daemon` `/ui`."""
+    return render_explorer_html(title=title).encode("utf-8")

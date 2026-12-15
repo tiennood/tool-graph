@@ -341,6 +341,24 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _send_bytes(
+        self,
+        status: int,
+        raw: bytes,
+        headers: dict[str, str],
+        *,
+        close: bool = False,
+    ) -> None:
+        if close:
+            self.close_connection = True
+        self.send_response(status)
+        for k, v in headers.items():
+            self.send_header(k, v)
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Connection", "close" if close else "keep-alive")
+        self.end_headers()
+        self.wfile.write(raw)
+
     def _authorized(self) -> bool:
         header = self.headers.get("Authorization") or ""
         if not header.startswith("Bearer "):
@@ -373,10 +391,17 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
         return data
 
     def do_GET(self) -> None:  # noqa: N802
+        route_path, _, query_str = self.path.partition("?")
+        if route_path in ("/ui", "/ui/"):
+            import live_explorer_ui  # noqa: PLC0415
+
+            html_bytes = live_explorer_ui.render_explorer_bytes()
+            self._send_bytes(200, html_bytes, live_explorer_ui.explorer_security_headers())
+            return
         if not self._authorized():
             self._send_json(401, {"error": "unauthorized"})
             return
-        if self.path == "/health":
+        if route_path == "/health":
             from typed_graph import REG  # noqa: PLC0415
 
             self._send_json(200, {
@@ -386,6 +411,20 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                 "prewarmed": dict(self.server.prewarmed),
                 "uptime_s": round(time.monotonic() - self.server.started_monotonic, 3),
             })
+            return
+        if route_path == "/topology":
+            import urllib.parse  # noqa: PLC0415
+
+            import live_explorer_ui  # noqa: PLC0415
+
+            qs = urllib.parse.parse_qs(query_str)
+            dom_vals = qs.get("domain")
+            dom = dom_vals[0].strip() if dom_vals and dom_vals[0].strip() else None
+            try:
+                topo = live_explorer_ui.build_topology_payload(domain=dom)
+                self._send_json(200, topo)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
@@ -415,6 +454,61 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                 with self.server.scan_lock:
                     batch = _dispatch_scan_batch(body)
                 self._send_json(200, batch)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/explain":
+            try:
+                import counterfactual_explainer  # noqa: PLC0415
+
+                result = body.get("result")
+                if not isinstance(result, dict):
+                    with self.server.scan_lock:
+                        result = _dispatch_scan(body)
+                proof = counterfactual_explainer.explain_verdict_counterfactual(result)
+                self._send_json(200, proof)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/diff":
+            try:
+                import supply_chain_diff  # noqa: PLC0415
+
+                v1 = body.get("v1") or body.get("v1_path")
+                v2 = body.get("v2") or body.get("v2_path")
+                if not isinstance(v1, str) or not v1.strip() or not isinstance(v2, str) or not v2.strip():
+                    raise ValueError("missing required string fields 'v1' and 'v2'")
+                with self.server.scan_lock:
+                    diff_out = supply_chain_diff.diff_artifacts(
+                        v1,
+                        v2,
+                        autonomous=bool(body.get("autonomous", True)),
+                        verify_x509=bool(body.get("verify_x509", True)),
+                    )
+                self._send_json(200, diff_out)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/bundle":
+            try:
+                import evidence_bundle  # noqa: PLC0415
+
+                result = body.get("result")
+                target_path = body.get("target_path") or body.get("path")
+                if not isinstance(result, dict):
+                    with self.server.scan_lock:
+                        result = _dispatch_scan(body)
+                bundle = evidence_bundle.export_evidence_bundle(
+                    result,
+                    target_path=str(target_path) if isinstance(target_path, str) and target_path.strip() else None,
+                )
+                self._send_json(200, bundle)
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
             except Exception as exc:  # noqa: BLE001

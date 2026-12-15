@@ -607,6 +607,55 @@ def main(argv: list[str]) -> int:
 
         return int(vendor_bootstrap.main(rest))
 
+    if cmd == "verify-formal":
+        import convergence_formal_verifier  # noqa: PLC0415
+
+        cert = convergence_formal_verifier.verify_all_theorems()
+        sys.stdout.write(_fast_dumps(cert) + "\n")
+        sys.stdout.flush()
+        return 0 if cert.get("all_theorems_proved") else 1
+
+    if cmd == "plugin-init":
+        import plugin_sdk  # noqa: PLC0415
+
+        pos_args: list[str] = []
+        out_dir = str(Path(__file__).with_name("plugins"))
+        mode = "both"
+        p_idx = 0
+        while p_idx < len(rest):
+            tok = rest[p_idx]
+            if tok == "--out" and p_idx + 1 < len(rest):
+                out_dir = rest[p_idx + 1]
+                p_idx += 2
+            elif tok == "--mode" and p_idx + 1 < len(rest):
+                mode = rest[p_idx + 1]
+                p_idx += 2
+            elif not tok.startswith("-"):
+                pos_args.append(tok)
+                p_idx += 1
+            else:
+                p_idx += 1
+        if len(pos_args) < 2:
+            sys.stderr.write("plugin-init: usage: plugin-init <name> <domain> [--out DIR] [--mode py|toml|both]\n")
+            return 64
+        info = plugin_sdk.scaffold_plugin(pos_args[0], pos_args[1], out_dir, mode=mode)
+        sys.stdout.write(_fast_dumps(info) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if cmd == "plugin-validate":
+        import plugin_sdk  # noqa: PLC0415
+
+        target_files = [t for t in rest if not t.startswith("-")]
+        if not target_files:
+            sys.stderr.write("plugin-validate: missing <path>\n")
+            return 64
+        run_trunc = "--truncation-check" in rest
+        report = plugin_sdk.validate_plugin(target_files[0], run_truncation_check=run_trunc)
+        sys.stdout.write(_fast_dumps(report) + "\n")
+        sys.stdout.flush()
+        return 0 if report.get("valid") else 2
+
     if cmd == "diff":
         import supply_chain_diff  # noqa: PLC0415
 

@@ -375,9 +375,10 @@ def case_auto_speculative_and_autonomous_cli_mcp() -> dict:
         finally:
             P.LOG = orig_log
 
-        # 3 CLI --autonomous runs to verify persistence + macro auto-compilation (min_support=3)
+        # 5 CLI --autonomous runs so Pigeonhole Principle guarantees >= 3 identical
+        # plans (min_support=3) even when Thompson Sampling explores the runner-up arm.
         cli_runs = []
-        for _ in range(4):
+        for _ in range(5):
             proc = subprocess.run(
                 [
                     PY, str(HERE / "entrypoint.py"), "scan", str(PE_SAMPLE),

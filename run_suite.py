@@ -120,6 +120,8 @@ SUITE = [
     # Wave 17: Breakthroughs (Counterfactual Verdicts, Supply-Chain Diff, Signed
     # Evidence Bundles) and Community Open-Source Governance Files.
     ("verify_wave17.py", []),
+    # Wave 18: Z3 Formal Kill-Chain Proof, Zero-CDN Live Explorer UI, Community Plugin SDK.
+    ("verify_wave18.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
