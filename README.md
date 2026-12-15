@@ -20,7 +20,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Auditability & SBOM** | Ephemeral logs | **Ed25519 Signed Evidence Bundle (`rewb.bundle.v1`, `keygen`/`sign-bundle`/`verify-signed-bundle`)** + **OWASP CycloneDX 1.5 SBOM + VEX (`--format cyclonedx`)** + **Zero-Weight Policy-as-Code (`policy-check`)** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Observability & Optimization** | Heavy web stacks / static configs | **Zero-CDN Explorer v3 (`GET /ui`, 6 tabs incl. `/pareto`, `/threat-graph`, `/drift`)** + **OpenAPI 3.1.0 (`GET /openapi.json`)** + **Prometheus 0.0.4 (`GET /metrics`)** + **Formal Policy Auditor (`policy-audit`)** |
+| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v3 (`GET /ui`, 6 tabs)** + **OpenAPI 3.1.0 & Python/TS SDK Gen (`generate-sdk`, `< 76 µs`)** + **ATT&CK Navigator v4.5 Coverage (`rule-coverage`, 292 rules / 18 techniques)** + **Reproducible Provenance Manifest (`repro-manifest`)** |
 
 ---
 
@@ -113,8 +113,17 @@ python entrypoint.py scan ./sample.exe --format html      > triage.html
 python entrypoint.py policy-check ./sample.exe --policy ./policy.toml
 python entrypoint.py policy-audit ./policy.toml
 
-# Export OpenAPI 3.1.0 schema for all warm_daemon routes (also served at GET /openapi.json)
+# Export OpenAPI 3.1.0 schema & generate typed Python / TypeScript SDK clients (< 76 us)
 python entrypoint.py openapi > openapi.json
+python entrypoint.py generate-sdk --lang python     --out ./tool_graph_client.py
+python entrypoint.py generate-sdk --lang typescript --out ./tool_graph_client.ts
+
+# Export MITRE ATT&CK v15 / Navigator v4.5 rule coverage (292 rules, 18 techniques)
+python entrypoint.py rule-coverage --format navigator --include-z3 --out ./attack_layer.json
+
+# Build & verify reproducible SHA-256 + BLAKE3 source/proof manifest (rewb.repro.v1)
+python entrypoint.py repro-manifest --out ./repro_manifest.json
+python entrypoint.py repro-manifest --verify ./repro_manifest.json
 
 # Multi-core batch scan with cross-file campaign correlation
 python entrypoint.py scan-batch ./samples/* --autonomous

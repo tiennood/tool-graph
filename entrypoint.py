@@ -766,6 +766,113 @@ def main(argv: list[str]) -> int:
 
         return int(policy_optimizer.main(rest))
 
+    if cmd == "generate-sdk":
+        import sdk_client_generator  # noqa: PLC0415
+
+        return int(sdk_client_generator.main(rest))
+
+    if cmd == "rule-coverage":
+        import rule_coverage_analyzer  # noqa: PLC0415
+
+        rc_fmt = "summary"
+        include_z3 = False
+        compact = False
+        out_file: str | None = None
+        rc_idx = 0
+        while rc_idx < len(rest):
+            tok = rest[rc_idx]
+            if tok == "--format" and rc_idx + 1 < len(rest):
+                rc_fmt = rest[rc_idx + 1].strip().lower()
+                rc_idx += 2
+            elif tok == "--out" and rc_idx + 1 < len(rest):
+                out_file = rest[rc_idx + 1]
+                rc_idx += 2
+            elif tok == "--include-z3":
+                include_z3 = True
+                rc_idx += 1
+            elif tok == "--compact":
+                compact = True
+                rc_idx += 1
+            else:
+                rc_idx += 1
+        if rc_fmt not in ("summary", "navigator"):
+            sys.stderr.write(f"rule-coverage: unsupported --format {rc_fmt!r} (expected summary|navigator)\n")
+            return 64
+        indent = None if compact else 2
+        if rc_fmt == "navigator":
+            payload_text = rule_coverage_analyzer.export_navigator_json(include_z3=include_z3, indent=indent)
+        else:
+            report = rule_coverage_analyzer.analyze_rule_coverage(include_z3=include_z3)
+            payload_text = (
+                json.dumps(report, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+                if indent is None
+                else json.dumps(report, sort_keys=True, indent=indent, ensure_ascii=False)
+            )
+        if out_file:
+            out_p = Path(out_file)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(payload_text + "\n", encoding="utf-8")
+            sys.stdout.write(_fast_dumps({"saved": str(out_p), "format": rc_fmt}) + "\n")
+        else:
+            sys.stdout.write(payload_text + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if cmd == "repro-manifest":
+        import repro_manifest  # noqa: PLC0415
+
+        rm_root: str | None = None
+        rm_verify: str | None = None
+        rm_out: str | None = None
+        no_formal = False
+        no_cost = False
+        rm_idx = 0
+        while rm_idx < len(rest):
+            tok = rest[rm_idx]
+            if tok == "--root" and rm_idx + 1 < len(rest):
+                rm_root = rest[rm_idx + 1]
+                rm_idx += 2
+            elif tok == "--verify" and rm_idx + 1 < len(rest):
+                rm_verify = rest[rm_idx + 1]
+                rm_idx += 2
+            elif tok == "--out" and rm_idx + 1 < len(rest):
+                rm_out = rest[rm_idx + 1]
+                rm_idx += 2
+            elif tok == "--no-formal":
+                no_formal = True
+                rm_idx += 1
+            elif tok == "--no-cost-audit":
+                no_cost = True
+                rm_idx += 1
+            else:
+                rm_idx += 1
+        if rm_verify:
+            ver = repro_manifest.verify_repro_manifest(rm_verify, repo_root=rm_root)
+            sys.stdout.write(_fast_dumps(ver) + "\n")
+            sys.stdout.flush()
+            return 0 if ver.get("valid") else 1
+        manifest = repro_manifest.build_repro_manifest(
+            rm_root,
+            include_formal=not no_formal,
+            include_cost_audit=not no_cost,
+        )
+        if rm_out:
+            out_p = Path(rm_out)
+            out_p.parent.mkdir(parents=True, exist_ok=True)
+            out_p.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            sys.stdout.write(
+                _fast_dumps({
+                    "saved": str(out_p),
+                    "schema": manifest.get("schema"),
+                    "manifest_sha256": manifest.get("manifest_sha256"),
+                })
+                + "\n"
+            )
+        else:
+            sys.stdout.write(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+        return 0
+
     if cmd == "policy-check":
         import policy_engine  # noqa: PLC0415
 

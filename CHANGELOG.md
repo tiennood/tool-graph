@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-16
+
+### Added
+- **Zero-Dependency Python & TypeScript SDK Generator (`sdk_client_generator.py`)**: Deterministic Keep-Alive Python (`ToolGraphClient`, `55.3 µs`, `ruff == 0`) and strict zero-dependency TypeScript (`75.8 µs`, 14 interfaces) client generator covering all 18 `warm_daemon` OpenAPI 3.1.0 routes via CLI `generate-sdk`.
+- **MITRE ATT&CK v15 Rule Coverage & Navigator v4.5 Exporter (`rule_coverage_analyzer.py`)**: Pure-stdlib AST + live `REG` + optional Z3 witness coverage analyzer (`rewb.rule_coverage.v1`, `17.23 ms` warm) mapping `126` tools, `292` unique rules (`30` kill-chain rules), and `18` ATT&CK techniques across 5 tactics to ATT&CK Navigator v4.5 JSON via CLI `rule-coverage`.
+- **Reproducible Build & Cryptographic Provenance Manifest (`repro_manifest.py`)**: Deterministic `rewb.repro.v1` SHA-256 + BLAKE3 source-tree manifest (`18.72 ms` build / `13.50 ms` verify / `616.2 ms` full Z3 + cost-audit proof) with 1-byte tamper detection and Ed25519 signing bridge via CLI `repro-manifest`.
+- **Verification**: `verify_wave25.py` added to `run_suite.py` (**51/51 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [1.2.0] - 2026-12-16
 
 ### Added
@@ -71,6 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[1.3.0]: https://github.com/tiennood/tool-graph/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/tiennood/tool-graph/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/tiennood/tool-graph/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/tiennood/tool-graph/compare/v0.19.0...v1.0.0
