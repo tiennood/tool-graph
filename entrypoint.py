@@ -786,6 +786,21 @@ def main(argv: list[str]) -> int:
 
         return int(corpus_diff_report.main(rest))
 
+    if cmd == "synth-yara":
+        import yara_rule_synthesizer  # noqa: PLC0415
+
+        return int(yara_rule_synthesizer.main(rest))
+
+    if cmd == "intoto-statement":
+        import in_toto_statement  # noqa: PLC0415
+
+        return int(in_toto_statement.main(rest))
+
+    if cmd == "certify-verdict":
+        import verdict_certificate  # noqa: PLC0415
+
+        return int(verdict_certificate.main(rest))
+
     if cmd == "rule-coverage":
         import rule_coverage_analyzer  # noqa: PLC0415
 

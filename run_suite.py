@@ -138,6 +138,8 @@ SUITE = [
     ("verify_wave25.py", []),
     # Wave 26 (v1.4.0): STIX 2.1 Exporter, DAG DOT/Mermaid Exporter, Corpus Diff Report.
     ("verify_wave26.py", []),
+    # Wave 27 (v1.5.0): YARA Rule Synthesizer, in-toto v1 + DSSE PAE, Proof-Carrying Verdict Certificate.
+    ("verify_wave27.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

@@ -17,7 +17,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Cross-Branch Reasoning** | Isolated flat list of findings | **Stage 1 → Stage 2 → Stage 3 Convergent Kill-Chain DAG**: pure Boolean set-algebra MITRE ATT&CK corroboration across parallel branches |
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
-| **Auditability & SBOM** | Ephemeral logs | **Ed25519 Signed Evidence Bundle (`rewb.bundle.v1`, `keygen`/`sign-bundle`/`verify-signed-bundle`)** + **OWASP CycloneDX 1.5 SBOM + VEX (`--format cyclonedx`)** + **Zero-Weight Policy-as-Code (`policy-check`)** |
+| **Auditability & Attestation** | Ephemeral logs | **SLSA/in-toto v1 + DSSE Ed25519 (`intoto-statement`, `66.6 µs`)** + **Self-Contained Verdict Certificate (`certify-verdict`, `27 µs` verify)** + **CycloneDX 1.5 SBOM+VEX** + **Policy-as-Code** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
 | **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v3 (`GET /ui`, 6 tabs)** + **OpenAPI 3.1.0 & Python/TS SDK Gen (`generate-sdk`, `< 76 µs`)** + **ATT&CK Navigator v4.5 Coverage (`rule-coverage`, 292 rules / 18 techniques)** + **Reproducible Provenance Manifest (`repro-manifest`)** |
@@ -149,10 +149,15 @@ python entrypoint.py index-query ./candidate.exe --top-k 10
 # Formally prove all Stage 1-3 kill-chain & verdict theorems in Z3 (~73 ms)
 python entrypoint.py verify-formal
 
-# Generate Ed25519 keypair, sign an evidence bundle, and verify offline (< 0.5 ms)
+# Generate Ed25519 keypair, sign evidence bundles, in-toto/DSSE v1 statements & Verdict Certificates
 python entrypoint.py keygen --out-dir ./keys
 python entrypoint.py sign-bundle ./bundle.json --key ./keys/rewb_ed25519_private.pem --out ./signed_bundle.json
 python entrypoint.py verify-signed-bundle ./signed_bundle.json --pub ./keys/rewb_ed25519_public.pem --target ./sample.exe
+python entrypoint.py intoto-statement ./envelope.json --artifact ./sample.exe --sign-key ./keys/rewb_ed25519_private.pem --out ./statement.dsse.json
+python entrypoint.py certify-verdict ./envelope.json --artifact ./sample.exe --out ./verdict_cert.json
+
+# Synthesize a compiled YARA-X detection rule directly from a scan envelope (33 us / 2.37 ms with yara_x.compile)
+python entrypoint.py synth-yara ./envelope.json --out ./synthesized.yar
 
 # Compute exact non-dominated Budget/Coverage Pareto frontier (< 5 ms, symbolic)
 python entrypoint.py pareto ./sample.exe
