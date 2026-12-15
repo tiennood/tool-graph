@@ -426,6 +426,24 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if route_path == "/formal":
+            try:
+                import convergence_formal_verifier  # noqa: PLC0415
+
+                cert = convergence_formal_verifier.verify_all_theorems()
+                self._send_json(200, cert)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if route_path == "/index/stats":
+            try:
+                import behavioral_index  # noqa: PLC0415
+
+                stats = behavioral_index.index_stats(state_dir=self.server.meta_path.parent)
+                self._send_json(200, stats)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
     def do_POST(self) -> None:  # noqa: N802
@@ -542,6 +560,35 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                     target_path=str(target_path) if isinstance(target_path, str) and target_path.strip() else None,
                 )
                 self._send_json(200, bundle)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/index/query":
+            try:
+                import behavioral_index  # noqa: PLC0415
+
+                tokens = body.get("tokens")
+                result = body.get("result")
+                if isinstance(tokens, list):
+                    query_obj: Any = tokens
+                elif isinstance(result, dict):
+                    query_obj = result
+                else:
+                    with self.server.scan_lock:
+                        query_obj = _dispatch_scan(body)
+                top_k = int(body.get("top_k", 10))
+                min_jaccard = float(body.get("min_jaccard", 0.0))
+                excl = body.get("exclude_sha256")
+                matches = behavioral_index.query_similar(
+                    query_obj,
+                    top_k=top_k,
+                    min_jaccard=min_jaccard,
+                    exclude_sha256=str(excl) if isinstance(excl, str) and excl.strip() else None,
+                    state_dir=self.server.meta_path.parent,
+                )
+                self._send_json(200, {"count": len(matches), "matches": matches})
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
             except Exception as exc:  # noqa: BLE001

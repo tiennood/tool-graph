@@ -139,6 +139,8 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
   <button data-tab="topology" class="active">1. Live DAG Topology</button>
   <button data-tab="scan">2. File Scan &amp; Counterfactual Proof</button>
   <button data-tab="diff">3. Supply-Chain Diff (v1 vs v2)</button>
+  <button data-tab="formal">4. Z3 Formal Proof</button>
+  <button data-tab="dna">5. Behavioral DNA Index</button>
 </nav>
 
 <main>
@@ -196,6 +198,36 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
     <table>
       <thead><tr><th>Severity</th><th>Rule</th><th>Message</th><th>Evidence</th></tr></thead>
       <tbody id="diffFindings"></tbody>
+    </table>
+  </section>
+
+  <section id="tab-formal" class="tab">
+    <div class="row">
+      <button id="btnFormal" class="primary">Run Z3 Formal Verification (/formal)</button>
+    </div>
+    <div id="formalErr" class="err"></div>
+    <div id="formalCards" class="grid"></div>
+    <div class="section-title">Formal SMT Theorem Results</div>
+    <table>
+      <thead><tr><th>Theorem</th><th>Status</th><th>Details</th></tr></thead>
+      <tbody id="formalRows"></tbody>
+    </table>
+  </section>
+
+  <section id="tab-dna" class="tab">
+    <div class="row">
+      <button id="btnDnaStats">Refresh /index/stats</button>
+      <input id="dnaPath" class="grow" type="text" placeholder="Artifact path to query against Behavioral DNA Index">
+      <input id="dnaTopK" type="number" min="1" max="100" value="10" style="width:90px" title="top_k">
+      <input id="dnaMinJ" type="number" step="0.05" min="0" max="1" value="0.0" style="width:100px" title="min_jaccard">
+      <button id="btnDnaQuery" class="primary">Query /index/query</button>
+    </div>
+    <div id="dnaErr" class="err"></div>
+    <div id="dnaCards" class="grid"></div>
+    <div class="section-title">Exact Set-Theoretic Behavioral Matches (Jaccard &amp; Containment)</div>
+    <table>
+      <thead><tr><th>Jaccard</th><th>Containment</th><th>Label</th><th>Domain</th><th>SHA-256</th><th>Shared Tokens</th></tr></thead>
+      <tbody id="dnaRows"></tbody>
     </table>
   </section>
 </main>
@@ -456,6 +488,103 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
       addCard(cards, "Removed Rules", (res.removed_rules || []).length);
       addCard(cards, "Delta Findings", (res.findings || []).length);
       renderFindings(document.getElementById("diffFindings"), res.findings || []);
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  // Tab 4: Z3 Formal Proof (GET /formal)
+  document.getElementById("btnFormal").addEventListener("click", async () => {
+    const err = document.getElementById("formalErr");
+    err.textContent = "";
+    try {
+      const res = await api("/formal", {method: "GET"});
+      const cards = document.getElementById("formalCards");
+      clear(cards);
+      const ok = Boolean(res.all_theorems_proved);
+      addCard(cards, "All Theorems Proved", ok ? "PROVED" : "FAILED", ok ? "ok" : "block");
+      addCard(cards, "Schema", res.schema_version || "rewb.formal_proof.v1");
+      addCard(cards, "Elapsed", (res.elapsed_ms !== undefined ? res.elapsed_ms + " ms" : "-"));
+      const tbody = document.getElementById("formalRows");
+      clear(tbody);
+      const theorems = res.theorems || {};
+      const keys = Object.keys(theorems);
+      if (!keys.length){
+        const tr = el("tr");
+        const td = el("td", "muted", "No theorem records returned.");
+        td.colSpan = 3;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      } else {
+        for (const k of keys){
+          const item = theorems[k] || {};
+          const proved = Boolean(item.proved ?? item.passed ?? item.ok);
+          const tr = el("tr");
+          tr.appendChild(el("td", "", k));
+          const tdSt = el("td");
+          tdSt.appendChild(el("span", "pill " + (proved ? "ok" : "block"), proved ? "PROVED" : "FAILED"));
+          tr.appendChild(tdSt);
+          tr.appendChild(el("td", "muted", JSON.stringify(item)));
+          tbody.appendChild(tr);
+        }
+      }
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  // Tab 5: Behavioral DNA Index (GET /index/stats & POST /index/query)
+  async function loadDnaStats(){
+    const err = document.getElementById("dnaErr");
+    err.textContent = "";
+    try {
+      const st = await api("/index/stats", {method: "GET"});
+      const cards = document.getElementById("dnaCards");
+      clear(cards);
+      addCard(cards, "Indexed Artifacts", st.artifacts ?? st.artifact_count ?? 0);
+      addCard(cards, "Unique Tokens", st.unique_tokens ?? st.token_count ?? 0);
+      addCard(cards, "Total Postings", st.postings ?? st.posting_count ?? 0);
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  }
+  document.getElementById("btnDnaStats").addEventListener("click", loadDnaStats);
+
+  document.getElementById("btnDnaQuery").addEventListener("click", async () => {
+    const err = document.getElementById("dnaErr");
+    err.textContent = "";
+    const path = document.getElementById("dnaPath").value.trim();
+    if (!path){ err.textContent = "Enter an artifact path to query."; return; }
+    const topK = Number(document.getElementById("dnaTopK").value || 10);
+    const minJ = Number(document.getElementById("dnaMinJ").value || 0.0);
+    try {
+      const res = await api("/index/query", {
+        method: "POST",
+        body: JSON.stringify({path: path, top_k: topK, min_jaccard: minJ})
+      });
+      const matches = Array.isArray(res) ? res : (res.matches || []);
+      const tbody = document.getElementById("dnaRows");
+      clear(tbody);
+      if (!matches.length){
+        const tr = el("tr");
+        const td = el("td", "muted", "No behavioral matches found.");
+        td.colSpan = 6;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+      for (const m of matches){
+        const tr = el("tr");
+        const jac = typeof m.jaccard === "number" ? m.jaccard.toFixed(4) : String(m.jaccard ?? "-");
+        const con = typeof m.containment === "number" ? m.containment.toFixed(4) : String(m.containment ?? "-");
+        tr.appendChild(el("td", "", jac));
+        tr.appendChild(el("td", "muted", con));
+        tr.appendChild(el("td", "", m.label || "-"));
+        tr.appendChild(el("td", "muted", m.domain || "-"));
+        tr.appendChild(el("td", "muted", String(m.sha256 || "").slice(0, 16)));
+        tr.appendChild(el("td", "muted", (m.shared_tokens || []).slice(0, 8).join(", ")));
+        tbody.appendChild(tr);
+      }
     } catch (e) {
       err.textContent = e.message;
     }

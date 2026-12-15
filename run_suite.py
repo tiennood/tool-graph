@@ -124,6 +124,8 @@ SUITE = [
     ("verify_wave18.py", []),
     # Wave 19: Zero-Buffering NDJSON Streaming, Behavioral DNA Index, Unified Regression Gate.
     ("verify_wave19.py", []),
+    # Wave 20: Zero-Weight Policy-as-Code, OWASP CycloneDX 1.5 SBOM/VEX, Live Explorer UI v2.
+    ("verify_wave20.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

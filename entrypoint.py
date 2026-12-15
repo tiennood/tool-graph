@@ -736,6 +736,39 @@ def main(argv: list[str]) -> int:
 
         return int(benchmark_gate.main(rest))
 
+    if cmd == "policy-check":
+        import policy_engine  # noqa: PLC0415
+
+        target_files = []
+        policy_path: str | None = None
+        ask_val = None
+        auto_flag = False
+        pc_idx = 0
+        while pc_idx < len(rest):
+            tok = rest[pc_idx]
+            if tok == "--policy" and pc_idx + 1 < len(rest):
+                policy_path = rest[pc_idx + 1]
+                pc_idx += 2
+            elif tok == "--ask" and pc_idx + 1 < len(rest):
+                ask_val = rest[pc_idx + 1]
+                pc_idx += 2
+            elif tok == "--autonomous":
+                auto_flag = True
+                pc_idx += 1
+            elif not tok.startswith("-"):
+                target_files.append(tok)
+                pc_idx += 1
+            else:
+                pc_idx += 1
+        if not target_files or not policy_path:
+            sys.stderr.write("policy-check: usage: policy-check <file> --policy <policy.toml|json> [--ask Q] [--autonomous]\n")
+            return 64
+        env = analyze(target_files[0], ask=ask_val, autonomous=auto_flag)
+        report = policy_engine.evaluate_policy(env, policy_path)
+        sys.stdout.write(_fast_dumps(report) + "\n")
+        sys.stdout.flush()
+        return EXIT.get(str(report.get("policy_decision", "")), 3)
+
     if cmd == "diff":
         import supply_chain_diff  # noqa: PLC0415
 
@@ -947,8 +980,10 @@ def main(argv: list[str]) -> int:
         sys.stderr.write(f"{cmd}: missing file(s)\n")
         return 64
 
-    if out_format not in ("json", "sarif", "stix", "html", "bundle"):
-        sys.stderr.write(f"{cmd}: unsupported --format {out_format!r} (expected json|sarif|stix|html|bundle)\n")
+    if out_format not in ("json", "sarif", "stix", "html", "bundle", "cyclonedx"):
+        sys.stderr.write(
+            f"{cmd}: unsupported --format {out_format!r} (expected json|sarif|stix|html|bundle|cyclonedx)\n"
+        )
         return 64
 
     def _emit_output(payload: Any, target_path: str | None = None) -> None:
@@ -965,6 +1000,12 @@ def main(argv: list[str]) -> int:
 
             bundle = evidence_bundle.export_evidence_bundle(payload, target_path=target_path)
             sys.stdout.write(_fast_dumps(bundle) + "\n")
+        elif out_format == "cyclonedx":
+            import cyclonedx_exporter  # noqa: PLC0415
+
+            sys.stdout.write(
+                cyclonedx_exporter.export_cyclonedx_str(payload, target_path=target_path) + "\n"
+            )
         else:
             import sarif_stix_exporter  # noqa: PLC0415
 

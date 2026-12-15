@@ -17,10 +17,10 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Cross-Branch Reasoning** | Isolated flat list of findings | **Stage 1 → Stage 2 → Stage 3 Convergent Kill-Chain DAG**: pure Boolean set-algebra MITRE ATT&CK corroboration across parallel branches |
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
-| **Auditability** | Ephemeral logs | **Deterministic Offline Evidence Bundle (`rewb.bundle.v1`)**: canonical JSON + SHA-256/BLAKE3 Merkle integrity root verifiable offline byte-for-byte |
+| **Auditability & SBOM** | Ephemeral logs | **Offline Evidence Bundle (`rewb.bundle.v1`)** + **OWASP CycloneDX 1.5 SBOM + VEX (`--format cyclonedx`, `< 0.5 ms`)** + **Zero-Weight Policy-as-Code (`policy-check`)** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & DNA Search** | Full-batch RAM buffering / opaque ML vectors | **Zero-Buffering NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **SQLite Behavioral DNA Index (`index-add`/`index-query`)** with exact Jaccard & containment similarity (`< 2 ms`, 0 weights) |
-| **Local UX & Extensibility** | Heavy web stacks / ad-hoc scripts | **Zero-CDN Local Explorer (`GET /ui`)** on `127.0.0.1` + **Community Plugin SDK (`plugin-init` / `plugin-validate`)** + **Unified CI Gate (`bench-gate`)** |
+| **Local UX & Extensibility** | Heavy web stacks / ad-hoc scripts | **Zero-CDN Local Explorer v2 (`GET /ui`)** (Topology, Scan+Counterfactual, Supply-Chain Diff, `/formal`, `/index/query`) + **Community Plugin SDK** + **Unified CI Gate (`bench-gate`)** |
 
 ---
 
@@ -101,10 +101,14 @@ python vendor_bootstrap.py
 # Single-file verdict scan (JSON 4-key envelope: execution, findings, route, verdict)
 python entrypoint.py scan ./sample.exe --ask "is this file safe?"
 
-# Export OASIS SARIF 2.1.0, STIX 2.1, or self-contained dark-mode HTML report
-python entrypoint.py scan ./sample.exe --format sarif > report.sarif.json
-python entrypoint.py scan ./sample.exe --format stix  > bundle.stix.json
-python entrypoint.py scan ./sample.exe --format html  > triage.html
+# Export OASIS SARIF 2.1.0, STIX 2.1, OWASP CycloneDX 1.5 SBOM+VEX, or self-contained HTML report
+python entrypoint.py scan ./sample.exe --format sarif     > report.sarif.json
+python entrypoint.py scan ./sample.exe --format stix      > bundle.stix.json
+python entrypoint.py scan ./sample.exe --format cyclonedx > sbom.cdx.json
+python entrypoint.py scan ./sample.exe --format html      > triage.html
+
+# Evaluate zero-weight declarative Policy-as-Code (TOML/JSON, fail-closed)
+python entrypoint.py policy-check ./sample.exe --policy ./policy.toml
 
 # Multi-core batch scan with cross-file campaign correlation
 python entrypoint.py scan-batch ./samples/* --autonomous
