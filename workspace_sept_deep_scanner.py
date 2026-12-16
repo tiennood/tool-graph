@@ -32,7 +32,9 @@ from typing import Any
 __all__ = [
     "SCHEMA_VERSION",
     "SKIP_DIRS",
+    "discover_fd_binary",
     "discover_ripgrep_binary",
+    "fd_fast_walk",
     "ripgrep_fast_prefilter",
     "scan_workspace",
 ]
@@ -210,6 +212,139 @@ def ripgrep_fast_prefilter(
         "matched_files": matched_fb,
         "match_count": len(matched_fb),
         "patterns_count": len(clean_patterns),
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+    }
+
+
+def discover_fd_binary() -> str | None:
+    """Locate `fd` (sharkdp/fd) via REWB_FD_BIN, PATH, or %LOCALAPPDATA%/tool-graph/bin/fd.exe."""
+    env_bin = os.environ.get("REWB_FD_BIN", "").strip()
+    if env_bin:
+        p = Path(env_bin)
+        if p.is_file():
+            return str(p)
+
+    for cmd_name in ("fd", "fdfind"):
+        which_fd = shutil.which(cmd_name)
+        if which_fd:
+            return which_fd
+
+    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app:
+        candidates = ("fd.exe", "fd") if os.name == "nt" else ("fd", "fd.exe")
+        for fname in candidates:
+            p = Path(local_app) / "tool-graph" / "bin" / fname
+            if p.is_file():
+                return str(p)
+    return None
+
+
+def _python_walk_files(root: Path, *, max_files: int) -> tuple[list[str], bool]:
+    files: list[str] = []
+    truncated = False
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        base_dir = Path(dirpath)
+        for fname in sorted(filenames):
+            fpath = base_dir / fname
+            if fpath.is_symlink() or not fpath.is_file():
+                continue
+            if len(files) >= max_files:
+                truncated = True
+                return sorted(files), truncated
+            files.append(fpath.relative_to(root).as_posix())
+    return sorted(files), truncated
+
+
+def fd_fast_walk(
+    root_dir: str | Path,
+    *,
+    max_files: int = 5000,
+    timeout_s: float = 10.0,
+    force_fallback: bool = False,
+) -> dict[str, Any]:
+    """Fast parallel Rust `fd` workspace file walker with automatic `os.walk` fallback.
+
+    Returns relative POSIX paths only (zero host path PII).
+    """
+    started = time.perf_counter()
+    root = Path(root_dir).resolve()
+    if not root.is_dir():
+        raise FileNotFoundError(f"workspace directory not found: {root.name}")
+    if isinstance(max_files, bool) or not isinstance(max_files, int) or max_files < 1:
+        raise ValueError(f"max_files must be an int >= 1, got {max_files!r}")
+
+    fd_bin = discover_fd_binary()
+    fd_available = fd_bin is not None
+
+    if fd_bin is not None and not force_fallback:
+        cmd: list[str] = [
+            fd_bin,
+            "--type",
+            "f",
+            "--hidden",
+            "--no-ignore",
+            "--color",
+            "never",
+        ]
+        for skip in sorted(SKIP_DIRS):
+            cmd.extend(["--exclude", skip])
+        cmd.extend([".", str(root)])
+
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=max(1.0, float(timeout_s)),
+                check=False,
+            )
+            if proc.returncode == 0:
+                rels: list[str] = []
+                seen: set[str] = set()
+                truncated = False
+                for line in proc.stdout.splitlines():
+                    raw_line = line.strip()
+                    if not raw_line:
+                        continue
+                    try:
+                        fpath = Path(raw_line)
+                        if fpath.is_symlink() or not fpath.is_file():
+                            continue
+                        rel_path = fpath.resolve().relative_to(root)
+                    except (OSError, ValueError):
+                        continue
+                    if any(part in SKIP_DIRS for part in rel_path.parts):
+                        continue
+                    rel_posix = rel_path.as_posix()
+                    if rel_posix in seen:
+                        continue
+                    if len(rels) >= max_files:
+                        truncated = True
+                        break
+                    seen.add(rel_posix)
+                    rels.append(rel_posix)
+                rels.sort()
+                return {
+                    "engine": "fd",
+                    "fd_available": True,
+                    "files": rels,
+                    "file_count": len(rels),
+                    "truncated": truncated,
+                    "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+                }
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    fb_files, fb_trunc = _python_walk_files(root, max_files=max_files)
+    return {
+        "engine": "python_fallback",
+        "fd_available": fd_available,
+        "files": fb_files,
+        "file_count": len(fb_files),
+        "truncated": fb_trunc,
         "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
     }
 
@@ -629,6 +764,7 @@ def scan_workspace(
         "workspace_name": root.name,
         "scheduler": scheduler_name,
         "ripgrep_available": discover_ripgrep_binary() is not None,
+        "fd_available": discover_fd_binary() is not None,
         "budget_s": budget_s,
         "workers": used_workers,
         "files_discovered": len(discovered),
@@ -700,6 +836,22 @@ def _run_self_check() -> dict[str, Any]:
             assert pf["engine"] == "ripgrep", pf
         assert str(root.parent) not in json.dumps(pf), "Host temp path leaked into prefilter!"
 
+        fd_avail = discover_fd_binary() is not None
+        assert rep["fd_available"] is fd_avail
+        fw = fd_fast_walk(root, max_files=50)
+        fw_fb = fd_fast_walk(root, max_files=50, force_fallback=True)
+        expected_files = [
+            "docs/invoice.pdf",
+            "docs/readme.txt",
+            "vendor_pkg/evil-0.1.0-py3-none-any.whl",
+        ]
+        assert fw["files"] == expected_files, fw
+        assert fw_fb["files"] == expected_files, fw_fb
+        assert fw_fb["engine"] == "python_fallback"
+        if fd_avail:
+            assert fw["engine"] == "fd", fw
+        assert str(root.parent) not in json.dumps(fw), "Host temp path leaked into fd_fast_walk!"
+
         return {
             "self_check": "PASS",
             "schema": SCHEMA_VERSION,
@@ -710,6 +862,9 @@ def _run_self_check() -> dict[str, Any]:
             "ripgrep_available": rg_avail,
             "prefilter_engine": pf["engine"],
             "prefilter_ms": pf["elapsed_ms"],
+            "fd_available": fd_avail,
+            "walker_engine": fw["engine"],
+            "walker_ms": fw["elapsed_ms"],
             "fallback_ok": True,
             "pii_free": True,
             "elapsed_ms": rep["elapsed_ms"],

@@ -1161,6 +1161,11 @@ def main(argv: list[str]) -> int:
 
         return int(ip_domain_recon_analyzer.main(rest))
 
+    if cmd == "iac-scan":
+        import iac_cicd_supplychain_analyzer  # noqa: PLC0415
+
+        return int(iac_cicd_supplychain_analyzer.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

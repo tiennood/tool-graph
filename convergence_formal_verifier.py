@@ -203,6 +203,15 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         # Wave 59: Katana hidden JS endpoint + tlsx rogue JA3/SNI C2 rules
         "web_hidden_js_ep": b("web_hidden_js_ep"),
         "net_rogue_ja3": b("net_rogue_ja3"),
+        # Wave 60: IaC / CI-CD supply-chain surface rules
+        "cicd_pr_target": b("cicd_pr_target"),
+        "cicd_unpinned": b("cicd_unpinned"),
+        "cicd_write_all": b("cicd_write_all"),
+        "cicd_pipe_exec": b("cicd_pipe_exec"),
+        "iac_priv_escape": b("iac_priv_escape"),
+        "iac_root_latest": b("iac_root_latest"),
+        "iac_pipe_exec": b("iac_pipe_exec"),
+        "iac_tf_wildcard": b("iac_tf_wildcard"),
     }
 
     iv = info_vars
@@ -462,6 +471,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["net_rogue_ja3"],
         z3.Or(tv["web_bad_tls"], tv["net_untrusted_ip"], tv["pcap_c2"]),
     )
+    cicd_workflow_injection_secret_exfil = z3.And(
+        z3.Or(tv["cicd_pr_target"], tv["cicd_pipe_exec"]),
+        z3.Or(tv["cicd_write_all"], tv["cicd_unpinned"], tv["secret_cred_leak"]),
+    )
+    iac_privileged_container_host_escape = z3.And(
+        tv["iac_priv_escape"],
+        z3.Or(tv["iac_root_latest"], tv["iac_pipe_exec"], tv["iac_tf_wildcard"], tv["oci_root_user"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -520,6 +537,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.net.subdomain_takeover_or_dangling_dns": ("convergent_apk_fusion", "high", net_subdomain_takeover_or_dangling_dns),
         "killchain.web.hidden_js_endpoint_exfil": ("convergent_apk_fusion", "high", web_hidden_js_endpoint_exfil),
         "killchain.net.rogue_tls_ja3_c2_channel": ("convergent_apk_fusion", "high", net_rogue_tls_ja3_c2_channel),
+        "killchain.cicd.workflow_injection_secret_exfil": ("convergent_apk_fusion", "high", cicd_workflow_injection_secret_exfil),
+        "killchain.iac.privileged_container_host_escape": ("convergent_apk_fusion", "high", iac_privileged_container_host_escape),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

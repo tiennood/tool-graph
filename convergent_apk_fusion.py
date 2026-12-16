@@ -199,6 +199,14 @@ def fuse_apk_branches(
     net_dns_fastflux = "net.dns.fast_flux_or_missing_auth" in rules
     net_dns_dangling = "net.dns.dangling_cname_or_takeover" in rules
     net_rogue_ja3 = "net.tls.rogue_ja3_or_mismatched_sni" in rules
+    cicd_pr_target = "cicd.gha.pull_request_target_injection" in rules
+    cicd_unpinned = "cicd.gha.unpinned_third_party_action" in rules
+    cicd_write_all = "cicd.gha.broad_write_all_permissions" in rules
+    cicd_pipe_exec = "cicd.gha.remote_script_pipe_exec" in rules
+    iac_priv_escape = "iac.container.privileged_or_host_escape" in rules
+    iac_root_latest = "iac.container.root_user_or_latest_tag" in rules
+    iac_pipe_exec = "iac.container.remote_script_pipe_exec" in rules
+    iac_tf_wildcard = "iac.tf.public_wildcard_ingress_or_iam" in rules
 
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
@@ -257,6 +265,17 @@ def fuse_apk_branches(
         branches_active.append("web_surface")
     if net_untrusted_ip or net_dns_dga or net_dns_fastflux or net_dns_dangling or net_rogue_ja3:
         branches_active.append("net_recon")
+    if (
+        cicd_pr_target
+        or cicd_unpinned
+        or cicd_write_all
+        or cicd_pipe_exec
+        or iac_priv_escape
+        or iac_root_latest
+        or iac_pipe_exec
+        or iac_tf_wildcard
+    ):
+        branches_active.append("iac_cicd")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -1176,6 +1195,60 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 37: killchain.cicd.workflow_injection_secret_exfil (T1195.002, T1552)
+    if (cicd_pr_target or cicd_pipe_exec) and (cicd_write_all or cicd_unpinned or secret_cred_leak):
+        triggers = []
+        branches = ["iac_cicd"]
+        if cicd_pr_target:
+            triggers.append("cicd.gha.pull_request_target_injection")
+        if cicd_pipe_exec:
+            triggers.append("cicd.gha.remote_script_pipe_exec")
+        if cicd_write_all:
+            triggers.append("cicd.gha.broad_write_all_permissions")
+        if cicd_unpinned:
+            triggers.append("cicd.gha.unpinned_third_party_action")
+        if secret_cred_leak:
+            triggers.append("secret.gitleaks.credential_leak")
+            branches.append("secrets")
+        corroborated.append(
+            {
+                "rule": "killchain.cicd.workflow_injection_secret_exfil",
+                "severity": "high",
+                "message": "CI/CD workflow injection or remote pipe-exec corroborated by write-all permissions, unpinned action, or secret leak",
+                "evidence": {
+                    "mitre": ["T1195.002", "T1552"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 38: killchain.iac.privileged_container_host_escape (T1611)
+    if iac_priv_escape and (iac_root_latest or iac_pipe_exec or iac_tf_wildcard or oci_root_user):
+        triggers = ["iac.container.privileged_or_host_escape"]
+        branches = ["iac_cicd"]
+        if iac_root_latest:
+            triggers.append("iac.container.root_user_or_latest_tag")
+        if iac_pipe_exec:
+            triggers.append("iac.container.remote_script_pipe_exec")
+        if iac_tf_wildcard:
+            triggers.append("iac.tf.public_wildcard_ingress_or_iam")
+        if oci_root_user:
+            triggers.append("oci.config.root_user")
+            branches.append("oci")
+        corroborated.append(
+            {
+                "rule": "killchain.iac.privileged_container_host_escape",
+                "severity": "high",
+                "message": "Privileged container/host-escape IaC spec corroborated by root user, remote pipe-exec, or public wildcard exposure",
+                "evidence": {
+                    "mitre": ["T1611"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -1285,6 +1358,10 @@ def _self_check() -> dict[str, Any]:
             {"rule": "net.dns.dangling_cname_or_takeover", "severity": "high", "message": "net_dangling"},
             {"rule": "net.tls.rogue_ja3_or_mismatched_sni", "severity": "high", "message": "net_ja3"},
             {"rule": "net.ip.untrusted_public_c2_endpoint", "severity": "medium", "message": "net_ip"},
+            {"rule": "cicd.gha.pull_request_target_injection", "severity": "high", "message": "gha_pr"},
+            {"rule": "cicd.gha.broad_write_all_permissions", "severity": "medium", "message": "gha_perm"},
+            {"rule": "iac.container.privileged_or_host_escape", "severity": "high", "message": "iac_priv"},
+            {"rule": "iac.container.root_user_or_latest_tag", "severity": "medium", "message": "iac_root"},
         ]
     )
     expected = {
@@ -1324,9 +1401,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.net.subdomain_takeover_or_dangling_dns",
         "killchain.web.hidden_js_endpoint_exfil",
         "killchain.net.rogue_tls_ja3_c2_channel",
+        "killchain.cicd.workflow_injection_secret_exfil",
+        "killchain.iac.privileged_container_host_escape",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 36 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 38 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

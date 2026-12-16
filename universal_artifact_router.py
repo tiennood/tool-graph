@@ -199,6 +199,18 @@ def _classify_network_target(raw_target: str) -> str:
         return "not_network"
 
 
+def _classify_iac_target(target: Path) -> str:
+    """Classify Dockerfile, Kubernetes YAML, Terraform, or GitHub Actions workflow files."""
+    try:
+        import iac_cicd_supplychain_analyzer
+    except Exception:
+        return "not_iac"
+    try:
+        return str(iac_cicd_supplychain_analyzer.classify_iac_artifact(target))
+    except Exception:
+        return "not_iac"
+
+
 def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
     """Classify a URL, domain, IP, file, or directory target into a deterministic routing family."""
     raw_target = str(target_path).strip()
@@ -277,9 +289,14 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
             magic_tag = "macho"
         else:
             magic_tag = "executable"
-    elif ext in _SOURCE_EXTS or magika_group in {"code", "text"}:
-        route_family = "source_code"
-        magic_tag = "source_text"
+    else:
+        iac_kind = _classify_iac_target(target)
+        if iac_kind != "not_iac":
+            route_family = "iac_cicd"
+            magic_tag = iac_kind
+        elif ext in _SOURCE_EXTS or magika_group in {"code", "text"}:
+            route_family = "source_code"
+            magic_tag = "source_text"
 
     meta = {
         "target_kind": "file",
@@ -789,6 +806,22 @@ def auto_deep_scan(
         )
         all_findings.extend(f_deep)
 
+    elif route_family == "iac_cicd":
+        import iac_cicd_supplychain_analyzer
+
+        scanners_invoked.append("iac_cicd_supplychain_analyzer")
+        _, f_iac = _run_branch(
+            "iac_cicd_supplychain_analyzer",
+            lambda: iac_cicd_supplychain_analyzer.analyze_iac_artifact(
+                target,
+                use_trivy=False,
+                timeout_s=min(15.0, float(budget_s)),
+            ),
+            target,
+            telemetry,
+        )
+        all_findings.extend(f_iac)
+
     elif route_family == "source_code":
         import gitleaks_secret_scanner
         import opengrep_ast_scanner
@@ -922,10 +955,27 @@ def _self_check() -> dict[str, Any]:
         (ws_dir / "readme.txt").write_text("clean workspace sample\n", encoding="utf-8")
         (ws_dir / "helper.wasm").write_bytes(_build_synthetic_wasm())
 
+        gha_dir = root / ".github" / "workflows"
+        gha_dir.mkdir(parents=True)
+        gha_p = gha_dir / "release.yml"
+        gha_p.write_text(
+            "name: release\n"
+            "on: [pull_request_target]\n"
+            "permissions: write-all\n"
+            "jobs:\n"
+            "  build:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - uses: actions/checkout@main\n"
+            "      - run: echo ${{ github.event.pull_request.title }}\n",
+            encoding="utf-8",
+        )
+
         r_wasm = auto_deep_scan(wasm_p, budget_s=5.0)
         r_whl = auto_deep_scan(whl_p, budget_s=5.0)
         r_pdf = auto_deep_scan(pdf_p, budget_s=5.0, sign_pack=True)
         r_dir = auto_deep_scan(ws_dir, budget_s=5.0)
+        r_iac = auto_deep_scan(gha_p, budget_s=5.0)
         r_url = auto_deep_scan("https://xn--pple-43d.com/login", budget_s=5.0, live_network=False)
         r_dom = auto_deep_scan("xj9k2m8p4q7z.tk", budget_s=5.0, live_network=False)
         r_ip = auto_deep_scan("198.51.100.42", budget_s=5.0, live_network=False)
@@ -935,7 +985,7 @@ def _self_check() -> dict[str, Any]:
             and signed_deep_verdict_pack.verify_signed_deep_pack(r_pdf["signed_pack"]).get("valid")
         )
 
-        serialized = json.dumps([r_wasm, r_whl, r_pdf, r_dir, r_url, r_dom, r_ip])
+        serialized = json.dumps([r_wasm, r_whl, r_pdf, r_dir, r_iac, r_url, r_dom, r_ip])
         tmp_norm = str(root).replace("\\", "/")
         pii_clean = (
             str(root) not in serialized
@@ -945,6 +995,7 @@ def _self_check() -> dict[str, Any]:
 
         pdf_rules = sorted({f["rule"] for f in r_pdf["findings"]["items"]})
         url_rules = sorted({f["rule"] for f in r_url["findings"]["items"]})
+        iac_rules = sorted({f["rule"] for f in r_iac["findings"]["items"]})
         checks = {
             "wasm_route_ok": r_wasm["route_family"] == "wasm" and "wasm_bytecode_deep_analyzer" in r_wasm["scanners_invoked"],
             "whl_route_ok": r_whl["route_family"] == "package" and "package_ecosystem_deep_scanner" in r_whl["scanners_invoked"],
@@ -956,6 +1007,12 @@ def _self_check() -> dict[str, Any]:
                 and r_pdf["evasion_k"] >= 2
             ),
             "dir_route_ok": r_dir["route_family"] == "workspace" and r_dir["target_kind"] == "directory",
+            "iac_route_ok": (
+                r_iac["route_family"] == "iac_cicd"
+                and "iac_cicd_supplychain_analyzer" in r_iac["scanners_invoked"]
+                and "killchain.cicd.workflow_injection_secret_exfil" in iac_rules
+                and r_iac["verdict"]["decision"] == "block"
+            ),
             "url_route_ok": (
                 r_url["route_family"] == "web_url"
                 and r_url["target_kind"] == "url"
@@ -989,6 +1046,7 @@ def _self_check() -> dict[str, Any]:
                 "whl": r_whl["route_family"],
                 "pdf": r_pdf["route_family"],
                 "dir": r_dir["route_family"],
+                "iac": r_iac["route_family"],
                 "url": r_url["route_family"],
                 "domain": r_dom["route_family"],
                 "ip": r_ip["route_family"],
@@ -996,6 +1054,7 @@ def _self_check() -> dict[str, Any]:
             "pdf_decision": r_pdf["verdict"]["decision"],
             "pdf_evasion_k": r_pdf["evasion_k"],
             "pdf_rules": pdf_rules,
+            "iac_rules": iac_rules,
             "url_rules": url_rules,
             "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
         }

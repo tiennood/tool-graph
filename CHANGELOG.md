@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.5.0] - 2026-12-16
+
+### Added
+- **IaC & CI/CD Supply-Chain Analyzer (`iac_cicd_supplychain_analyzer.py`)**: Pure-stdlib + optional `trivy config` offline analyzer (`rewb.iac_cicd_supplychain.v1`) classifying `Dockerfile`, Kubernetes manifests, Terraform (`.tf`), and GitHub Actions workflows (`.github/workflows/*.yml`) to detect `cicd.gha.pull_request_target_injection`, `cicd.gha.unpinned_third_party_action`, `cicd.gha.broad_write_all_permissions`, `cicd.gha.remote_script_pipe_exec`, `iac.container.privileged_or_host_escape`, `iac.container.root_user_or_latest_tag`, `iac.container.remote_script_pipe_exec`, `iac.tf.public_wildcard_ingress_or_iam`, and `iac.tf.unencrypted_storage_or_public_acl` via CLI `iac-scan` and `auto-deep` (`route_family="iac_cicd"`).
+- **Rust `fd` Fast Directory Walker (`workspace_sept_deep_scanner.py`)**: Added generic `discover_fd_binary()` and `fd_fast_walk()` (with automatic `os.walk` fallback, skipping `SKIP_DIRS`, exposing `fd_available`) for high-throughput workspace traversal.
+- **58-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.cicd.workflow_injection_secret_exfil` and `killchain.iac.privileged_container_host_escape`, proving all **`58/58`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave60.py` added to `run_suite.py` (**86/86 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `58/58` Z3 rules proved).
+
 ## [5.4.0] - 2026-12-16
 
 ### Added
@@ -372,6 +380,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[5.5.0]: https://github.com/tiennood/tool-graph/compare/v5.4.0...v5.5.0
 [5.4.0]: https://github.com/tiennood/tool-graph/compare/v5.3.0...v5.4.0
 [5.3.0]: https://github.com/tiennood/tool-graph/compare/v5.2.0...v5.3.0
 [5.2.0]: https://github.com/tiennood/tool-graph/compare/v5.1.0...v5.2.0

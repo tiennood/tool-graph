@@ -218,6 +218,8 @@ SUITE = [
     ("verify_wave58.py", []),
     # Wave 59 (v5.4.0): 85/85 Milestone -- tlsx v1.5.0, katana v1.9.0, ripgrep 16.0.0 AVX2, SUITE-Append-Safe AST Cache & 56/56 Z3.
     ("verify_wave59.py", []),
+    # Wave 60 (v5.5.0): IaC/CI-CD Supply-Chain Surface, Rust fd Walker, 58/58 Z3 & 86/86 Fast-Cached Suite.
+    ("verify_wave60.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
