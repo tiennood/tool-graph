@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.9.0] - 2026-12-16
+
+### Added
+- **Exact Minimum-Cost Directed Steiner Subgraph Planner (`dag_steiner_plan.py`)**: Zero-weight node-weighted Dreyfus-Wagner DP (`rewb.steiner_plan.v1`, `0.450 ms` median on the live 126-tool PE 3-terminal DAG) using strictly `cost_model.derive_cost(p90) = log2(1 + p90)` to achieve **`54.8%` cost savings** over independent shortest paths (`0.002404` vs `0.005319`) with exact `shared_nodes` reporting via CLI `steiner-plan`.
+- **Exact Cooperative Game Theory Deegan-Packel MWC Power Index (`verdict_deegan_packel.py`)**: Zero-weight exact `fractions.Fraction` MWC power index (`rewb.deegan_packel.v1`, `123.1 µs` 15-finding block / `151.6 µs` compound APK, `efficiency_error = 0.0`, exact `0/1` for dummy players) with side-by-side Shapley and normalized Banzhaf comparisons via CLI `deegan-packel`.
+- **Offline-Verifiable Compliance & Forensics Audit Pack (`verifiable_audit_pack.py`)**: Atomic 10-file signed forensics bundle (`rewb.audit_pack.v1`, `40.39 ms` build / `1.59 ms` offline verify) packaging `verdict_certificate.json`, signed DSSE `slsa_provenance.json`, `attribution.json` (Shapley + Banzhaf + Owen + Core), all 6 standards under `exchange/`, and Ed25519-signed zero-PII `audit_pack_manifest.json` with fail-closed 1-byte tamper & missing-file detection via CLI `audit-pack`.
+- **Verification**: `verify_wave41.py` added to `run_suite.py` (**67/67 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [2.8.0] - 2026-12-16
 
 ### Added
@@ -200,6 +208,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[2.9.0]: https://github.com/tiennood/tool-graph/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/tiennood/tool-graph/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/tiennood/tool-graph/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/tiennood/tool-graph/compare/v2.5.0...v2.6.0

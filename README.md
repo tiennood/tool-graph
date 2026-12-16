@@ -17,7 +17,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Cross-Branch Reasoning** | Isolated flat list of findings | **Stage 1 → Stage 2 → Stage 3 Convergent Kill-Chain DAG**: pure Boolean set-algebra MITRE ATT&CK corroboration across parallel branches |
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
-| **Auditability & Attestation** | Ephemeral logs | **SLSA v1.0 + DSSE Ed25519 (`17.9 µs`)** + **OASIS CSAF 2.0 VEX (`15.4 µs`)** + **Atomic Rego/Cedar/CEL Policy Bundle (`compile-policy-all`, `126.6 µs`)** + **M-of-N Quorum (`174.5 µs`)** |
+| **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
 | **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v4 (`GET /ui`, 7 tabs)** + **OCSF v1.3.0 (`10.0 µs`) & OTLP/JSON (`16.8 µs`)** + **12-Tool MCP `2024-11-05` (`mcp-stdio`)** + **Z3 Policy Synthesis & Equivalence** |
@@ -176,12 +176,16 @@ python entrypoint.py export-all ./envelope.json --out-dir ./exchange_bundle
 python entrypoint.py otel-export ./envelope.json --out ./trace.otlp.json
 python entrypoint.py sarif-diff ./baseline.sarif ./candidate.sarif --out ./sarif_diff.json
 
-# SLSA v1.0 (17.9 us), Owen/Core (95.4 us / 32.9 us), M-of-N Quorum (174.5 us), DAG critical-path / min-cut / dominators / Brandes / Tarjan / Fiedler spectral (6.08 ms)
+# Signed 10-file forensics audit pack (1.59 ms verify), Owen/Deegan-Packel/Core attribution, M-of-N Quorum, & DAG Steiner (54.8% savings) / spectral / min-cut
+python entrypoint.py audit-pack ./envelope.json --out-dir ./audit_pack --sign-key ./keys/rewb_ed25519_private.pem
+python entrypoint.py audit-pack --verify-dir ./audit_pack --verify-pub ./keys/rewb_ed25519_public.pem
 python entrypoint.py slsa-provenance ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --out ./provenance.dsse.json
 python entrypoint.py owen-verdict ./envelope.json
+python entrypoint.py deegan-packel ./envelope.json
 python entrypoint.py coalition-core ./envelope.json
 python entrypoint.py quorum-sign ./payload.json --key ./keys/rewb_ed25519_private.pem --threshold 2 --out ./quorum.json
 python entrypoint.py quorum-verify ./quorum.json --pub ./keys/signer1.pub --pub ./keys/signer2.pub
+python entrypoint.py steiner-plan --domain pe
 python entrypoint.py critical-path --domain pe
 python entrypoint.py dag-mincut --domain pe
 python entrypoint.py dag-dominators --domain pe

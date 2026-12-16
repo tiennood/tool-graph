@@ -166,6 +166,8 @@ SUITE = [
     ("verify_wave39.py", []),
     # Wave 40 (v2.8.0): Algebraic Graph Spectral Analyzer, Exact Owen Coalition Value, 6-Standard Security Exchange Bundle.
     ("verify_wave40.py", []),
+    # Wave 41 (v2.9.0): Directed Steiner Multi-Target Planner, Deegan-Packel MWC Power Index, Offline-Verifiable Audit Pack.
+    ("verify_wave41.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

@@ -976,6 +976,21 @@ def main(argv: list[str]) -> int:
 
         return int(exchange_format_matrix.main(rest))
 
+    if cmd == "steiner-plan":
+        import dag_steiner_plan  # noqa: PLC0415
+
+        return int(dag_steiner_plan.main(rest))
+
+    if cmd == "deegan-packel":
+        import verdict_deegan_packel  # noqa: PLC0415
+
+        return int(verdict_deegan_packel.main(rest))
+
+    if cmd == "audit-pack":
+        import verifiable_audit_pack  # noqa: PLC0415
+
+        return int(verifiable_audit_pack.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 
