@@ -158,6 +158,11 @@ def fuse_apk_branches(
     fw_embedded_elf = "fw.fs.embedded_elf_binary" in rules
     fw_container = "fw.fs.squashfs_or_uboot_image" in rules
 
+    doc_pdf_js = "doc.pdf.js_or_launch_action" in rules
+    doc_pdf_exec = "doc.pdf.embedded_executable" in rules
+    doc_ooxml_ext = "doc.ooxml.external_template_injection" in rules
+    doc_ooxml_vba = "doc.ooxml.vba_macro_with_shell" in rules
+
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
         branches_active.append("manifest")
@@ -187,6 +192,8 @@ def fuse_apk_branches(
         branches_active.append("wasm")
     if fw_shadow_cred or fw_backdoor_init or fw_embedded_elf or fw_container:
         branches_active.append("firmware")
+    if doc_pdf_js or doc_pdf_exec or doc_ooxml_ext or doc_ooxml_vba:
+        branches_active.append("document")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -533,6 +540,57 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 15: killchain.doc.macro_stage2_dropper (T1566.001, T1059)
+    if (doc_ooxml_vba or doc_ooxml_ext) and (doc_pdf_exec or magika_masquerade or native_cfg_inj):
+        triggers = []
+        branches = ["document"]
+        if doc_ooxml_vba:
+            triggers.append("doc.ooxml.vba_macro_with_shell")
+        if doc_ooxml_ext:
+            triggers.append("doc.ooxml.external_template_injection")
+        if doc_pdf_exec:
+            triggers.append("doc.pdf.embedded_executable")
+        if magika_masquerade:
+            triggers.append("content.magika.executable_masquerade")
+            branches.append("magika")
+        if native_cfg_inj:
+            triggers.append("native.cfg.process_injection_chain")
+            branches.append("native_cfg")
+        corroborated.append(
+            {
+                "rule": "killchain.doc.macro_stage2_dropper",
+                "severity": "high",
+                "message": "OOXML macro/remote template corroborated by stage-2 executable payload or injection chain",
+                "evidence": {
+                    "mitre": ["T1566.001", "T1059"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 16: killchain.doc.pdf_active_exploit_dropper (T1204.002, T1027)
+    if doc_pdf_js and (doc_pdf_exec or magika_masquerade):
+        triggers = ["doc.pdf.js_or_launch_action"]
+        branches = ["document"]
+        if doc_pdf_exec:
+            triggers.append("doc.pdf.embedded_executable")
+        if magika_masquerade:
+            triggers.append("content.magika.executable_masquerade")
+            branches.append("magika")
+        corroborated.append(
+            {
+                "rule": "killchain.doc.pdf_active_exploit_dropper",
+                "severity": "high",
+                "message": "PDF JavaScript/launch action corroborated by embedded executable or Magika masquerade",
+                "evidence": {
+                    "mitre": ["T1204.002", "T1027"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -612,6 +670,9 @@ def _self_check() -> dict[str, Any]:
             {"rule": "wasm.data.embedded_binary_payload", "severity": "high", "message": "payload"},
             {"rule": "fw.fs.squashfs_or_uboot_image", "severity": "low", "message": "fw"},
             {"rule": "fw.fs.backdoor_init_script", "severity": "high", "message": "init"},
+            {"rule": "doc.ooxml.vba_macro_with_shell", "severity": "high", "message": "vba"},
+            {"rule": "doc.pdf.js_or_launch_action", "severity": "medium", "message": "js"},
+            {"rule": "doc.pdf.embedded_executable", "severity": "high", "message": "pdf_exe"},
         ]
     )
     expected = {
@@ -629,9 +690,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.wasm.wasi_payload_dropper",
         "killchain.firmware.backdoor_root_image",
         "killchain.native.packed_cfg_evasion",
+        "killchain.doc.macro_stage2_dropper",
+        "killchain.doc.pdf_active_exploit_dropper",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 14 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 16 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

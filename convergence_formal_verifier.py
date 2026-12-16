@@ -156,6 +156,11 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "fw_backdoor_init": b("fw_backdoor_init"),
         "fw_embedded_elf": b("fw_embedded_elf"),
         "fw_container": b("fw_container"),
+        # Wave 49: PDF/OOXML Stage-2 Document Dropper rules
+        "doc_pdf_js": b("doc_pdf_js"),
+        "doc_pdf_exec": b("doc_pdf_exec"),
+        "doc_ooxml_ext": b("doc_ooxml_ext"),
+        "doc_ooxml_vba": b("doc_ooxml_vba"),
     }
 
     iv = info_vars
@@ -327,6 +332,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["native_cfg_rwx"],
         tv["magika_masquerade"],
     )
+    doc_macro_stage2_dropper = z3.And(
+        z3.Or(tv["doc_ooxml_vba"], tv["doc_ooxml_ext"]),
+        z3.Or(tv["doc_pdf_exec"], tv["magika_masquerade"], tv["native_cfg_inj"]),
+    )
+    doc_pdf_active_exploit_dropper = z3.And(
+        tv["doc_pdf_js"],
+        z3.Or(tv["doc_pdf_exec"], tv["magika_masquerade"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -363,6 +376,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.wasm.wasi_payload_dropper": ("convergent_apk_fusion", "high", wasm_wasi_payload_dropper),
         "killchain.firmware.backdoor_root_image": ("convergent_apk_fusion", "high", firmware_backdoor_root_image),
         "killchain.native.packed_cfg_evasion": ("convergent_apk_fusion", "high", native_packed_cfg_evasion),
+        "killchain.doc.macro_stage2_dropper": ("convergent_apk_fusion", "high", doc_macro_stage2_dropper),
+        "killchain.doc.pdf_active_exploit_dropper": ("convergent_apk_fusion", "high", doc_pdf_active_exploit_dropper),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

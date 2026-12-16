@@ -182,6 +182,8 @@ SUITE = [
     ("verify_wave47.py", []),
     # Wave 48 (v3.6.0): Firmware/IoT Deep Analyzer, 25-Route Warm Daemon/OpenAPI, Live Explorer v5 9 Tabs & 34/34 Z3 Proof.
     ("verify_wave48.py", []),
+    # Wave 49 (v3.7.0): Campaign Correlator Graph, PDF/OOXML Stage-2 Extractor, 25-Route SDK v2 & 36/36 Z3 Proof.
+    ("verify_wave49.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

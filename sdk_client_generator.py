@@ -2,25 +2,31 @@
 
 Consumes `openapi_spec.build_openapi_spec()` and deterministically generates:
   * `generate_python_sdk(spec)`     -- Python 3.12+ Keep-Alive `ToolGraphClient`
-    using stdlib `http.client` + `urllib.parse` + `json` with context manager
-    and typed methods for all 18 `warm_daemon` routes.
+    (with `RewbClient` alias) using stdlib `http.client` + `urllib.parse` + `json`
+    with context manager and typed methods for all 25 `warm_daemon` routes.
   * `generate_typescript_sdk(spec)` -- Zero-dependency TypeScript `ToolGraphClient`
-    using `fetch`, strict interfaces for all OpenAPI component schemas, and
-    typed async methods for all 18 routes.
-  * `generate_sdk(lang, ...)`       -- Unified entrypoint + CLI.
+    (with `RewbClient` subclass alias) using `fetch`, strict interfaces for all
+    OpenAPI component schemas, and typed async methods for all 25 routes.
+  * `generate_sdk(lang, ...)`       -- Unified entrypoint + CLI (`--self-check`).
 
 Pure Python stdlib + `openapi_spec`, zero weights, deterministic sorted output.
 
 CLI:
     python sdk_client_generator.py --lang python
-    python sdk_client_generator.py --lang typescript --version 1.3.0
+    python sdk_client_generator.py --lang typescript --version 3.7.0
+    python sdk_client_generator.py --self-check
 """
 import argparse
+import ast
+import json
 import re
+import time
 from pathlib import Path
 from typing import Any
 
 import openapi_spec
+
+SDK_GENERATOR_VERSION = "2.0.0"
 
 _CAMEL_RE = re.compile(r"(?<!^)(?=[A-Z])")
 _IDENT_RE = re.compile(r"[^a-zA-Z0-9_]")
@@ -270,7 +276,69 @@ def generate_python_sdk(spec: dict[str, Any] | None = None) -> str:
         call_args.append(f'expect="{resp_kind}"')
         lines.append(f"        return self._request({', '.join(call_args)})")
 
-    lines.append("")
+    paths = doc.get("paths") or {}
+    if "/scan" in paths:
+        lines.extend([
+            "",
+            "    def scan(",
+            "        self,",
+            "        path: str,",
+            "        *,",
+            "        deep: bool = False,",
+            "        budget_s: float | None = None,",
+            "        ask: str | None = None,",
+            "        approve: bool = False,",
+            "        autonomous: bool = False,",
+            "        defer_persist: bool = True,",
+            "        parallel_waves: bool = True,",
+            "        solver: str | None = None,",
+            "    ) -> dict[str, Any]:",
+            '        """Ergonomic typed helper for POST /scan with deep & budget_s options."""',
+            "        payload: dict[str, Any] = {",
+            '            "path": path,',
+            '            "deep": deep,',
+            '            "approve": approve,',
+            '            "autonomous": autonomous,',
+            '            "defer_persist": defer_persist,',
+            '            "parallel_waves": parallel_waves,',
+            "        }",
+            "        if budget_s is not None:",
+            '            payload["budget_s"] = budget_s',
+            "        if ask is not None:",
+            '            payload["ask"] = ask',
+            "        if solver is not None:",
+            '            payload["solver"] = solver',
+            "        return self.post_scan(payload)",
+        ])
+    if "/explain-deep" in paths:
+        lines.extend([
+            "",
+            "    def explain_deep(self, payload: dict[str, Any]) -> dict[str, Any]:",
+            '        """Ergonomic typed helper for POST /explain-deep."""',
+            "        return self.post_explain_deep(payload)",
+        ])
+    if "/deep-pack" in paths:
+        lines.extend([
+            "",
+            "    def deep_pack(self, payload: dict[str, Any]) -> dict[str, Any]:",
+            '        """Ergonomic typed helper for POST /deep-pack."""',
+            "        return self.post_deep_pack(payload)",
+        ])
+    if "/deep-pack/verify" in paths:
+        lines.extend([
+            "",
+            "    def verify_deep_pack(self, payload: dict[str, Any]) -> dict[str, Any]:",
+            '        """Ergonomic typed helper for POST /deep-pack/verify."""',
+            "        return self.post_deep_pack_verify(payload)",
+        ])
+
+    lines.extend([
+        "",
+        "",
+        "RewbClientError = ToolGraphClientError",
+        "RewbClient = ToolGraphClient",
+        "",
+    ])
     return "\n".join(lines)
 
 
@@ -290,6 +358,19 @@ def generate_typescript_sdk(spec: dict[str, Any] | None = None) -> str:
         "  baseUrl?: string;",
         "  token?: string;",
         "  fetchImpl?: typeof fetch;",
+        "}",
+        "",
+        "export type RewbClientOptions = ToolGraphClientOptions;",
+        "",
+        "export interface ScanOptions {",
+        "  deep?: boolean;",
+        "  budget_s?: number | null;",
+        "  ask?: string | null;",
+        "  approve?: boolean;",
+        "  autonomous?: boolean;",
+        "  defer_persist?: boolean;",
+        "  parallel_waves?: boolean;",
+        '  solver?: "hypergraph" | "astar" | "best_first" | null;',
         "}",
         "",
     ]
@@ -388,8 +469,42 @@ def generate_typescript_sdk(spec: dict[str, Any] | None = None) -> str:
         )
         lines.append("  }")
 
-    lines.append("}")
-    lines.append("")
+    paths = doc.get("paths") or {}
+    if "/scan" in paths:
+        lines.extend([
+            "",
+            "  async scan(path: string, options: ScanOptions = {}): Promise<ScanEnvelope> {",
+            "    return this.postScan({ path, ...options } as ScanRequest);",
+            "  }",
+        ])
+    if "/explain-deep" in paths:
+        lines.extend([
+            "",
+            "  async explainDeep(payload: ExplainDeepRequest): Promise<GenericObject> {",
+            "    return this.postExplainDeep(payload);",
+            "  }",
+        ])
+    if "/deep-pack" in paths:
+        lines.extend([
+            "",
+            "  async deepPack(payload: DeepPackRequest): Promise<GenericObject> {",
+            "    return this.postDeepPack(payload);",
+            "  }",
+        ])
+    if "/deep-pack/verify" in paths:
+        lines.extend([
+            "",
+            "  async verifyDeepPack(payload: DeepPackVerifyRequest): Promise<GenericObject> {",
+            "    return this.postDeepPackVerify(payload);",
+            "  }",
+        ])
+
+    lines.extend([
+        "}",
+        "",
+        "export class RewbClient extends ToolGraphClient {}",
+        "",
+    ])
     return "\n".join(lines)
 
 
@@ -410,13 +525,163 @@ def generate_sdk(
     raise ValueError(f"unsupported SDK language {lang!r}: expected 'python' or 'typescript'")
 
 
+def _balanced_ts_delimiters(code: str) -> bool:
+    """Verify balanced {}, (), [] in TypeScript code while ignoring comments & strings."""
+    pairs = {"}": "{", ")": "(", "]": "["}
+    stack: list[str] = []
+    i = 0
+    n = len(code)
+    in_str: str | None = None
+    in_line_comment = False
+    in_block_comment = False
+
+    while i < n:
+        ch = code[i]
+        nxt = code[i + 1] if i + 1 < n else ""
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+            i += 1
+            continue
+        if in_block_comment:
+            if ch == "*" and nxt == "/":
+                in_block_comment = False
+                i += 2
+                continue
+            i += 1
+            continue
+        if in_str is not None:
+            if ch == "\\":
+                i += 2
+                continue
+            if ch == in_str:
+                in_str = None
+            i += 1
+            continue
+        if ch == "/" and nxt == "/":
+            in_line_comment = True
+            i += 2
+            continue
+        if ch == "/" and nxt == "*":
+            in_block_comment = True
+            i += 2
+            continue
+        if ch in ("'", '"', "`"):
+            in_str = ch
+            i += 1
+            continue
+        if ch in "{([":
+            stack.append(ch)
+        elif ch in "})]":
+            if not stack or stack[-1] != pairs[ch]:
+                return False
+            stack.pop()
+        i += 1
+    return not stack and in_str is None and not in_block_comment
+
+
+def _self_check() -> dict[str, Any]:
+    """Validate 25-route Python & TypeScript SDK generation, AST/compile, TS balance, and determinism."""
+    spec = openapi_spec.build_openapi_spec()
+    routes = sorted((spec.get("paths") or {}).keys())
+    schemas = sorted(((spec.get("components") or {}).get("schemas") or {}).keys())
+
+    t0 = time.perf_counter()
+    py_code = generate_sdk("python", spec=spec)
+    ts_code = generate_sdk("typescript", spec=spec)
+    gen_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+
+    py_det = py_code == generate_sdk("python", spec=spec)
+    ts_det = ts_code == generate_sdk("typescript", spec=spec)
+
+    py_ast_ok = False
+    py_compile_ok = False
+    try:
+        ast.parse(py_code)
+        py_ast_ok = True
+        compile(py_code, "<rewb_sdk.py>", "exec")
+        py_compile_ok = True
+    except SyntaxError:
+        pass
+
+    missing_py_routes = [r for r in routes if f'"{r}"' not in py_code]
+    missing_ts_routes = [r for r in routes if f'"{r}"' not in ts_code]
+    missing_ts_schemas = [
+        s for s in schemas if f"export interface {s} " not in ts_code and f"export type {s} =" not in ts_code
+    ]
+
+    py_required = (
+        "class ToolGraphClient:",
+        "RewbClient = ToolGraphClient",
+        "def scan(",
+        "deep: bool = False",
+        "budget_s: float | None = None",
+        "def explain_deep(",
+        "def deep_pack(",
+        "def verify_deep_pack(",
+    )
+    ts_required = (
+        "export class ToolGraphClient {",
+        "export class RewbClient extends ToolGraphClient {}",
+        "async scan(",
+        "deep?: boolean;",
+        "budget_s?: number | null;",
+        "async explainDeep(",
+        "async deepPack(",
+        "async verifyDeepPack(",
+    )
+    missing_py_symbols = [tok for tok in py_required if tok not in py_code]
+    missing_ts_symbols = [tok for tok in ts_required if tok not in ts_code]
+    ts_balanced = _balanced_ts_delimiters(ts_code)
+
+    passed = (
+        len(routes) >= 25
+        and py_det
+        and ts_det
+        and py_ast_ok
+        and py_compile_ok
+        and ts_balanced
+        and not missing_py_routes
+        and not missing_ts_routes
+        and not missing_ts_schemas
+        and not missing_py_symbols
+        and not missing_ts_symbols
+    )
+    return {
+        "pass": passed,
+        "generator_version": SDK_GENERATOR_VERSION,
+        "api_version": (spec.get("info") or {}).get("version"),
+        "route_count": len(routes),
+        "schema_count": len(schemas),
+        "py_bytes": len(py_code.encode()),
+        "ts_bytes": len(ts_code.encode()),
+        "gen_ms": gen_ms,
+        "py_ast_ok": py_ast_ok,
+        "py_compile_ok": py_compile_ok,
+        "ts_balanced": ts_balanced,
+        "deterministic": py_det and ts_det,
+        "missing_py_routes": missing_py_routes,
+        "missing_ts_routes": missing_ts_routes,
+        "missing_ts_schemas": missing_ts_schemas,
+        "missing_py_symbols": missing_py_symbols,
+        "missing_ts_symbols": missing_ts_symbols,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate zero-dependency Python or TypeScript SDK from OpenAPI 3.1.0.")
-    parser.add_argument("--lang", choices=("python", "typescript", "py", "ts"), required=True)
+    parser.add_argument("--lang", choices=("python", "typescript", "py", "ts"), default=None)
     parser.add_argument("--version", default=openapi_spec.DEFAULT_API_VERSION)
     parser.add_argument("--server-url", default=openapi_spec.DEFAULT_SERVER_URL)
     parser.add_argument("--out", type=Path, default=None, help="Optional output file path")
+    parser.add_argument("--self-check", action="store_true", help="Run built-in 25-route SDK self-check")
     args = parser.parse_args(argv)
+    if args.self_check:
+        report = _self_check()
+        print(json.dumps(report, indent=2, sort_keys=True))
+        return 0 if report["pass"] else 1
+    if args.lang is None:
+        parser.error("--lang is required unless --self-check is specified")
     code = generate_sdk(args.lang, version=args.version, server_url=args.server_url)
     if args.out is not None:
         args.out.parent.mkdir(parents=True, exist_ok=True)

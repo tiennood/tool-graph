@@ -1066,6 +1066,16 @@ def main(argv: list[str]) -> int:
 
         return int(firmware_elf_iot_analyzer.main(rest))
 
+    if cmd == "campaign-correlate":
+        import campaign_correlator_graph  # noqa: PLC0415
+
+        return int(campaign_correlator_graph.main(rest))
+
+    if cmd == "doc-deep":
+        import document_payload_deep_extractor  # noqa: PLC0415
+
+        return int(document_payload_deep_extractor.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

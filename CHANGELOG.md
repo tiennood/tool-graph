@@ -5,6 +5,15 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.7.0] - 2026-12-16
+
+### Added
+- **Bipartite Campaign Correlator & MITRE Navigator v4.5 Exporter (`campaign_correlator_graph.py`)**: Pure-stdlib Artifact <-> Indicator bipartite graph engine (`rewb.campaign_correlator.v1`, `0.504 ms` median on 50-artifact corpus, basename-only zero-PII) computing Union-Find campaign connected components (`>= min_shared` shared indicators), exact `fractions.Fraction` pairwise Jaccard similarity, ranked pivot indicators, and MITRE ATT&CK Navigator v4.5 JSON layers via CLI `campaign-correlate`.
+- **PDF & OOXML Stage-2 Payload Deep Extractor (`document_payload_deep_extractor.py`)**: Pure-stdlib bounded extractor (`rewb.doc_payload_deep.v1`, `8.353 ms` self-check) inspecting PDF streams (bounded `zlib.decompressobj`) for `/JavaScript`/`/JS`/`/Launch`/`/OpenAction`/`/AA` (`doc.pdf.js_or_launch_action`) and embedded ELF/PE/Mach-O/ZIP executables (`doc.pdf.embedded_executable`), plus OOXML `*.rels` remote template injection (`doc.ooxml.external_template_injection`) and `vbaProject.bin` / `embeddings/*.bin` shell launchers (`doc.ooxml.vba_macro_with_shell`) via CLI `doc-deep`.
+- **25-Route Python & TypeScript SDK Generator v2 (`sdk_client_generator.py`)**: Upgraded to v2.0.0 (`0.288 ms` generation, `ast.parse` + `py_compile` + balanced-TS verified) covering all **25** OpenAPI 3.1.0 routes and **19** component schemas including `scan(..., deep=..., budget_s=...)`, `explain_deep`/`explainDeep`, `deep_pack`/`deepPack`, and `verify_deep_pack`/`verifyDeepPack`.
+- **36-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.doc.macro_stage2_dropper` (`T1566.001`/`T1059`) and `killchain.doc.pdf_active_exploit_dropper` (`T1204.002`/`T1027`), proving all **`36/36`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave49.py` added to `run_suite.py` (**75/75 PASS milestone**, `ruff=0`, `126` tools, `0` Kendall inversions, `36/36` Z3 rules proved).
+
 ## [3.6.0] - 2026-12-16
 
 ### Added
@@ -268,6 +277,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[3.7.0]: https://github.com/tiennood/tool-graph/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/tiennood/tool-graph/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/tiennood/tool-graph/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/tiennood/tool-graph/compare/v3.3.0...v3.4.0
