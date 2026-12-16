@@ -194,6 +194,8 @@ SUITE = [
     ("verify_wave53.py", []),
     # Wave 54 (v4.4.0): 80/80 Milestone -- Complete 15-Layer Exhaustive Stack (Layers 10-15) & 48/48 Z3 Proof.
     ("verify_wave54.py", []),
+    # Wave 55 (v5.0.0): MAJOR RELEASE -- 16-Branch 15-Layer Live Auto-Deep, Proc-Maps/Frida, 24 MCP Tools & 48/48 Z3.
+    ("verify_wave55.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

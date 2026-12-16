@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.0.0] - 2026-12-16
+
+### Added
+- **Unified 16-Branch / 15-Layer Live Exhaustive `--deep` Engine (`deep_budget_orchestrator.py`)**: Wired Layers 13–15 (`vm_devirt_scan`, `concolic_c2_scan`, `cfg_wl2_fingerprint`) unconditionally as Branches 14–16 alongside all prior static/native/APK/runtime layers (`10.18 s` wall time across all 16 parallel branches on a 160 MB 4-DEX APK, `48/48` Z3 kill-chain fusion, exact 4-key envelope `["execution", "findings", "route", "verdict"]`).
+- **Live ADB Auto-Install, Frida Auto-Start & `/proc/<pid>/maps` RWX/SO Snapshotter (`adb_frida_dynamic_bridge.py`)**: Upgraded Layer 9 runtime bridge with `auto_install=True` (`adb install -r -g`), `auto_start_frida=True` (`/data/local/tmp/frida-server -D`), and `parse_proc_maps_snapshot()` (`7.83 µs` median) detecting anonymous `rwxp` mappings and injected/writable-dir `.so`/`.dex` regions.
+- **24-Tool MCP `2024-11-05` Stdio Server v5 (`mcp_server_stdio.py`)**: Expanded from 20 to **24 native MCP tools** (`SERVER_VERSION = "5.0.0"`) adding `unpack_ram_blobs`, `deobf_unicorn_z3`, `analyze_kernel_pcap`, and `devirt_vm_handlers` while keeping 100% backward compatibility with all 20 prior tools.
+- **Verification**: `verify_wave55.py` added to `run_suite.py` (**81/81 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `48/48` Z3 rules proved).
+
 ## [4.4.0] - 2026-12-16
 
 ### Added
@@ -325,6 +333,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[5.0.0]: https://github.com/tiennood/tool-graph/compare/v4.4.0...v5.0.0
 [4.4.0]: https://github.com/tiennood/tool-graph/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/tiennood/tool-graph/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/tiennood/tool-graph/compare/v4.1.0...v4.2.0

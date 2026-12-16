@@ -326,6 +326,72 @@ def _run_runtime_frida_probe_branch(target: Path, *, duration_s: float) -> tuple
     return status, findings
 
 
+def _run_vm_devirt_branch(target: Path) -> tuple[bool, list[dict[str, Any]]]:
+    try:
+        import vm_handler_devirt_analyzer as vhd  # noqa: PLC0415
+    except ImportError:
+        return False, []
+    res = vhd.analyze_file_vm_devirt(target, max_insns=4096)
+    findings = [n for n in (_normalize_finding(x) for x in (res.get("findings") or [])) if n is not None]
+    return True, findings
+
+
+def _run_concolic_c2_branch(target: Path, *, timeout_ms: int = 1500) -> tuple[bool, list[dict[str, Any]]]:
+    try:
+        import concolic_c2_protocol_fuzzer as c2f  # noqa: PLC0415
+    except ImportError:
+        return False, []
+    res = c2f.analyze_concolic_c2(artifact_path=target, timeout_ms=timeout_ms)
+    findings = [n for n in (_normalize_finding(x) for x in (res.get("findings") or [])) if n is not None]
+    return True, findings
+
+
+def _run_cfg_wl2_fingerprint_branch(
+    target: Path,
+    *,
+    domain: str,
+) -> tuple[bool, dict[str, Any], list[dict[str, Any]]]:
+    try:
+        import cross_binary_cfg_fingerprint as cfgfp  # noqa: PLC0415
+    except ImportError:
+        return False, {}, []
+
+    max_sample_bytes = 65536
+    hashes: list[dict[str, Any]] = []
+    if domain == "apk" and zipfile.is_zipfile(target):
+        with zipfile.ZipFile(target, "r") as zf:
+            so_names = [n for n in zf.namelist() if n.startswith("lib/") and n.endswith(".so")][:4]
+            for name in so_names:
+                blob = zf.read(name)[:max_sample_bytes]
+                arch = "arm64" if "arm64" in name else "x86_64"
+                cfg = cfgfp.build_cfg_from_bytes(blob, arch=arch, max_insns=1024)
+                fp = cfgfp.compute_wl2_cfg_fingerprint(cfg)
+                hashes.append({
+                    "member": Path(name).name,
+                    "arch": arch,
+                    "cfg_hash": fp.get("cfg_hash", ""),
+                    "block_count": fp.get("block_count", 0),
+                })
+    else:
+        try:
+            with target.open("rb") as fh:
+                blob = fh.read(max_sample_bytes)
+        except OSError:
+            blob = b""
+        if blob:
+            cfg = cfgfp.build_cfg_from_bytes(blob, arch="x86_64", max_insns=1024)
+            fp = cfgfp.compute_wl2_cfg_fingerprint(cfg)
+            hashes.append({
+                "member": target.name,
+                "arch": "x86_64",
+                "cfg_hash": fp.get("cfg_hash", ""),
+                "block_count": fp.get("block_count", 0),
+            })
+
+    summary = {"fingerprints_computed": len(hashes), "samples": hashes}
+    return True, summary, []
+
+
 def _select_pareto_targets(
     target: Path,
     domain: str,
@@ -444,6 +510,23 @@ def run_deep_scan(
             lambda: _run_syft_sbom_branch(target, timeout_s=min(budget_s, 20.0)),
         ))
 
+    # Wave 55: Unconditional Layers 13-15 branches (Branches 14, 15, 16).
+    tasks.append((
+        "vm_devirt_scan",
+        None,
+        lambda: _run_vm_devirt_branch(target),
+    ))
+    tasks.append((
+        "concolic_c2_scan",
+        None,
+        lambda: _run_concolic_c2_branch(target, timeout_ms=min(2000, int(budget_s * 1000))),
+    ))
+    tasks.append((
+        "cfg_wl2_fingerprint",
+        None,
+        lambda: _run_cfg_wl2_fingerprint_branch(target, domain=domain),
+    ))
+
     if domain == "apk":
         tasks.append((
             "apk_native_so_core",
@@ -531,6 +614,7 @@ def run_deep_scan(
     baseline_env: dict[str, Any] | None = None
     apk_core_doc: dict[str, Any] | None = None
     syft_sbom_doc: dict[str, Any] | None = None
+    cfg_wl2_doc: dict[str, Any] | None = None
     collected_findings: list[dict[str, Any]] = []
     enrichment_only_findings: list[dict[str, Any]] = []
     all_steps: list[str] = []
@@ -594,12 +678,22 @@ def run_deep_scan(
             "apk_jni_bridge",
             "apk_cert_c2",
             "apk_jadx_sast",
+            "vm_devirt_scan",
+            "concolic_c2_scan",
         ) and isinstance(b_out, tuple):
             avail, b_findings = b_out
             if not avail:
                 b_status = "skipped"
             elif b_name not in all_steps:
                 all_steps.append(b_name)
+        elif b_name == "cfg_wl2_fingerprint" and isinstance(b_out, tuple):
+            avail, fp_doc, b_findings = b_out
+            if not avail:
+                b_status = "skipped"
+            else:
+                cfg_wl2_doc = fp_doc
+                if b_name not in all_steps:
+                    all_steps.append(b_name)
         elif b_name == "runtime_frida_probe" and isinstance(b_out, tuple):
             b_status, b_findings = b_out
             if b_status == "ok" and b_name not in all_steps:
@@ -644,9 +738,13 @@ def run_deep_scan(
             "predicted_p90_s": round(est_p90, 6) if est_p90 is not None else None,
         })
 
-    # Cross-branch Convergent Fusion Stage (APK 6-branch fusion + universal masquerade fusion).
-    has_magika_masq = any(f["rule"] == "content.magika.executable_masquerade" for f in collected_findings)
-    if domain == "apk" or has_magika_masq:
+    # Cross-branch Convergent Fusion Stage (16-branch 15-layer fusion -> 48/48 Z3 rules).
+    has_cross_domain_trigger = any(
+        f["rule"] == "content.magika.executable_masquerade"
+        or f["rule"].startswith(("vm.devirt.", "concolic.c2.", "cfg.wl2."))
+        for f in collected_findings
+    )
+    if domain == "apk" or has_cross_domain_trigger:
         t_fus = time.perf_counter()
         apk_fused = _invoke_apk_fusion(_dedup_findings(collected_findings), apk_core=apk_core_doc)
         fus_ms = (time.perf_counter() - t_fus) * 1000.0
@@ -719,6 +817,8 @@ def run_deep_scan(
         exec_payload["syft_sbom_summary"] = {
             "component_count": len(syft_sbom_doc.get("components") or []),
         }
+    if cfg_wl2_doc is not None:
+        exec_payload["cfg_wl2_summary"] = cfg_wl2_doc
 
     base_route = (baseline_env or {}).get("route") or {}
     route_payload = {

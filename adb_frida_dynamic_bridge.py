@@ -36,6 +36,7 @@ __all__ = [
     "discover_frida",
     "list_adb_devices",
     "main",
+    "parse_proc_maps_snapshot",
     "parse_runtime_trace_events",
     "run_dynamic_frida_probe",
 ]
@@ -309,12 +310,83 @@ def _is_allowlisted_host(host: str, allowlist: Sequence[str]) -> bool:
     return False
 
 
+_SUSPICIOUS_MAP_SO_TOKENS: tuple[str, ...] = (
+    "trampoline",
+    "frida",
+    "dobby",
+    "substrate",
+    "xposed",
+    "andhook",
+    "inlinehook",
+    "plthook",
+    "zygisk",
+    "injector",
+)
+
+_PROC_MAPS_LINE_RE = re.compile(
+    r"^\s*([0-9a-fA-F]+)-([0-9a-fA-F]+)\s+([rwxps-]{4})\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+:[0-9a-fA-F]+\s+\d+(?:\s+(.*))?$"
+)
+
+
 def _staging_marker(path_text: str) -> str | None:
     norm = path_text.replace("\\", "/").lower()
     for marker in _WRITABLE_STAGING_MARKERS:
         if marker in norm:
             return marker.strip("/")
+    if "/data/app/" in norm:
+        base = _safe_basename(norm).lower()
+        if any(tok in base for tok in _SUSPICIOUS_MAP_SO_TOKENS):
+            return "data/app/suspicious_so"
     return None
+
+
+def parse_proc_maps_snapshot(maps_text: str) -> list[dict[str, Any]]:
+    """Parse Linux `/proc/<pid>/maps` text into trace events for `parse_runtime_trace_events`."""
+    if not isinstance(maps_text, str) or not maps_text.strip():
+        return []
+    events: list[dict[str, Any]] = []
+    for raw_line in maps_text.splitlines():
+        m = _PROC_MAPS_LINE_RE.match(raw_line)
+        if not m:
+            continue
+        start = int(m.group(1), 16)
+        end = int(m.group(2), 16)
+        perms = m.group(3)
+        pathname = (m.group(4) or "").strip()
+        size = max(0, end - start)
+
+        is_anon = (
+            not pathname
+            or pathname.startswith("[anon")
+            or pathname.startswith("/dev/zero")
+            or pathname.startswith("memfd:")
+            or pathname == "[stack]"
+        )
+        if "rwx" in perms and is_anon:
+            events.append({
+                "event": "rwx_mprotect",
+                "hook": "proc_maps",
+                "addr": f"0x{start:x}",
+                "size": size,
+                "prot": 7,
+                "prot_exec": True,
+                "prot_rwx": True,
+                "mapping": pathname or "[anon]",
+            })
+            continue
+
+        if pathname and not pathname.startswith(("/system/", "/apex/", "/vendor/", "[")):
+            low = pathname.lower()
+            marker = _staging_marker(pathname)
+            if marker is not None and (low.endswith((".so", ".dex", ".odex", ".vdex", ".apk")) or "trampoline" in low):
+                ev_kind = "dex_load" if low.endswith((".dex", ".odex", ".vdex", ".apk")) else "so_load"
+                events.append({
+                    "event": ev_kind,
+                    "hook": "proc_maps",
+                    "path": pathname,
+                    "perms": perms,
+                })
+    return events
 
 
 def parse_runtime_trace_events(
@@ -438,6 +510,58 @@ def _boot_avd_and_wait(avd_name: str, *, boot_timeout_s: float = 45.0) -> dict[s
     return {"booted": False, "status": "emulator_boot_timeout"}
 
 
+def _ensure_apk_installed(adb_bin: str, apk_path: Path, package_name: str) -> bool:
+    try:
+        chk = subprocess.run(
+            [adb_bin, "shell", "pm", "path", package_name],
+            capture_output=True,
+            text=True,
+            timeout=10.0,
+        )
+        if chk.returncode == 0 and "package:" in chk.stdout:
+            return True
+        if not apk_path.is_file():
+            return False
+        inst = subprocess.run(
+            [adb_bin, "install", "-r", "-g", str(apk_path)],
+            capture_output=True,
+            text=True,
+            timeout=120.0,
+        )
+        return inst.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def _try_start_frida_server(adb_bin: str) -> bool:
+    try:
+        subprocess.Popen(
+            [adb_bin, "shell", "su", "-c", "/data/local/tmp/frida-server -D"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        time.sleep(1.0)
+        return True
+    except OSError:
+        return False
+
+
+def _capture_proc_maps(adb_bin: str, pid: int) -> list[dict[str, Any]]:
+    try:
+        proc = subprocess.run(
+            [adb_bin, "shell", "su", "-c", f"cat /proc/{int(pid)}/maps"],
+            capture_output=True,
+            text=True,
+            timeout=5.0,
+        )
+        if proc.returncode == 0 and proc.stdout:
+            return parse_proc_maps_snapshot(proc.stdout)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return []
+
+
 def run_dynamic_frida_probe(
     apk_path: str | Path,
     *,
@@ -446,6 +570,9 @@ def run_dynamic_frida_probe(
     auto_boot: bool = False,
     avd_name: str | None = None,
     boot_timeout_s: float = 45.0,
+    auto_install: bool = True,
+    auto_start_frida: bool = True,
+    capture_proc_maps: bool = True,
 ) -> dict[str, Any]:
     """Run read-only Frida dynamic probe over ADB if both device and Frida are available."""
     artifact_name = _safe_basename(apk_path)
@@ -492,14 +619,27 @@ def run_dynamic_frida_probe(
             "events_captured": 0,
         }
 
+    adb_bin = discover_adb_binary()
+    pkg = str(package_name).strip()
+    if auto_install and adb_bin:
+        _ensure_apk_installed(adb_bin, Path(apk_path), pkg)
+
     import frida  # type: ignore[import-not-found]
 
     captured: list[dict[str, Any]] = []
     session = None
+    pid: int | None = None
     try:
         device = frida.get_usb_device(timeout=5)
-        pid = device.spawn([str(package_name).strip()])
-        session = device.attach(pid)
+        try:
+            pid = device.spawn([pkg])
+            session = device.attach(pid)
+        except Exception:  # noqa: BLE001
+            if auto_start_frida and adb_bin and _try_start_frida_server(adb_bin):
+                pid = device.spawn([pkg])
+                session = device.attach(pid)
+            else:
+                raise
         script = session.create_script(FRIDA_RUNTIME_PROBE_JS)
 
         def _on_message(message: dict[str, Any], _data: Any) -> None:
@@ -510,6 +650,8 @@ def run_dynamic_frida_probe(
         script.load()
         device.resume(pid)
         time.sleep(max(0.5, min(float(duration_s), 60.0)))
+        if capture_proc_maps and adb_bin and pid is not None:
+            captured.extend(_capture_proc_maps(adb_bin, pid))
     except Exception as exc:  # noqa: BLE001
         return {
             "schema_version": SCHEMA_VERSION,
@@ -568,6 +710,21 @@ def _run_self_check() -> int:
     ]
     benign_res = parse_runtime_trace_events(benign_events)
     assert benign_res["findings"] == [], f"expected 0 benign findings, got {benign_res['findings']}"
+
+    sample_maps = "\n".join([
+        "7f10000000-7f10010000 rwxp 00000000 00:00 0                              [anon:jit-unpack]",
+        "7f20000000-7f20020000 r-xp 00000000 fd:01 12345                          /data/app/com.example/lib/arm64/libtrampoline.so",
+        "7f30000000-7f30004000 r--p 00000000 fd:01 12346                          /data/local/tmp/stage2.dex",
+        "7f40000000-7f40080000 r-xp 00000000 fd:00 100                            /system/lib64/libc.so",
+    ])
+    maps_events = parse_proc_maps_snapshot(sample_maps)
+    assert len(maps_events) == 3, f"expected 3 proc_maps events, got {len(maps_events)}"
+    maps_parsed = parse_runtime_trace_events(maps_events)
+    maps_rules = {f["rule"] for f in maps_parsed["findings"]}
+    assert maps_rules == {
+        "runtime.frida.rwx_mprotect_or_unpack",
+        "runtime.frida.dynamic_dex_or_so_load",
+    }, f"unexpected proc_maps rules: {maps_rules}"
 
     adb_state = list_adb_devices(timeout_s=2.0)
     assert adb_state["schema_version"] == SCHEMA_VERSION

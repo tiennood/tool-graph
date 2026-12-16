@@ -1,8 +1,8 @@
 """mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
-`stdin`/`stdout`, exposing 20 native `tool-graph` analysis, attribution,
-policy-SMT, formal-verification, topology, deep-core, and PCV tools:
+`stdin`/`stdout`, exposing 24 native `tool-graph` analysis, attribution,
+policy-SMT, formal-verification, topology, deep-core, PCV, and Layers 10-15 tools:
   1. `scan_artifact`          -- `entrypoint.analyze`
   2. `shapley_verdict`        -- `shapley_rule_attribution.attribute_verdict_shapley`
   3. `banzhaf_verdict`        -- `banzhaf_power_index.compute_verdict_banzhaf`
@@ -23,6 +23,10 @@ policy-SMT, formal-verification, topology, deep-core, and PCV tools:
  18. `scan_package_ecosystem` -- `package_ecosystem_deep_scanner.scan_package`
  19. `auto_deep_scan`         -- `universal_artifact_router.auto_deep_scan`
  20. `prove_verdict_pcv`      -- `policy_proof_carrying_verdict.build_pcv`
+ 21. `unpack_ram_blobs`       -- `runtime_memory_unpacker.carve_unpacked_blobs`
+ 22. `deobf_unicorn_z3`       -- `native_unicorn_z3_deobf.analyze_deobf_stub`
+ 23. `analyze_kernel_pcap`    -- `kernel_pcap_trace_analyzer.analyze_kernel_or_pcap`
+ 24. `devirt_vm_handlers`     -- `vm_handler_devirt_analyzer.analyze_file_vm_devirt`
 
 Pure Python standard library + lazy repo module imports only. Zero PII,
 zero hardcoded TOOL_P90 floats, zero hand-tuned weights.
@@ -35,6 +39,7 @@ import argparse
 import io
 import json
 import sys
+from pathlib import Path
 from typing import Any, TextIO
 
 __all__ = [
@@ -49,7 +54,7 @@ __all__ = [
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "tool-graph"
-SERVER_VERSION = "4.1.0"
+SERVER_VERSION = "5.0.0"
 
 ERR_PARSE = -32700
 ERR_INVALID_REQUEST = -32600
@@ -319,6 +324,67 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "unpack_ram_blobs",
+        "description": "Carve decrypted in-memory DEX/ELF payloads from a memory dump file or hex buffer and re-analyze carved ELFs.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Optional path to a local memory dump file."},
+                "data_hex": {"type": "string", "description": "Optional hex-encoded memory dump bytes."},
+                "artifact_name": {"type": "string", "default": "memdump.bin"},
+                "max_blobs": {"type": "integer", "minimum": 1, "default": 32},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "deobf_unicorn_z3",
+        "description": "Micro-emulate ARM64/x86_64 decryptor stubs via Unicorn and prove opaque predicates via Z3 BitVec.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "code_hex": {"type": "string", "default": "", "description": "Hex-encoded native stub instructions."},
+                "data_hex": {"type": "string", "default": "", "description": "Hex-encoded encrypted data buffer."},
+                "arch": {"type": "string", "enum": ["arm64", "x86_64"], "default": "arm64"},
+                "predicate_kinds": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional opaque predicate kinds to verify with Z3 BitVec.",
+                },
+                "max_insns": {"type": "integer", "minimum": 1, "default": 512},
+                "timeout_us": {"type": "integer", "minimum": 1000, "default": 50000},
+                "artifact_name": {"type": "string", "default": "stub.bin"},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "analyze_kernel_pcap",
+        "description": "Analyze a classic PCAP capture or Linux/Android strace syscall log for C2 beacons and raw exec/ptrace.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to a .pcap capture or strace log file."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "devirt_vm_handlers",
+        "description": "Detect VM handler dispatch loops and lift stack-VM bytecode into Z3 BitVec from an ELF/PE/.so file.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to native ELF/PE/.so binary."},
+                "arch": {"type": "string", "enum": ["auto", "arm64", "x86_64"], "default": "auto"},
+                "max_insns": {"type": "integer", "minimum": 1, "default": 4096},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOL_DEFINITIONS)
@@ -552,6 +618,68 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             artifact_path=str(ap) if isinstance(ap, str) and ap.strip() else None,
         )
 
+    if name == "unpack_ram_blobs":
+        import runtime_memory_unpacker  # noqa: PLC0415
+
+        path = args.get("path")
+        data_hex = args.get("data_hex")
+        if isinstance(path, str) and path.strip():
+            p = Path(path)
+            if not p.is_file():
+                raise ValueError(f"unpack_ram_blobs file not found: {p.name}")
+            raw = p.read_bytes()
+            aname = str(args.get("artifact_name") or p.name)
+        elif isinstance(data_hex, str):
+            raw = bytes.fromhex(data_hex.strip())
+            aname = str(args.get("artifact_name") or "memdump.bin")
+        else:
+            raise ValueError("unpack_ram_blobs requires string 'path' or 'data_hex'")
+        return runtime_memory_unpacker.carve_unpacked_blobs(
+            raw,
+            artifact_name=aname,
+            max_blobs=int(args.get("max_blobs", 32)),
+        )
+
+    if name == "deobf_unicorn_z3":
+        import native_unicorn_z3_deobf  # noqa: PLC0415
+
+        code_hex = str(args.get("code_hex") or "").strip()
+        data_hex = str(args.get("data_hex") or "").strip()
+        predicates = args.get("predicate_kinds") or []
+        if not isinstance(predicates, list):
+            raise ValueError("deobf_unicorn_z3 'predicate_kinds' must be a list of strings")
+        if not code_hex and not predicates:
+            raise ValueError("deobf_unicorn_z3 requires non-empty 'code_hex' or 'predicate_kinds'")
+        return native_unicorn_z3_deobf.analyze_deobf_stub(
+            bytes.fromhex(code_hex) if code_hex else b"",
+            bytes.fromhex(data_hex) if data_hex else b"",
+            arch=str(args.get("arch", "arm64")),
+            predicate_kinds=[str(k) for k in predicates],
+            max_insns=int(args.get("max_insns", 512)),
+            timeout_us=int(args.get("timeout_us", 50000)),
+            artifact_name=str(args.get("artifact_name", "stub.bin")),
+        )
+
+    if name == "analyze_kernel_pcap":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("analyze_kernel_pcap requires non-empty string 'path'")
+        import kernel_pcap_trace_analyzer  # noqa: PLC0415
+
+        return kernel_pcap_trace_analyzer.analyze_kernel_or_pcap(path)
+
+    if name == "devirt_vm_handlers":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("devirt_vm_handlers requires non-empty string 'path'")
+        import vm_handler_devirt_analyzer  # noqa: PLC0415
+
+        return vm_handler_devirt_analyzer.analyze_file_vm_devirt(
+            path,
+            arch=str(args.get("arch", "auto")),
+            max_insns=int(args.get("max_insns", 4096)),
+        )
+
     raise KeyError(name)
 
 
@@ -651,8 +779,8 @@ def _run_self_check() -> int:
     if not ping_resp or ping_resp.get("result") != {}:
         raise AssertionError(f"bad ping response: {ping_resp}")
     list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    if not list_resp or len(list_resp["result"]["tools"]) != 20:
-        raise AssertionError(f"expected 20 tools, got: {list_resp}")
+    if not list_resp or len(list_resp["result"]["tools"]) != 24:
+        raise AssertionError(f"expected 24 tools, got: {list_resp}")
 
     sample_env = {
         "verdict": {"decision": "block", "reasons": ["pe.injection"]},
@@ -673,6 +801,21 @@ def _run_self_check() -> int:
     )
     if not bz_resp or bz_resp["result"]["isError"] is not False:
         raise AssertionError(f"banzhaf_verdict failed: {bz_resp}")
+    ram_resp = handle_jsonrpc_message(
+        {"jsonrpc": "2.0", "id": 50, "method": "tools/call", "params": {"name": "unpack_ram_blobs", "arguments": {"data_hex": "00010203"}}}
+    )
+    if not ram_resp or ram_resp["result"]["isError"] is not False:
+        raise AssertionError(f"unpack_ram_blobs failed: {ram_resp}")
+    deobf_resp = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 51,
+            "method": "tools/call",
+            "params": {"name": "deobf_unicorn_z3", "arguments": {"predicate_kinds": ["consecutive_product_even"]}},
+        }
+    )
+    if not deobf_resp or deobf_resp["result"]["isError"] is not False:
+        raise AssertionError(f"deobf_unicorn_z3 failed: {deobf_resp}")
 
     bad_method = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 6, "method": "unknown/method"})
     if not bad_method or bad_method["error"]["code"] != ERR_METHOD_NOT_FOUND:
