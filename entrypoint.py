@@ -871,6 +871,26 @@ def main(argv: list[str]) -> int:
 
         return int(otel_trace_exporter.main(rest))
 
+    if cmd == "quorum-sign":
+        import k_of_n_threshold_signer  # noqa: PLC0415
+
+        return int(k_of_n_threshold_signer.main(["sign", *rest]))
+
+    if cmd == "quorum-verify":
+        import k_of_n_threshold_signer  # noqa: PLC0415
+
+        return int(k_of_n_threshold_signer.main(["verify", *rest]))
+
+    if cmd == "critical-path":
+        import dag_critical_path  # noqa: PLC0415
+
+        return int(dag_critical_path.main(rest))
+
+    if cmd == "compile-rego":
+        import rego_policy_compiler  # noqa: PLC0415
+
+        return int(rego_policy_compiler.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

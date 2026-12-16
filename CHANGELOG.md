@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-16
+
+### Added
+- **M-of-N Multi-Party Ed25519 Quorum Signer & Verifier (`k_of_n_threshold_signer.py`)**: Zero-dependency domain-separated (`rewb.quorum_sig.v1`) threshold Ed25519 quorum approval reusing `ed25519_signer.py` (`174.5 µs` median 2-of-3 verify), strictly enforcing `>= threshold` distinct trusted signers and rejecting duplicate signers, untrusted/unauthorized keys, and 1-byte payload tamper via CLI `quorum-sign` and `quorum-verify`.
+- **Exact Topological DP Critical-Path & Brent/Amdahl Speedup Analyzer (`dag_critical_path.py`)**: Zero-weight Tarjan SCC + Kahn forward/backward DP analyzer (`rewb.critical_path.v1`, `0.987 ms` DP over 126 tools / 590 typed edges) computing exact `work_s`, `span_s`, per-tool `slack_s`, `bottleneck_tools`, and theoretical parallel speedup bounds (`2.11x` full DAG / `2.25x` PE subgraph) via CLI `critical-path`.
+- **OPA Rego v1 Fail-Closed Policy Compiler (`rego_policy_compiler.py`)**: Pure-stdlib deterministic compiler (`rewb.rego_policy.v1`, `20.5 µs` median) translating `policy_engine` TOML policies into `import rego.v1` with `default allow := false`, unconditional cryptographic tamper denial, exact/prefix-glob `block_rules` & MITRE parent-prefix `block_mitre_techniques`, SLA thresholds, and verified-signer allowlists via CLI `compile-rego`.
+- **Verification**: `verify_wave34.py` added to `run_suite.py` (**60/60 PASS milestone**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [2.1.0] - 2026-12-16
 
 ### Added
@@ -144,6 +152,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[2.2.0]: https://github.com/tiennood/tool-graph/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/tiennood/tool-graph/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/tiennood/tool-graph/compare/v1.9.0...v2.0.0
 [1.9.0]: https://github.com/tiennood/tool-graph/compare/v1.8.0...v1.9.0

@@ -152,6 +152,8 @@ SUITE = [
     ("verify_wave32.py", []),
     # Wave 33 (v2.1.0): Z3 Minimal Policy Synthesizer, C2SP Signed Merkle Checkpoint, OTLP/JSON Trace Exporter.
     ("verify_wave33.py", []),
+    # Wave 34 (v2.2.0): M-of-N Ed25519 Quorum Signer, DAG Critical-Path / Brent Speedup, OPA Rego v1 Compiler.
+    ("verify_wave34.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

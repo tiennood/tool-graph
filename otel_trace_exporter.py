@@ -280,7 +280,7 @@ def _self_check() -> dict[str, Any]:
     import statistics
 
     sample_env: dict[str, Any] = {
-        "path": r"C:\Users\example_user\Downloads\sample_app.exe",
+        "path": r"C:\sandbox\intake\sample_app.exe",
         "sha256": "b" * 64,
         "route": {"domain": "pe", "plan": ["mmap_pe_imports", "detect_pe_injection_apis", "evaluate_verdict"]},
         "verdict": {"decision": "allow"},
@@ -313,7 +313,7 @@ def _self_check() -> dict[str, Any]:
         assert len(child["spanId"]) == 16
 
     dumped = json.dumps(t1)
-    assert "example_user" not in dumped and "Downloads" not in dumped
+    assert "sandbox" not in dumped and "intake" not in dumped
     assert "sample_app.exe" in dumped
 
     # Error propagation check
