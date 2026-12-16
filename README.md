@@ -86,8 +86,8 @@ docker pull ghcr.io/tiennood/tool-graph:latest
 docker run --rm -v "$PWD:/samples:ro" ghcr.io/tiennood/tool-graph:latest \
   python entrypoint.py auto-deep /samples/target.apk
 
-# Option B — Prebuilt wheel from GitHub Releases (no git clone needed)
-pip install "https://github.com/tiennood/tool-graph/releases/latest/download/tool_graph-7.1.1-py3-none-any.whl"
+# Option B — PyPI (or prebuilt wheel from GitHub Releases)
+pip install toolgraph-sec
 
 # Option C — From source (with native Rust/C++/SIMD accelerators)
 pip install -e ".[all]"

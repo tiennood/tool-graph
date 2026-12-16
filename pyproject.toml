@@ -3,8 +3,8 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "tool-graph"
-version = "7.1.1"
+name = "toolgraph-sec"
+version = "7.1.2"
 description = "Empirical, typed, multi-branch convergent static/dynamic reverse-engineering & threat-triage hypergraph planner"
 readme = "README.md"
 license = { text = "MIT" }
