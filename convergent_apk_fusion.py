@@ -118,6 +118,17 @@ def fuse_apk_branches(
         or any(r.startswith(("yara.", "yarax.", "yaraforge.")) for r in rules)
     )
 
+    apkid_packer = "apk.apkid.packer_or_protector" in rules
+    apkid_repackaged = "apk.apkid.repackaged_compiler" in rules
+    apkid_anti_analysis = "apk.apkid.anti_analysis" in rules
+    magika_masquerade = "content.magika.executable_masquerade" in rules
+    other_hm_static_native = any(
+        str(f.get("severity") or "").lower() in ("high", "medium")
+        and str(f.get("rule") or "") != "content.magika.executable_masquerade"
+        and not str(f.get("rule") or "").startswith("killchain.")
+        for f in upstream
+    )
+
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
         branches_active.append("manifest")
@@ -129,6 +140,10 @@ def fuse_apk_branches(
         branches_active.append("tampering")
     if sig_yara_match:
         branches_active.append("signatures")
+    if apkid_packer or apkid_repackaged or apkid_anti_analysis:
+        branches_active.append("apkid")
+    if magika_masquerade:
+        branches_active.append("magika")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -240,6 +255,56 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 5: killchain.apk.repackaged_hooked_mod (T1574, T1027)
+    if (apkid_packer or apkid_repackaged) and (native_trampoline_or_hook or apkid_anti_analysis):
+        triggers = []
+        branches = ["apkid"]
+        if apkid_packer:
+            triggers.append("apk.apkid.packer_or_protector")
+        if apkid_repackaged:
+            triggers.append("apk.apkid.repackaged_compiler")
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        if apkid_anti_analysis:
+            triggers.append("apk.apkid.anti_analysis")
+        corroborated.append(
+            {
+                "rule": "killchain.apk.repackaged_hooked_mod",
+                "severity": "high",
+                "message": "APKiD packer/repackaged compiler corroborated by native hook/trampoline or anti-analysis",
+                "evidence": {
+                    "mitre": ["T1574", "T1027"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(set(triggers)),
+                },
+            }
+        )
+
+    # Rule 6: killchain.content.masqueraded_dropper (T1036.007, T1204)
+    if magika_masquerade and other_hm_static_native:
+        other_rules = sorted(
+            {
+                str(f.get("rule") or "")
+                for f in upstream
+                if str(f.get("severity") or "").lower() in ("high", "medium")
+                and str(f.get("rule") or "") != "content.magika.executable_masquerade"
+                and not str(f.get("rule") or "").startswith("killchain.")
+            }
+        )
+        corroborated.append(
+            {
+                "rule": "killchain.content.masqueraded_dropper",
+                "severity": "high",
+                "message": "Magika executable masquerade corroborated by high/medium static or native finding",
+                "evidence": {
+                    "mitre": ["T1036.007", "T1204"],
+                    "corroborated_branches": sorted(set(branches_active) | {"magika"}),
+                    "trigger_rules": ["content.magika.executable_masquerade", *other_rules[:4]],
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -304,6 +369,8 @@ def _self_check() -> dict[str, Any]:
             {"rule": "apk.native.trampoline_or_hook", "severity": "high", "message": "trampoline"},
             {"rule": "apk.native.rwx_segment", "severity": "high", "message": "rwx"},
             {"rule": "apk.native.yara_match", "severity": "high", "message": "yara"},
+            {"rule": "apk.apkid.repackaged_compiler", "severity": "medium", "message": "apkid"},
+            {"rule": "content.magika.executable_masquerade", "severity": "high", "message": "magika"},
         ]
     )
     expected = {
@@ -311,9 +378,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.apk.dynamic_dex_dropper",
         "killchain.apk.tampered_hooked_mod",
         "killchain.apk.rwx_native_payload",
+        "killchain.apk.repackaged_hooked_mod",
+        "killchain.content.masqueraded_dropper",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 4 APK killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 6 APK/content killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

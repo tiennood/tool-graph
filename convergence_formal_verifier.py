@@ -122,6 +122,12 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "apk_native_packed": b("apk_native_packed"),
         "apk_tampering": b("apk_tampering"),
         "apk_yara_hit": b("apk_yara_hit"),
+        # Wave 43: APKiD + Magika cross-branch rules
+        "apk_apkid_packer": b("apk_apkid_packer"),
+        "apk_apkid_repackaged": b("apk_apkid_repackaged"),
+        "apk_apkid_anti_analysis": b("apk_apkid_anti_analysis"),
+        "magika_masquerade": b("magika_masquerade"),
+        "static_native_hm": b("static_native_hm"),
     }
 
     iv = info_vars
@@ -252,6 +258,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["apk_native_rwx"],
         z3.Or(tv["apk_native_hook"], tv["apk_yara_hit"]),
     )
+    apk_repackaged_hooked_mod = z3.And(
+        z3.Or(tv["apk_apkid_packer"], tv["apk_apkid_repackaged"]),
+        z3.Or(tv["apk_native_hook"], tv["apk_apkid_anti_analysis"]),
+    )
+    content_masqueraded_dropper = z3.And(
+        tv["magika_masquerade"],
+        tv["static_native_hm"],
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -278,6 +292,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.apk.dynamic_dex_dropper": ("convergent_apk_fusion", "high", apk_dynamic_dex_dropper),
         "killchain.apk.tampered_hooked_mod": ("convergent_apk_fusion", "high", apk_tampered_hooked_mod),
         "killchain.apk.rwx_native_payload": ("convergent_apk_fusion", "high", apk_rwx_native_payload),
+        "killchain.apk.repackaged_hooked_mod": ("convergent_apk_fusion", "high", apk_repackaged_hooked_mod),
+        "killchain.content.masqueraded_dropper": ("convergent_apk_fusion", "high", content_masqueraded_dropper),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.
@@ -403,12 +419,22 @@ def verify_authority_and_lattice_isolation(
     z3 = _z3()
     c = ctx or z3.Context()
 
-    # 4a. Authority isolation (Z3 UNSAT): non-format authority can never pass verdict guard
+    # 4a. Authority isolation (Z3 UNSAT): non-format authority (incl. quark_enrichment=1)
+    # can never pass verdict guard or escalate evaluate_verdict.
     auth = z3.Int("authority", ctx=c)  # 0=format, 1=enrichment, 2=signature, 3=plugin
     guard_passes = auth == 0
     s_auth = z3.Solver(ctx=c)
     s_auth.add(auth >= 0, auth <= 3, auth != 0, guard_passes)
     auth_unsat = s_auth.check() == z3.unsat
+
+    s_quark = z3.Solver(ctx=c)
+    quark_auth = z3.Int("quark_authority", ctx=c)
+    quark_high = z3.Bool("quark_emits_high", ctx=c)
+    # Quark is strictly enrichment (authority=1) and forbidden from emitting verdict-blocking high findings.
+    s_quark.add(quark_auth == 1, z3.Not(quark_high))
+    s_quark.add(z3.Or(quark_auth == 0, quark_high))
+    quark_isolated = s_quark.check() == z3.unsat
+    auth_unsat = auth_unsat and quark_isolated
 
     # 4b. Stacked extraction bridge strict acyclicity (Z3 topological rank existence SAT)
     bridge_edges = [

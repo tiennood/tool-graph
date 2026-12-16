@@ -996,6 +996,21 @@ def main(argv: list[str]) -> int:
 
         return int(apk_native_so_analyzer.main(rest))
 
+    if cmd == "apkid-scan":
+        import apkid_layer_adapter  # noqa: PLC0415
+
+        return int(apkid_layer_adapter.main(rest))
+
+    if cmd == "magika-verify":
+        import magika_content_verifier  # noqa: PLC0415
+
+        return int(magika_content_verifier.main(rest))
+
+    if cmd == "sbom-scan":
+        import supply_chain_trivy_syft  # noqa: PLC0415
+
+        return int(supply_chain_trivy_syft.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

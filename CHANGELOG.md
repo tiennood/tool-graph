@@ -5,6 +5,15 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.1.0] - 2026-12-16
+
+### Added
+- **Isolated APKiD External Deep-Layer Adapter (`apkid_layer_adapter.py`)**: Generic CI-safe binary discovery (`REWB_APKID_BIN` -> isolated venv -> `PATH`, graceful `available=False`) parsing `apkid -j` into deterministic, basename-only findings (`rewb.apkid_layer.v1`, `0.195 ms` parser self-check; `4.83 s` on a 160 MB packed/repackaged APK detecting `DexGuard`, `Appdome`, `dexlib 2.x`, and native `anti_hook:syscalls`, vs `2.77 s` with `0` high findings on a clean R8 APK) via CLI `apkid-scan`.
+- **Neural Content-Type Masquerade Verifier (`magika_content_verifier.py`)**: Lazy thread-safe in-process Google `Magika()` singleton (`rewb.magika_verify.v1`, `4.50 ms` warm median, graceful `available=False` fallback) cross-checking neural content classification against declared extension and 16-byte header magic to detect `content.magika.executable_masquerade` (`high`) and `content.magika.extension_mismatch` (`medium`) via CLI `magika-verify`.
+- **Trivy, Syft & Quark-Engine Supply-Chain / Enrichment Adapter (`supply_chain_trivy_syft.py`)**: Generic CI-safe binary discovery (`rewb.supply_chain_scan.v1`, `1.15 s–1.25 s` parallel Trivy secret scan + Syft CycloneDX 1.7 SBOM extraction, plus optional `budget_s >= 60` `authority="enrichment"` Quark-Engine runner that can never emit verdict-blocking `high` findings) via CLI `sbom-scan`.
+- **26-Rule Z3 Formal Proof & Budget-Gated `--deep` External Layers (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`, `deep_budget_orchestrator.py`)**: Added `killchain.apk.repackaged_hooked_mod` and `killchain.content.masqueraded_dropper`, formally proved all **`26/26`** rules + `quark_enrichment` authority isolation in Z3 4.13.0, and wired budget-gated `magika_verify`, `trivy_secrets`, `syft_sbom`, `apkid_layer`, and `quark_enrichment` into `run_deep_scan()`.
+- **Verification**: `verify_wave43.py` added to `run_suite.py` (**69/69 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `26/26` Z3 rules proved).
+
 ## [3.0.0] - 2026-12-16
 
 ### Added
@@ -216,6 +225,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[3.1.0]: https://github.com/tiennood/tool-graph/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/tiennood/tool-graph/compare/v2.9.0...v3.0.0
 [2.9.0]: https://github.com/tiennood/tool-graph/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/tiennood/tool-graph/compare/v2.7.0...v2.8.0

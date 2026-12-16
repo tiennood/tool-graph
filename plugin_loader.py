@@ -95,6 +95,7 @@ CORE_NAMES = frozenset({
     "dag_spectral_analysis.py", "verdict_owen_coalition.py", "exchange_format_matrix.py",
     "dag_steiner_plan.py", "verdict_deegan_packel.py", "verifiable_audit_pack.py",
     "apk_native_so_analyzer.py", "convergent_apk_fusion.py", "deep_budget_orchestrator.py",
+    "apkid_layer_adapter.py", "magika_content_verifier.py", "supply_chain_trivy_syft.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe

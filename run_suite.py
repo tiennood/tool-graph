@@ -170,6 +170,8 @@ SUITE = [
     ("verify_wave41.py", []),
     # Wave 42 (v3.0.0): Deep Multi-Branch Convergent Engine, APK Native .so/.dex Core & 24-Rule Z3 Proof.
     ("verify_wave42.py", []),
+    # Wave 43 (v3.1.0): APKiD + Magika + Trivy/Syft/Quark External Deep Layers & 26/26 Z3 Proof.
+    ("verify_wave43.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

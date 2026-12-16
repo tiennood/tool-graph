@@ -107,7 +107,9 @@ def _invoke_apk_fusion(
     param_names = {p.name for p in params}
 
     try:
-        if "manifest" in param_names or "native_so" in param_names:
+        if "findings" in param_names:
+            res = fn(findings)
+        elif "manifest" in param_names or "native_so" in param_names:
             buckets: dict[str, list[dict[str, Any]]] = {
                 "manifest": [],
                 "dex": [],
@@ -196,6 +198,73 @@ def _run_yarax_branch(target: Path, *, budget_s: float) -> tuple[str, list[dict[
             pass
 
     return "yarax_skipped", []
+
+
+def _run_magika_verify_branch(target: Path) -> tuple[bool, list[dict[str, Any]]]:
+    try:
+        import magika_content_verifier as mcv  # noqa: PLC0415
+    except ImportError:
+        return False, []
+    res = mcv.verify_content_magika(target)
+    if not res.get("available", False):
+        return False, []
+    findings = [n for n in (_normalize_finding(x) for x in (res.get("findings") or [])) if n is not None]
+    return True, findings
+
+
+def _run_trivy_secrets_branch(target: Path, *, timeout_s: float) -> tuple[bool, list[dict[str, Any]]]:
+    try:
+        import supply_chain_trivy_syft as scts  # noqa: PLC0415
+    except ImportError:
+        return False, []
+    res = scts.run_trivy_secrets(target, timeout_s=timeout_s)
+    if not res.get("available", False):
+        return False, []
+    findings = [n for n in (_normalize_finding(x) for x in (res.get("findings") or [])) if n is not None]
+    return True, findings
+
+
+def _run_syft_sbom_branch(target: Path, *, timeout_s: float) -> tuple[bool, dict[str, Any], list[dict[str, Any]]]:
+    try:
+        import supply_chain_trivy_syft as scts  # noqa: PLC0415
+    except ImportError:
+        return False, {}, []
+    res = scts.run_syft_sbom(target, timeout_s=timeout_s)
+    if not res.get("available", False):
+        return False, {}, []
+    findings = [n for n in (_normalize_finding(x) for x in (res.get("findings") or [])) if n is not None]
+    return True, res, findings
+
+
+def _run_apkid_branch(target: Path, *, timeout_s: float) -> tuple[bool, list[dict[str, Any]]]:
+    try:
+        import apkid_layer_adapter as ala  # noqa: PLC0415
+    except ImportError:
+        return False, []
+    res = ala.run_apkid_layer(target, timeout_s=timeout_s)
+    if not res.get("available", False):
+        return False, []
+    findings = [n for n in (_normalize_finding(x) for x in (res.get("findings") or [])) if n is not None]
+    return True, findings
+
+
+def _run_quark_branch(target: Path, *, timeout_s: float) -> tuple[bool, list[dict[str, Any]]]:
+    try:
+        import supply_chain_trivy_syft as scts  # noqa: PLC0415
+    except ImportError:
+        return False, []
+    res = scts.run_quark_enrichment(target, timeout_s=timeout_s)
+    if not res.get("available", False):
+        return False, []
+    findings: list[dict[str, Any]] = []
+    for raw in res.get("findings") or []:
+        norm = _normalize_finding(raw)
+        if norm is not None:
+            # Strict enrichment isolation: quark_enrichment never escalates verdict via high.
+            if norm["severity"] == "high":
+                norm["severity"] = "medium"
+            findings.append(norm)
+    return True, findings
 
 
 def _select_pareto_targets(
@@ -297,6 +366,25 @@ def run_deep_scan(
 
     tasks.append(("baseline_scan", None, _run_baseline))
 
+    # Wave 43 universal branches (budget-gated, graceful skip when binary/package absent).
+    tasks.append((
+        "magika_verify",
+        cost_model.measured_p90("magika_classify"),
+        lambda: _run_magika_verify_branch(target),
+    ))
+    if budget_s >= 2.0:
+        tasks.append((
+            "trivy_secrets",
+            None,
+            lambda: _run_trivy_secrets_branch(target, timeout_s=min(budget_s, 15.0)),
+        ))
+    if budget_s >= 5.0:
+        tasks.append((
+            "syft_sbom",
+            None,
+            lambda: _run_syft_sbom_branch(target, timeout_s=min(budget_s, 20.0)),
+        ))
+
     if domain == "apk":
         tasks.append((
             "apk_native_so_core",
@@ -308,6 +396,18 @@ def run_deep_scan(
             cost_model.measured_p90("scan_yaraforge_rules") or cost_model.measured_p90("scan_builtin_yarax"),
             lambda: _run_yarax_branch(target, budget_s=budget_s),
         ))
+        if budget_s >= 8.0:
+            tasks.append((
+                "apkid_layer",
+                None,
+                lambda: _run_apkid_branch(target, timeout_s=min(budget_s, 30.0)),
+            ))
+        if budget_s >= 60.0:
+            tasks.append((
+                "quark_enrichment",
+                None,
+                lambda: _run_quark_branch(target, timeout_s=min(budget_s, 120.0)),
+            ))
     else:
         # Select highest-coverage convergent fusion target within budget_s.
         for conv_target, conv_ask in _CONVERGENT_ASKS.get(domain, ()):
@@ -343,7 +443,9 @@ def run_deep_scan(
     branch_telemetry: list[dict[str, Any]] = []
     baseline_env: dict[str, Any] | None = None
     apk_core_doc: dict[str, Any] | None = None
+    syft_sbom_doc: dict[str, Any] | None = None
     collected_findings: list[dict[str, Any]] = []
+    enrichment_only_findings: list[dict[str, Any]] = []
     all_steps: list[str] = []
     all_goals: list[str] = []
     total_predicted_p90 = 0.0
@@ -376,6 +478,7 @@ def run_deep_scan(
             continue
 
         b_findings: list[dict[str, Any]] = []
+        b_status = "ok"
         if b_name == "baseline_scan" and isinstance(b_out, dict):
             baseline_env = b_out
             b_findings = [
@@ -396,6 +499,29 @@ def run_deep_scan(
             y_tool, b_findings = b_out
             if y_tool != "yarax_skipped" and y_tool not in all_steps:
                 all_steps.append(y_tool)
+        elif b_name in ("magika_verify", "trivy_secrets", "apkid_layer") and isinstance(b_out, tuple):
+            avail, b_findings = b_out
+            if not avail:
+                b_status = "skipped"
+            elif b_name not in all_steps:
+                all_steps.append(b_name)
+        elif b_name == "syft_sbom" and isinstance(b_out, tuple):
+            avail, sbom_doc, b_findings = b_out
+            if not avail:
+                b_status = "skipped"
+            else:
+                syft_sbom_doc = sbom_doc
+                if b_name not in all_steps:
+                    all_steps.append(b_name)
+        elif b_name == "quark_enrichment" and isinstance(b_out, tuple):
+            avail, q_findings = b_out
+            if not avail:
+                b_status = "skipped"
+            else:
+                enrichment_only_findings.extend(q_findings)
+                b_findings = q_findings
+                if b_name not in all_steps:
+                    all_steps.append(b_name)
         elif isinstance(b_out, dict):
             b_findings = [
                 n for n in (_normalize_finding(x) for x in (b_out.get("findings") or [])) if n is not None
@@ -409,17 +535,19 @@ def run_deep_scan(
                     all_goals.append(str(g))
             total_predicted_p90 += float(exec_info.get("predicted_p90_s") or 0.0)
 
-        collected_findings.extend(b_findings)
+        if b_name != "quark_enrichment":
+            collected_findings.extend(b_findings)
         branch_telemetry.append({
             "branch": b_name,
-            "status": "ok",
+            "status": b_status,
             "elapsed_ms": round(b_ms, 3),
             "findings_count": len(b_findings),
             "predicted_p90_s": round(est_p90, 6) if est_p90 is not None else None,
         })
 
-    # APK Convergent Fusion Stage (fusing manifest + dex + native_so + tampering + signatures).
-    if domain == "apk":
+    # Cross-branch Convergent Fusion Stage (APK 6-branch fusion + universal masquerade fusion).
+    has_magika_masq = any(f["rule"] == "content.magika.executable_masquerade" for f in collected_findings)
+    if domain == "apk" or has_magika_masq:
         t_fus = time.perf_counter()
         apk_fused = _invoke_apk_fusion(_dedup_findings(collected_findings), apk_core=apk_core_doc)
         fus_ms = (time.perf_counter() - t_fus) * 1000.0
@@ -434,7 +562,8 @@ def run_deep_scan(
             "predicted_p90_s": None,
         })
 
-    merged_findings = _dedup_findings(collected_findings)
+    verdict_findings = _dedup_findings(collected_findings)
+    merged_findings = _dedup_findings(collected_findings + enrichment_only_findings)
     convergent_rules_fired = sorted(
         {f["rule"] for f in merged_findings if f["rule"].startswith("killchain.")}
     )
@@ -446,7 +575,7 @@ def run_deep_scan(
             message=f["message"],
             evidence=f.get("evidence") or {},
         )
-        for f in merged_findings
+        for f in verdict_findings
     ]
     base_exec = (baseline_env or {}).get("execution") or {}
     base_status = str(base_exec.get("plan_status") or "ok")
@@ -486,6 +615,10 @@ def run_deep_scan(
             "dex_count": apk_core_doc.get("dex_count", 0),
             "so_count": apk_core_doc.get("so_count", 0),
             "so_analyzed_count": len(apk_core_doc.get("so_analyzed") or []),
+        }
+    if syft_sbom_doc is not None:
+        exec_payload["syft_sbom_summary"] = {
+            "component_count": len(syft_sbom_doc.get("components") or []),
         }
 
     base_route = (baseline_env or {}).get("route") or {}
