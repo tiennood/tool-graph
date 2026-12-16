@@ -901,6 +901,74 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if self.path == "/pcv-prove":
+            try:
+                import policy_proof_carrying_verdict  # noqa: PLC0415
+
+                report = body.get("report") or body.get("envelope") or body.get("result")
+                if not isinstance(report, dict):
+                    if isinstance(body.get("findings"), list) or isinstance(body.get("verdict"), dict):
+                        report = body
+                    elif isinstance(body.get("path"), str) and body["path"].strip():
+                        with self.server.scan_lock:
+                            report = _dispatch_scan(body)
+                    else:
+                        report = body
+                art_path = body.get("artifact_path")
+                priv_pem = body.get("private_key_pem")
+                out = policy_proof_carrying_verdict.build_pcv(
+                    report,
+                    artifact_path=str(art_path) if isinstance(art_path, str) and art_path.strip() else None,
+                    private_key_pem=str(priv_pem) if isinstance(priv_pem, str) and priv_pem.strip() else None,
+                )
+                self._send_json(200, out)
+            except (TypeError, ValueError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/pcv-verify":
+            try:
+                import policy_proof_carrying_verdict  # noqa: PLC0415
+
+                pcv = body.get("pcv") if isinstance(body.get("pcv"), dict) else body
+                pub_pem = body.get("public_key_pem")
+                out = policy_proof_carrying_verdict.verify_pcv(
+                    pcv,
+                    public_key_pem=str(pub_pem) if isinstance(pub_pem, str) and pub_pem.strip() else None,
+                )
+                self._send_json(200, out)
+            except (TypeError, ValueError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/evasion-audit":
+            try:
+                import adversarial_evasion_audit  # noqa: PLC0415
+
+                report = body.get("report") or body.get("envelope") or body.get("result")
+                if not isinstance(report, dict):
+                    if isinstance(body.get("findings"), list) or isinstance(body.get("results"), list):
+                        report = body
+                    elif isinstance(body.get("path"), str) and body["path"].strip():
+                        with self.server.scan_lock:
+                            report = _dispatch_scan(body)
+                    else:
+                        report = body
+                bh = body.get("block_high")
+                wm = body.get("warn_medium")
+                out = adversarial_evasion_audit.audit_adversarial_evasion(
+                    report,
+                    block_high=int(bh) if bh is not None else None,
+                    warn_medium=int(wm) if wm is not None else None,
+                )
+                self._send_json(200, out)
+            except (TypeError, ValueError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
 

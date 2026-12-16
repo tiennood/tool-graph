@@ -945,6 +945,68 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 29: killchain.apk.full_stack_runtime_compromise (T1574, T1027.002)
+    if (jni_hooked or native_trampoline_or_hook) and (frida_rwx_unpack or unpack_dex or unpack_elf):
+        triggers = []
+        branches = []
+        if jni_hooked:
+            triggers.append("apk.jni.hooked_native_bridge")
+            branches.append("jni_bridge")
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        if frida_rwx_unpack:
+            triggers.append("runtime.frida.rwx_mprotect_or_unpack")
+            branches.append("runtime_frida")
+        if unpack_dex:
+            triggers.append("runtime.unpack.inmemory_dex_carved")
+            branches.append("runtime_unpack")
+        if unpack_elf:
+            triggers.append("runtime.unpack.inmemory_elf_carved")
+            if "runtime_unpack" not in branches:
+                branches.append("runtime_unpack")
+        corroborated.append(
+            {
+                "rule": "killchain.apk.full_stack_runtime_compromise",
+                "severity": "high",
+                "message": "Full-stack APK compromise: native/JNI hook corroborated by Frida RWX unpack or carved RAM payload",
+                "evidence": {
+                    "mitre": ["T1574", "T1027.002"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 30: killchain.native.vmp_concolic_backdoor (T1027, T1497)
+    if (vm_dispatch or deobf_opaque) and (concolic_trigger or cfg_reuse):
+        triggers = []
+        branches = []
+        if vm_dispatch:
+            triggers.append("vm.devirt.dispatch_loop_detected")
+            branches.append("vm_devirt")
+        if deobf_opaque:
+            triggers.append("native.deobf.opaque_predicate_detected")
+            branches.append("unicorn_deobf")
+        if concolic_trigger:
+            triggers.append("concolic.trigger.hidden_branch_unlocked")
+            branches.append("concolic_c2")
+        if cfg_reuse:
+            triggers.append("attribution.cfg.known_malware_function_reuse")
+            branches.append("cfg_attribution")
+        corroborated.append(
+            {
+                "rule": "killchain.native.vmp_concolic_backdoor",
+                "severity": "high",
+                "message": "Virtualized/opaque native binary corroborated by Z3 concolic trigger unlock or WL-2 malware CFG reuse",
+                "evidence": {
+                    "mitre": ["T1027", "T1497"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -1077,9 +1139,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.vm.devirtualized_key_dropper",
         "killchain.concolic.unlocked_c2_trigger",
         "killchain.attribution.reused_malware_family",
+        "killchain.apk.full_stack_runtime_compromise",
+        "killchain.native.vmp_concolic_backdoor",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 28 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 30 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

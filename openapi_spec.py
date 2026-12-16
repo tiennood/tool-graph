@@ -14,7 +14,7 @@ import json
 from typing import Any
 
 OPENAPI_VERSION = "3.1.0"
-DEFAULT_API_VERSION = "3.6.0"
+DEFAULT_API_VERSION = "5.1.0"
 DEFAULT_SERVER_URL = "http://127.0.0.1:8765"
 
 _AUTH_REQUIRED: list[dict[str, list[str]]] = [{"bearerAuth": []}]
@@ -228,6 +228,35 @@ def _build_schemas() -> dict[str, Any]:
             "properties": {
                 "pack": _ref("GenericObject"),
                 "public_key_pem": {"type": ["string", "null"]},
+            },
+        },
+        "PcvProveRequest": {
+            "type": "object",
+            "properties": {
+                "report": _ref("GenericObject"),
+                "envelope": _ref("ScanEnvelope"),
+                "findings": {"type": "array", "items": _ref("Finding")},
+                "path": {"type": "string", "description": "Optional file path if report is omitted"},
+                "artifact_path": {"type": ["string", "null"]},
+                "private_key_pem": {"type": ["string", "null"]},
+            },
+        },
+        "PcvVerifyRequest": {
+            "type": "object",
+            "properties": {
+                "pcv": _ref("GenericObject"),
+                "public_key_pem": {"type": ["string", "null"]},
+            },
+        },
+        "EvasionAuditRequest": {
+            "type": "object",
+            "properties": {
+                "report": _ref("GenericObject"),
+                "envelope": _ref("ScanEnvelope"),
+                "findings": {"type": "array", "items": _ref("Finding")},
+                "path": {"type": "string", "description": "Optional file path if report is omitted"},
+                "block_high": {"type": ["integer", "null"]},
+                "warn_medium": {"type": ["integer", "null"]},
             },
         },
         "GenericObject": {
@@ -522,6 +551,36 @@ def _build_paths() -> dict[str, Any]:
                 "security": _AUTH_REQUIRED,
                 "requestBody": {"required": True, "content": _json_content(_ref("DeepPackVerifyRequest"))},
                 "responses": _auth_responses("Signed deep-verdict pack verification report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/pcv-prove": {
+            "post": {
+                "operationId": "postPcvProve",
+                "summary": "Build a Z3-proved, Ed25519-signed Proof-Carrying Verdict (PCV) certificate",
+                "tags": ["attestation"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("PcvProveRequest"))},
+                "responses": _auth_responses("Signed Proof-Carrying Verdict certificate", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/pcv-verify": {
+            "post": {
+                "operationId": "postPcvVerify",
+                "summary": "Fail-closed offline verification of a PCV Ed25519 signature, verdict parity, and Z3 SMT proof",
+                "tags": ["attestation"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("PcvVerifyRequest"))},
+                "responses": _auth_responses("PCV verification report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/evasion-audit": {
+            "post": {
+                "operationId": "postEvasionAudit",
+                "summary": "Run deterministic single-layer ablation, extension-spoof, and overlay-padding evasion resilience audit",
+                "tags": ["explainability"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("EvasionAuditRequest"))},
+                "responses": _auth_responses("Adversarial evasion audit report", _json_content(_ref("GenericObject"))),
             }
         },
         "/shutdown": {

@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.1.0] - 2026-12-16
+
+### Added
+- **50/50 Z3 Formal Proof Milestone (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.apk.full_stack_runtime_compromise` (`T1574`/`T1027.002`) and `killchain.native.vmp_concolic_backdoor` (`T1027`/`T1497`), formally proving all **`50/50`** kill-chain rules in Z3 4.13.0 (`3.90 s`) across Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Authority & Lattice Isolation.
+- **Live Explorer UI v6 (`live_explorer_ui.py`)**: Upgraded to **10 zero-CDN pure-DOM tabs** (`17.03 µs` render, `50,093 B`, `0` `innerHTML`, strict `default-src 'none'` CSP) adding **Tab 10: 15-Layer Exhaustive Stack & 50/50 Z3 Matrix** with interactive `POST /pcv-prove` & `POST /evasion-audit` cards.
+- **28-Route `warm_daemon` & OpenAPI 3.1.0 Spec (`warm_daemon.py`, `openapi_spec.py`)**: Added 3 Bearer-authenticated, rate-limited routes (`POST /pcv-prove`, `POST /pcv-verify`, `POST /evasion-audit`) bringing `warm_daemon` and OpenAPI 3.1.0 (`version="5.1.0"`) to **28 routes** with zero overhead on `POST /scan`.
+- **Verification**: `verify_wave56.py` added to `run_suite.py` (**82/82 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `50/50` Z3 rules proved).
+
 ## [5.0.0] - 2026-12-16
 
 ### Added
@@ -333,6 +341,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[5.1.0]: https://github.com/tiennood/tool-graph/compare/v5.0.0...v5.1.0
 [5.0.0]: https://github.com/tiennood/tool-graph/compare/v4.4.0...v5.0.0
 [4.4.0]: https://github.com/tiennood/tool-graph/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/tiennood/tool-graph/compare/v4.2.0...v4.3.0

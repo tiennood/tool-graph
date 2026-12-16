@@ -196,6 +196,8 @@ SUITE = [
     ("verify_wave54.py", []),
     # Wave 55 (v5.0.0): MAJOR RELEASE -- 16-Branch 15-Layer Live Auto-Deep, Proc-Maps/Frida, 24 MCP Tools & 48/48 Z3.
     ("verify_wave55.py", []),
+    # Wave 56 (v5.1.0): 50/50 Z3 Milestone, Live Explorer v6 (10 Tabs) & 28 OpenAPI 3.1.0 Routes.
+    ("verify_wave56.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

@@ -58,8 +58,8 @@ def case_firmware_and_ui(cli_env: dict[str, str]) -> dict:
     html_v5 = live_explorer_ui.render_explorer_html()
     ui_ok = (
         ui_sc
-        and live_explorer_ui.UI_VERSION == "v5"
-        and len(live_explorer_ui.TAB_IDS) == 9
+        and live_explorer_ui.UI_VERSION >= "v5"
+        and len(live_explorer_ui.TAB_IDS) >= 9
         and "innerHTML" not in html_v5
         and "outerHTML" not in html_v5
         and "document.write" not in html_v5

@@ -18,9 +18,9 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
 | **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
-| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `48/48` rules) & Proof-Carrying Verdicts (`pcv-prove`, `23.9 ms`)**: proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), Authority Isolation, and per-verdict `evasion_k` optimality + Ed25519 signature |
+| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `50/50` rules) & Proof-Carrying Verdicts (`pcv-prove`, `23.9 ms`)**: proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), Authority Isolation, and per-verdict `evasion_k` optimality + Ed25519 signature |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v5 (`GET /ui`, 9 tabs)** + **25-Route OpenAPI 3.1.0 & Py/TS SDK v2** + **24-Tool MCP `2024-11-05`** + **Campaign Correlator (`0.50 ms`) & Evasion Audit (`130 µs`)** |
+| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v6 (`GET /ui`, 10 tabs)** + **28-Route OpenAPI 3.1.0 & Py/TS SDK v2** + **24-Tool MCP `2024-11-05`** + **Campaign Correlator (`0.50 ms`) & Evasion Audit (`130 µs`)** |
 
 ---
 

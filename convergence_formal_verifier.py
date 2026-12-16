@@ -416,6 +416,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["cfg_reuse"],
         z3.Or(tv["cert_forged_repackage"], tv["apk_native_hook"], tv["native_cfg_inj"]),
     )
+    apk_full_stack_runtime_compromise = z3.And(
+        z3.Or(tv["jni_hooked"], tv["apk_native_hook"]),
+        z3.Or(tv["frida_rwx_unpack"], tv["unpack_dex"], tv["unpack_elf"]),
+    )
+    native_vmp_concolic_backdoor = z3.And(
+        z3.Or(tv["vm_dispatch"], tv["deobf_opaque_nat"]),
+        z3.Or(tv["concolic_trigger"], tv["cfg_reuse"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -466,6 +474,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.vm.devirtualized_key_dropper": ("convergent_apk_fusion", "high", vm_devirtualized_key_dropper),
         "killchain.concolic.unlocked_c2_trigger": ("convergent_apk_fusion", "high", concolic_unlocked_c2_trigger),
         "killchain.attribution.reused_malware_family": ("convergent_apk_fusion", "high", attribution_reused_malware_family),
+        "killchain.apk.full_stack_runtime_compromise": ("convergent_apk_fusion", "high", apk_full_stack_runtime_compromise),
+        "killchain.native.vmp_concolic_backdoor": ("convergent_apk_fusion", "high", native_vmp_concolic_backdoor),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.
