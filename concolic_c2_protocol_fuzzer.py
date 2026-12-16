@@ -304,17 +304,20 @@ def solve_trigger_constraints(
             witness[var_name] = _int_to_witness_entry(val_obj.as_long(), bits)
         verified = _verify_witness_concrete(constraints, witness)
         if verified:
+            summary_txt = (
+                f"Z3 BitVec solved {len(constraints)} trigger constraint(s) "
+                f"({', '.join(sorted(set(kinds_used)))}) and synthesized a verified witness."
+            )
             findings.append(
                 {
+                    "rule": "concolic.trigger.hidden_branch_unlocked",
                     "rule_id": "concolic.trigger.hidden_branch_unlocked",
                     "severity": "high",
+                    "message": summary_txt,
+                    "summary": summary_txt,
                     "mitre": ["T1497"],
                     "tool": TOOL_NAME,
                     "artifact": safe_name,
-                    "summary": (
-                        f"Z3 BitVec solved {len(constraints)} trigger constraint(s) "
-                        f"({', '.join(sorted(set(kinds_used)))}) and synthesized a verified witness."
-                    ),
                     "evidence": {
                         "constraint_kinds": sorted(set(kinds_used)),
                         "variables": sorted(witness.keys()),
@@ -460,17 +463,20 @@ def infer_c2_protocol_schema(
     inferred = bool(found_urls and matched_protocol_keys)
     findings: list[dict[str, Any]] = []
     if inferred:
+        summary_txt = (
+            f"Inferred offline C2 mock schema across {len(routes)} route(s) "
+            f"and {len(matched_protocol_keys)} protocol key(s)."
+        )
         findings.append(
             {
+                "rule": "concolic.c2.protocol_schema_inferred",
                 "rule_id": "concolic.c2.protocol_schema_inferred",
                 "severity": "medium",
+                "message": summary_txt,
+                "summary": summary_txt,
                 "mitre": ["T1071"],
                 "tool": TOOL_NAME,
                 "artifact": safe_name,
-                "summary": (
-                    f"Inferred offline C2 mock schema across {len(routes)} route(s) "
-                    f"and {len(matched_protocol_keys)} protocol key(s)."
-                ),
                 "evidence": {
                     "routes": sorted(routes.keys()),
                     "protocol_keys": sorted(matched_protocol_keys),

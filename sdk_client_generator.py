@@ -581,7 +581,7 @@ def _balanced_ts_delimiters(code: str) -> bool:
 
 
 def _self_check() -> dict[str, Any]:
-    """Validate 34-route Python & TypeScript SDK v3 generation, AST/compile, TS balance, and determinism."""
+    """Validate 35-route Python & TypeScript SDK v3 generation, AST/compile, TS balance, and determinism."""
     spec = openapi_spec.build_openapi_spec()
     routes = sorted((spec.get("paths") or {}).keys())
     schemas = sorted(((spec.get("components") or {}).get("schemas") or {}).keys())
@@ -625,6 +625,7 @@ def _self_check() -> dict[str, Any]:
         '"/ml-scan"',
         '"/evm-scan"',
         '"/auto-deep"',
+        '"/email-scan"',
     )
     ts_required = (
         "export class ToolGraphClient {",
@@ -641,6 +642,7 @@ def _self_check() -> dict[str, Any]:
         '"/ml-scan"',
         '"/evm-scan"',
         '"/auto-deep"',
+        '"/email-scan"',
     )
     missing_py_symbols = [tok for tok in py_required if tok not in py_code]
     missing_ts_symbols = [tok for tok in ts_required if tok not in ts_code]
@@ -648,7 +650,7 @@ def _self_check() -> dict[str, Any]:
     pii_clean = re.search(r"[A-Za-z]:[/\\]Users[/\\]", py_code + ts_code) is None
 
     passed = (
-        len(routes) >= 34
+        len(routes) >= 35
         and py_det
         and ts_det
         and py_ast_ok

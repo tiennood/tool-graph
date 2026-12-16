@@ -20,7 +20,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `68/68` rules) & Proof-Carrying Verdicts (`pcv-prove`, `23.9 ms`)**: proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), Authority Isolation, and per-verdict `evasion_k` optimality + Ed25519 signature |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v8 (`GET /ui`, 12 tabs)** + **34-Route OpenAPI 3.1.0 & Py/TS SDK v3** + **30-Tool MCP `2024-11-05`** + **Campaign Correlator (`0.50 ms`) & Evasion Audit (`130 µs`)** |
+| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v8 (`GET /ui`, 12 tabs)** + **35-Route OpenAPI 3.1.0 & Py/TS SDK v3** + **31-Tool MCP `2024-11-05`** + **Campaign Correlator (`0.50 ms`) & Evasion Audit (`130 µs`)** |
 
 ---
 
@@ -176,7 +176,7 @@ python entrypoint.py export-all ./envelope.json --out-dir ./exchange_bundle
 python entrypoint.py otel-export ./envelope.json --out ./trace.otlp.json
 python entrypoint.py sarif-diff ./baseline.sarif ./candidate.sarif --out ./sarif_diff.json
 
-# v6.1.0 Omni-Artifact zero-config deep router (files, dirs, IaC/CI-CD, AI/ML models, Smart Contracts/EVM, Email/Phishing, URLs, domains, IPs), Web/Net + Rust `ripgrep`/`fd`, PCVs & diff
+# v6.2.0 Omni-Artifact zero-config deep router (files, dirs, IaC/CI-CD, AI/ML models, Smart Contracts/EVM, Email/Phishing, URLs, domains, IPs), Web/Net + Rust `ripgrep`/`fd`, PCVs & diff
 python entrypoint.py auto-deep ./any_artifact_or_dir --budget-s 15 --sign-pack
 python entrypoint.py iac-scan ./Dockerfile
 python entrypoint.py ml-scan ./model.pt
@@ -256,7 +256,7 @@ python entrypoint.py threat-graph --format mermaid
 python entrypoint.py drift-check
 python entrypoint.py recalibrate-drifted
 
-# Run unified CI/PR zero-drift regression gate (ruff + cost_model + Z3 + PII + hot-path)
+# Run unified CI/PR zero-drift regression gate (ruff + cost_model + Z3 + PII + hot-path + fusion_parity)
 python entrypoint.py bench-gate
 
 # Scaffold & AST-validate a community plugin
@@ -292,7 +292,7 @@ assert verify_evidence_bundle(bundle)["valid"] is True
 
 ### 5. MCP Server Mode (`2024-11-05` JSON-RPC 2.0)
 
-`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 30-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `coalition_core`, `policy_equiv`, `synth_policy`, `dag_mincut`, `dag_dominators`, `scan_deep`, `apk_core_inspect`, `apkid_detect`, `magika_verify`, `scan_container_oci`, `scan_package_ecosystem`, `auto_deep_scan`, `prove_verdict_pcv`, `unpack_ram_blobs`, `deobf_unicorn_z3`, `analyze_kernel_pcap`, `devirt_vm_handlers`, `rewb_web_scan`, `rewb_net_recon`, `rewb_iac_scan`, `rewb_ml_scan`, `rewb_evm_scan`, `rewb_auto_deep`):
+`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 31-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `coalition_core`, `policy_equiv`, `synth_policy`, `dag_mincut`, `dag_dominators`, `scan_deep`, `apk_core_inspect`, `apkid_detect`, `magika_verify`, `scan_container_oci`, `scan_package_ecosystem`, `auto_deep_scan`, `prove_verdict_pcv`, `unpack_ram_blobs`, `deobf_unicorn_z3`, `analyze_kernel_pcap`, `devirt_vm_handlers`, `rewb_web_scan`, `rewb_net_recon`, `rewb_iac_scan`, `rewb_ml_scan`, `rewb_evm_scan`, `rewb_auto_deep`, `rewb_email_scan`):
 
 ```bash
 python entrypoint.py mcp-stdio

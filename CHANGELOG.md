@@ -5,6 +5,22 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.2.0] - 2026-12-16
+
+### Added
+- **Permanent `fusion_parity` Gate #6 (`benchmark_gate.py`)**: Statically extracts every rule and prefix predicate from `convergent_apk_fusion.py` and verifies every single predicate is emitted in production analyzer code (outside `_self_check`), permanently preventing phantom kill-chain predicates (`6/6` gates).
+- **Email & Phishing API / MCP / Explorer Parity (`mcp_server_stdio.py`, `warm_daemon.py`, `openapi_spec.py`, `sdk_client_generator.py`, `live_explorer_ui.py`)**: Added `rewb_email_scan` (**31 MCP tools**, `SERVER_VERSION = "6.2.0"`), Bearer-authenticated `POST /email-scan` (**35 routes**, `DEFAULT_API_VERSION = "6.2.0"`, `35/35` Python/TypeScript SDK parity), and Explorer v8 `68/68` Z3 badge + Tab 12 `/email-scan` & omni-endpoint support.
+- **Deterministic Network & Web Predicates (`ip_domain_recon_analyzer.py`, `web_url_surface_analyzer.py`)**: Added real deterministic emitters for `net.dns.dangling_cname_or_takeover`, `net.tls.rogue_ja3_or_mismatched_sni`, `web.url.ssrf_or_internal_target`, and `web.crawl.hidden_js_endpoint`, plus offline-safe `run_httpx_probe()` and `run_nuclei_scan()` (`skipped_offline` by default).
+- **Verification**: `verify_wave66.py` added to `run_suite.py` (**92/92 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `68/68` Z3 rules proved, `6/6` `benchmark_gate.py` gates including `fusion_parity`).
+
+### Fixed
+- **ML Model Supply-Chain Parsing (`ml_model_supplychain_analyzer.py`)**: Opened `.pt`/`.pth`/`.ckpt` PyTorch ZIPs directly on disk (capping only individual `.pkl` member reads instead of truncating the outer ZIP at 16 MB), read exact SafeTensors 8-byte header lengths up to 64 MB, and fixed Pickle Protocol-4 `MEMOIZE` index desync + `BINUNICODE8` stack tracking.
+- **Universal Router Precedence & Magic-First Classification (`universal_artifact_router.py`, `ip_domain_recon_analyzer.py`)**: Routed bare domains to network only when `not Path(raw_target).exists()`, expanded the non-domain local file extension deny-list (35+ extensions), prioritized executable/container magic bytes (`MZ`/`PE`, `\x7fELF`, Mach-O, ZIP/APK, WASM, GGUF, Pickle) before text extensions so renamed PE/ELF binaries cannot bypass native analysis and ASCII Python `.pth` hooks route to `source_code`, and preserved `message`/`swc` fields in `_finding_to_dict()`.
+- **Live `tlsx` CLI Flag Conflict (`ip_domain_recon_analyzer.py`)**: Removed conflicting `-san`/`-cn` flags from `tlsx` invocation (`-json` already includes SAN/CN).
+- **Concolic & Fusion Wiring (`concolic_c2_protocol_fuzzer.py`, `convergent_apk_fusion.py`, `deep_budget_orchestrator.py`)**: Emitted standard `"rule"`/`"message"` keys in `concolic_c2_protocol_fuzzer.py`, normalized `"rule_id"`/`"summary"` fallbacks in fusion/orchestrator, and fixed `"cfg.wl2."` -> `"attribution.cfg."` + `"concolic.trigger."` fusion trigger prefixes.
+- **Analyzer Precision Hardening (`smart_contract_evm_analyzer.py`, `email_phishing_forensics.py`, `iac_cicd_supplychain_analyzer.py`)**: Stripped Vyper `#` comments and Solidity/Vyper string literals, bounded reentrancy per function block, stopped EVM opcode scanning at `0xFE`/CBOR metadata; added `re.IGNORECASE` URL matching, scanned inline HTML/text parts with `filename=`, and aligned `Return-Path` by registrable parent domain; stripped YAML/Dockerfile/Terraform `#` comments, scoped Terraform `0.0.0.0/0` to `ingress` blocks, and checked Dockerfile `USER` after the final `FROM` stage.
+- **Suite Cache Soundness (`run_suite.py`)**: Hashed shared config/ledger/plugin/YARA inputs, `REWB_*` environment variables, and `_EXTRA_DYNAMIC_DEPS` dynamic-loader edges into `compute_check_hash()`.
+
 ## [6.1.0] - 2026-12-16
 
 ### Added

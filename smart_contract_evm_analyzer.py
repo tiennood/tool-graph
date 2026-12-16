@@ -104,25 +104,113 @@ def classify_evm_artifact(path: str | Path, *, content: str | None = None) -> st
     return "not_evm"
 
 
-def _strip_comments(source: str) -> str:
-    no_block = re.sub(r"/\*[\s\S]*?\*/", " ", source)
-    return re.sub(r"//[^\n]*", "", no_block)
+def _strip_comments_and_strings(source: str, *, kind: str = "solidity") -> str:
+    """Strip comments (including Vyper `#`) and string literal contents in lexical order."""
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    is_vyper = kind == "vyper"
+
+    while i < n:
+        ch = source[i]
+        nxt = source[i + 1] if i + 1 < n else ""
+
+        # Block comment /* ... */ (Solidity)
+        if not is_vyper and ch == "/" and nxt == "*":
+            end = source.find("*/", i + 2)
+            if end == -1:
+                out.append("\n" * source[i:].count("\n"))
+                break
+            out.append("\n" * source[i : end + 2].count("\n") or " ")
+            i = end + 2
+            continue
+
+        # Line comment // ... (Solidity) or # ... (Vyper)
+        if (not is_vyper and ch == "/" and nxt == "/") or (is_vyper and ch == "#"):
+            nl = source.find("\n", i)
+            if nl == -1:
+                break
+            out.append("\n")
+            i = nl + 1
+            continue
+
+        # Triple-quoted string (Vyper)
+        if is_vyper and source[i : i + 3] in ('"""', "'''"):
+            quote3 = source[i : i + 3]
+            end = source.find(quote3, i + 3)
+            if end == -1:
+                out.append('""')
+                break
+            out.append('""' + ("\n" * source[i : end + 3].count("\n")))
+            i = end + 3
+            continue
+
+        # Single/double-quoted string literal (Solidity & Vyper)
+        if ch in ('"', "'"):
+            quote = ch
+            j = i + 1
+            while j < n:
+                c = source[j]
+                if c == "\\":
+                    j += 2
+                    continue
+                if c == quote:
+                    j += 1
+                    break
+                if c == "\n":
+                    break
+                j += 1
+            out.append(quote + quote)
+            i = j
+            continue
+
+        out.append(ch)
+        i += 1
+
+    return "".join(out)
 
 
-def _has_reentrancy_pattern(source: str) -> bool:
-    """Detect external value call followed by state mutation in the same function/window."""
+_FN_BOUNDARY_RE = re.compile(
+    r"\b(?:function|def|receive|fallback|constructor)\b|@(?:external|internal|view|pure|payable)\b"
+)
+
+
+def _has_reentrancy_pattern(source: str, *, kind: str = "solidity") -> bool:
+    """Detect external value call followed by state mutation within the same function block."""
     for m in _EXT_CALL_RE.finditer(source):
-        # Scan up to next function/def boundary or 600 chars after external call
-        tail = source[m.end() : m.end() + 600]
-        next_fn = re.search(r"\b(?:function|def)\s+\w+", tail)
-        window = tail[: next_fn.start()] if next_fn else tail
+        tail = source[m.end() : m.end() + 2000]
+        if kind == "solidity":
+            depth = m.group(0).count("{") - m.group(0).count("}")
+            end_idx = len(tail)
+            for idx, ch in enumerate(tail):
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth < 0:
+                        end_idx = idx
+                        break
+            window = tail[:end_idx]
+        else:
+            window = tail[:600]
+
+        next_fn = _FN_BOUNDARY_RE.search(window)
+        if next_fn is not None:
+            window = window[: next_fn.start()]
         if _STATE_WRITE_RE.search(window):
             return True
     return False
 
 
+_CBOR_METADATA_MARKERS: tuple[bytes, ...] = (
+    b"\xa2\x64ipfs\x58\x22",  # a264697066735822 (Solidity >=0.6 IPFS CBOR metadata)
+    b"\xa1\x65bzzr0",         # a165627a7a7230 (Solidity 0.4/0.5 Swarm bzzr0 metadata)
+    b"\xa1\x65bzzr1",         # a165627a7a7231 (Solidity 0.5 Swarm bzzr1 metadata)
+)
+
+
 def _scan_evm_bytecode_opcodes(raw_hex_or_bytes: str | bytes) -> set[int]:
-    """Walk EVM bytecode skipping PUSH1..PUSH32 immediates and return observed opcodes."""
+    """Walk EVM bytecode skipping PUSH1..PUSH32 immediates, stopping at INVALID (0xFE) or CBOR metadata."""
     if isinstance(raw_hex_or_bytes, str):
         cleaned = raw_hex_or_bytes.strip()
         if cleaned.lower().startswith("0x"):
@@ -134,11 +222,20 @@ def _scan_evm_bytecode_opcodes(raw_hex_or_bytes: str | bytes) -> set[int]:
     else:
         code = raw_hex_or_bytes
 
+    cut = len(code)
+    for marker in _CBOR_METADATA_MARKERS:
+        idx = code.find(marker)
+        if idx != -1 and idx < cut:
+            cut = idx
+    code = code[:cut]
+
     ops: set[int] = set()
     i = 0
     n = len(code)
     while i < n:
         op = code[i]
+        if op == 0xFE:  # INVALID — stop before appended data/metadata
+            break
         ops.add(op)
         if 0x60 <= op <= 0x7F:  # PUSH1..PUSH32
             i += 1 + (op - 0x5F)
@@ -167,8 +264,8 @@ def analyze_evm_text(
     findings: list[dict[str, Any]] = []
 
     if kind in ("solidity", "vyper"):
-        clean_src = _strip_comments(text)
-        if _has_reentrancy_pattern(clean_src):
+        clean_src = _strip_comments_and_strings(text, kind=kind)
+        if _has_reentrancy_pattern(clean_src, kind=kind):
             findings.append({
                 "rule": "evm.sol.reentrancy_external_call_before_state",
                 "severity": "high",
@@ -366,6 +463,37 @@ contract SafeVault {
         "evm.sol.selfdestruct_or_arbitrary_suicide",
         "evm.sol.tx_origin_auth_bypass",
     ], evm_rules
+
+    # Regression checks: Vyper # comment, Solidity string literal, cross-function receive(), EVM 0xFE/CBOR
+    vyper_comment_only = "# @version ^0.3.9\n# selfdestruct(msg.sender) tx.origin == owner\n@external\ndef ping() -> bool:\n    return True\n"
+    assert analyze_evm_text(vyper_comment_only, kind="vyper", artifact_name="Clean.vy")["findings"] == []
+
+    sol_string_only = (
+        'pragma solidity ^0.8.20;\n'
+        'contract Msg {\n'
+        '    string public note = "selfdestruct(to); require(tx.origin == owner); impl.delegatecall(d);";\n'
+        '}\n'
+    )
+    assert analyze_evm_text(sol_string_only, kind="solidity", artifact_name="Msg.sol")["findings"] == []
+
+    sol_separate_receive = (
+        "pragma solidity ^0.8.20;\n"
+        "contract Split {\n"
+        "    mapping(address => uint256) public balances;\n"
+        "    function sendOut(address payable to, uint256 amt) external {\n"
+        '        (bool ok, ) = to.call{value: amt}("");\n'
+        "        require(ok);\n"
+        "    }\n"
+        "    receive() external payable {\n"
+        "        balances[msg.sender] += msg.value;\n"
+        "    }\n"
+        "}\n"
+    )
+    assert analyze_evm_text(sol_separate_receive, kind="solidity", artifact_name="Split.sol")["findings"] == []
+
+    # Clean bytecode followed by 0xFE INVALID and Solidity CBOR metadata containing 0xF4/0xFF
+    assert analyze_evm_text("0x600000fea264697066735822f4ff3214", kind="evm_bytecode", artifact_name="cbor.evm")["findings"] == []
+    assert analyze_evm_text("0x600000a264697066735822f4ff", kind="evm_bytecode", artifact_name="cbor2.evm")["findings"] == []
 
     payload = {
         "self_check": "PASS",

@@ -55,12 +55,28 @@ _DOMAIN_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$"
 _TLD_RE = re.compile(r"^(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{2,59})$")
 
 _FILE_LIKE_EXTS = frozenset({
-    "apk", "bin", "csv", "db", "deb", "dll", "doc", "docx", "dylib", "elf", "eml",
-    "evtx", "exe", "gif", "gz", "jar", "jpg", "jpeg", "js", "json", "jsonl", "lnk",
-    "md", "msi", "nupkg", "pcap", "pcapng", "pdf", "png", "pptx", "ps1", "py", "rtf",
-    "sarif", "sh", "so", "sqlite", "tar", "toml", "tsv", "txt", "vsix", "wasm",
-    "webp", "whl", "xapk", "xlsx", "xml", "xz", "yaml", "yml", "zip", "zst",
+    "ai", "apk", "bin", "cc", "cfg", "ckpt", "cpp", "crx", "csv", "db", "deb", "dll",
+    "doc", "docm", "docx", "dylib", "elf", "eml", "env", "evm", "evtx", "exe", "fw",
+    "gguf", "gif", "go", "gz", "img", "ini", "jar", "jpg", "jpeg", "js", "json", "jsonl",
+    "lnk", "md", "mht", "mhtml", "ml", "msi", "nupkg", "onnx", "pcap", "pcapng", "pdf",
+    "php", "pkl", "pl", "pm", "png", "pptx", "ps1", "pt", "pth", "py", "rb", "rom", "rs",
+    "rtf", "safetensors", "sarif", "sh", "so", "sol", "sql", "sqlite", "sys", "tar",
+    "tf", "tgz", "toml", "ts", "tsv", "txt", "vsix", "vy", "wasm", "webp", "whl", "xapk",
+    "xlsx", "xml", "xz", "yaml", "yml", "zip", "zst",
 })
+
+_DANGLING_CNAME_SUFFIXES: tuple[str, ...] = (
+    ".github.io",
+    ".herokuapp.com",
+    ".s3.amazonaws.com",
+    ".azurewebsites.net",
+    ".cloudfront.net",
+    ".pantheonsite.io",
+    ".surge.sh",
+    ".bitbucket.io",
+    ".ghost.io",
+    ".zendesk.com",
+)
 
 _HIGH_ABUSE_TLDS = frozenset({
     "tk", "ml", "ga", "cf", "gq", "top", "xyz", "icu", "buzz", "click", "onion",
@@ -250,7 +266,7 @@ def run_tlsx_probe(
     started = time.perf_counter()
     try:
         proc = subprocess.run(
-            [bin_path, "-u", host, "-silent", "-json", "-san", "-cn", "-jarm", "-ja3", "-tls-version", "-cipher"],
+            [bin_path, "-u", host, "-silent", "-json", "-jarm", "-ja3", "-tls-version", "-cipher"],
             capture_output=True,
             text=True,
             timeout=timeout_s,
@@ -546,6 +562,70 @@ def analyze_dns_records(
                 "has_dmarc": has_dmarc,
             },
         })
+
+    # 5. Dangling CNAME / subdomain takeover check
+    raw_cnames = rec_map.get("CNAME") or rec_map.get("cname") or []
+    cname_list = [str(c).strip().lower().rstrip(".") for c in raw_cnames if str(c).strip()]
+    status_code = str(rec_map.get("status_code") or "").strip().upper()
+    dangling_targets = [
+        c for c in cname_list if any(c.endswith(sfx) for sfx in _DANGLING_CNAME_SUFFIXES)
+    ]
+    if dangling_targets and (not a_records or status_code == "NXDOMAIN" or bool(rec_map.get("dangling"))):
+        findings.append({
+            "rule": "net.dns.dangling_cname_or_takeover",
+            "severity": "high",
+            "mitre": ["T1584.001"],
+            "message": f"Dangling CNAME takeover surface on {host[:64]} -> {dangling_targets[0]}",
+            "evidence": {
+                "cnames": dangling_targets[:5],
+                "a_count": len(a_records),
+                "status_code": status_code or "UNRESOLVED",
+            },
+        })
+
+    # 6. TLS SAN/CN SNI mismatch or rogue JA3/JARM check
+    tls_meta: Mapping[str, Any] = (
+        rec_map["tls"]
+        if isinstance(rec_map.get("tls"), Mapping)
+        else (tlsx_probe.get("tls") if isinstance(tlsx_probe.get("tls"), Mapping) else {})
+    )
+    if tls_meta:
+        tls_reasons: list[str] = []
+        if tls_meta.get("mismatched") is True:
+            tls_reasons.append("sni_mismatched")
+        if tls_meta.get("self_signed") is True:
+            tls_reasons.append("self_signed_tls")
+        if tls_meta.get("rogue_ja3") is True or tls_meta.get("rogue_jarm") is True:
+            tls_reasons.append("rogue_ja3_or_jarm")
+
+        cert_names: list[str] = []
+        raw_san = tls_meta.get("subject_an") or tls_meta.get("san")
+        if isinstance(raw_san, list):
+            cert_names.extend(str(n).strip().lower().rstrip(".") for n in raw_san if str(n).strip())
+        raw_cn = tls_meta.get("subject_cn") or tls_meta.get("cn")
+        if isinstance(raw_cn, str) and raw_cn.strip():
+            cert_names.append(raw_cn.strip().lower().rstrip("."))
+        if cert_names and host:
+            matched_host = any(
+                cn == host or (cn.startswith("*.") and host.endswith(cn[1:]) and host.count(".") == cn.count("."))
+                for cn in cert_names
+            )
+            if not matched_host and "sni_mismatched" not in tls_reasons:
+                tls_reasons.append("san_cn_mismatch")
+
+        if tls_reasons:
+            findings.append({
+                "rule": "net.tls.rogue_ja3_or_mismatched_sni",
+                "severity": "high",
+                "mitre": ["T1573.002"],
+                "message": f"Rogue TLS / SNI mismatch on {host[:64]}: {', '.join(tls_reasons)}",
+                "evidence": {
+                    "reasons": tls_reasons,
+                    "subject_cn": tls_meta.get("subject_cn"),
+                    "ja3s": tls_meta.get("ja3s"),
+                    "jarm_hash": tls_meta.get("jarm_hash"),
+                },
+            })
 
     return {
         "schema": SCHEMA_VERSION,

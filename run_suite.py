@@ -35,6 +35,27 @@ _SKIP_DIRS = frozenset({
     ".git", "__pycache__", "vendor", ".rewb_state", ".venv", "venv",
     "node_modules", "_twins", "build", "dist", ".ruff_cache", ".mypy_cache",
 })
+_EXTRA_DYNAMIC_DEPS: dict[str, tuple[str, ...]] = {
+    "plugin_loader.py": ("inproc_tools.py",),
+    "workspace_sept_deep_scanner.py": (
+        "magika_content_verifier.py",
+        "package_ecosystem_deep_scanner.py",
+        "oci_container_layer_scanner.py",
+        "apk_native_so_analyzer.py",
+    ),
+    "warm_daemon.py": ("inproc_tools.py", "native_accelerators.py", "yara_builtin_rules.py"),
+    "content_cas.py": ("models.py", "domain_types.py"),
+    "online_adaptation.py": ("models.py", "domain_types.py"),
+}
+_SHARED_CONFIG_FILES: tuple[str, ...] = (
+    "rewb_config.toml",
+    "pyproject.toml",
+    "latency_ledger.jsonl",
+)
+_SHARED_CONFIG_GLOBS: tuple[tuple[str, str], ...] = (
+    ("plugins", "*.toml"),
+    ("rules/yara", "*.yar"),
+)
 _file_ast_cache: dict[str, dict] = {}
 _file_hash_cache: dict[Path, str] = {}
 SAMPLES = TMP / "rg_samples"
@@ -230,6 +251,8 @@ SUITE = [
     ("verify_wave64.py", []),
     # Wave 65 (v6.1.0): Email/Phishing Forensics Surface, 68/68 Z3 & 91/91 Suite.
     ("verify_wave65.py", []),
+    # Wave 66 (v6.2.0): Hardening Wave -- All 6 P0 + 14 P1 Fixes, Permanent fusion_parity Gate #6 & 92/92 Suite.
+    ("verify_wave66.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
@@ -382,6 +405,10 @@ def _direct_deps_rel(
             if cand in local_py:
                 deps.add(cand)
 
+    for extra in _EXTRA_DYNAMIC_DEPS.get(rel_path, ()):
+        if extra in local_py:
+            deps.add(extra)
+
     deps.discard(rel_path)
     return digest, sorted(deps)
 
@@ -450,6 +477,28 @@ def compute_runner_logic_hash(runner_path: Path | None = None) -> str:
     return hashlib.sha256(dumped.encode()).hexdigest()
 
 
+def compute_shared_inputs_hash(root: Path = HERE) -> str:
+    """Hash shared config/data files and REWB_* env vars (excluding REWB_SUITE_CACHE)."""
+    root_res = root.resolve()
+    h = hashlib.sha256()
+    for rel in _SHARED_CONFIG_FILES:
+        p = root_res / rel
+        if p.is_file():
+            h.update(f"cfg:{rel}:{hashlib.sha256(p.read_bytes()).hexdigest()}\0".encode())
+    for sub_dir, pattern in _SHARED_CONFIG_GLOBS:
+        d = root_res / sub_dir
+        if d.is_dir():
+            for p in sorted(d.glob(pattern)):
+                if p.is_file():
+                    rel = p.relative_to(root_res).as_posix()
+                    h.update(f"cfg:{rel}:{hashlib.sha256(p.read_bytes()).hexdigest()}\0".encode())
+    for item in sorted(
+        f"{k}={v}" for k, v in os.environ.items() if k.startswith("REWB_") and k != "REWB_SUITE_CACHE"
+    ):
+        h.update(f"env:{item}\0".encode())
+    return h.hexdigest()
+
+
 def compute_check_hash(
     name: str,
     args: list[str],
@@ -458,9 +507,10 @@ def compute_check_hash(
     _local_py: set[str] | None = None,
     _run_hashes: dict[Path, str] | None = None,
     _runner_digest: str | None = None,
+    _shared_digest: str | None = None,
     _ast_dirty: list[bool] | None = None,
 ) -> str:
-    """Compute SHA-256 over check script, transitive local .py closure, args, runner AST logic, and Python version."""
+    """Compute SHA-256 over check script, transitive local .py closure, shared config/env, args, runner AST logic, and Python version."""
     h = hashlib.sha256()
     h.update(f"py:{sys.version}\0".encode())
     root_res = root.resolve()
@@ -471,6 +521,8 @@ def compute_check_hash(
         if os.path.isfile(runner_path):
             runner_digest = compute_runner_logic_hash(runner_path)
             h.update(f"runner:{runner_digest}\0".encode())
+    shared_digest = _shared_digest if _shared_digest is not None else compute_shared_inputs_hash(root_res)
+    h.update(f"shared:{shared_digest}\0".encode())
     h.update(f"check:{name}\0".encode())
     for arg in args:
         h.update(f"arg:{arg}\0".encode())
@@ -689,6 +741,7 @@ def main(argv: list[str]) -> int:
     _file_hash_cache.clear()
     local_py = _index_local_py(HERE)
     runner_digest = compute_runner_logic_hash(Path(__file__).resolve())
+    shared_digest = compute_shared_inputs_hash(HERE)
     ast_dirty = [False]
     digests = [
         compute_check_hash(
@@ -698,6 +751,7 @@ def main(argv: list[str]) -> int:
             _local_py=local_py,
             _run_hashes=_file_hash_cache,
             _runner_digest=runner_digest,
+            _shared_digest=shared_digest,
             _ast_dirty=ast_dirty,
         )
         for n, a in selected

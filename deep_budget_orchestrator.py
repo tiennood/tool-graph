@@ -56,9 +56,9 @@ _CONVERGENT_ASKS: dict[str, tuple[tuple[str, str], ...]] = {
 
 def _normalize_finding(item: Any) -> dict[str, Any] | None:
     if isinstance(item, dict):
-        rule = str(item.get("rule") or "").strip()
+        rule = str(item.get("rule") or item.get("rule_id") or "").strip()
         severity = str(item.get("severity") or "info").strip().lower()
-        message = str(item.get("message") or "").strip()
+        message = str(item.get("message") or item.get("summary") or "").strip()
         if not rule:
             return None
         if severity not in ("high", "medium", "low", "info"):
@@ -738,13 +738,13 @@ def run_deep_scan(
             "predicted_p90_s": round(est_p90, 6) if est_p90 is not None else None,
         })
 
-    # Cross-branch Convergent Fusion Stage (16-branch 15-layer fusion -> 48/48 Z3 rules).
-    has_cross_domain_trigger = any(
+    # Cross-branch Convergent Fusion Stage (68/68 Z3 rules; run on APK or whenever any findings exist).
+    has_cross_domain_trigger = bool(collected_findings) and any(
         f["rule"] == "content.magika.executable_masquerade"
-        or f["rule"].startswith(("vm.devirt.", "concolic.c2.", "cfg.wl2."))
+        or f["rule"].startswith(("vm.devirt.", "concolic.c2.", "concolic.trigger.", "attribution.cfg."))
         for f in collected_findings
     )
-    if domain == "apk" or has_cross_domain_trigger:
+    if domain == "apk" or has_cross_domain_trigger or bool(collected_findings):
         t_fus = time.perf_counter()
         apk_fused = _invoke_apk_fusion(_dedup_findings(collected_findings), apk_core=apk_core_doc)
         fus_ms = (time.perf_counter() - t_fus) * 1000.0

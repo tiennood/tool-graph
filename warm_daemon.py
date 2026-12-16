@@ -1059,6 +1059,21 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if self.path == "/email-scan":
+            try:
+                import email_phishing_forensics  # noqa: PLC0415
+
+                raw_path = body.get("path") or body.get("target")
+                if not isinstance(raw_path, str) or not raw_path.strip():
+                    self._send_json(400, {"error": "missing required non-empty 'path' field"})
+                    return
+                out = email_phishing_forensics.analyze_email_artifact(raw_path.strip())
+                self._send_json(200, out)
+            except (TypeError, ValueError, FileNotFoundError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         if self.path == "/auto-deep":
             try:
                 import universal_artifact_router  # noqa: PLC0415

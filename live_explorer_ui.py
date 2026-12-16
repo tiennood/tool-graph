@@ -424,25 +424,29 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
 
   <section id="tab-iac_ml_supplychain" class="tab">
     <div class="row">
-      <input id="iacMlPath" class="grow" type="text" placeholder="Path to Dockerfile, main.tf, k8s.yaml, workflow.yml, or AI/ML model (.pt/.gguf/.onnx/.safetensors)">
+      <input id="iacMlPath" class="grow" type="text" placeholder="Path to Dockerfile, main.tf, k8s.yaml, workflow.yml, .pt/.gguf/.onnx/.safetensors, .sol/.vy/.evm, or .eml/.mhtml">
       <label><input id="iacUseTrivy" type="checkbox"> use_trivy</label>
-      <button id="btnIacScan" class="primary">Run IaC / CI-CD Scan (/iac-scan)</button>
-      <span class="pill ok">Z3 Formal Proof: 62/62 Rules</span>
+      <button id="btnIacScan" class="primary">IaC (/iac-scan)</button>
+      <button id="btnMlScan">AI/ML (/ml-scan)</button>
+      <button id="btnEvmScan">EVM (/evm-scan)</button>
+      <button id="btnEmailScan">Email (/email-scan)</button>
+      <button id="btnAutoDeep">Omni (/auto-deep)</button>
+      <span class="pill ok">Z3 Formal Proof: 68/68 Rules</span>
     </div>
     <div id="iacMlErr" class="err"></div>
     <div id="iacMlCards" class="grid"></div>
-    <div class="section-title">IaC / CI-CD &amp; AI/ML Model Supply-Chain Kill-Chain Matrix (62/62 Z3 Proved)</div>
+    <div class="section-title">Omni Supply-Chain, AI/ML, EVM &amp; Email Kill-Chain Matrix (62/62 -&gt; 68/68 Z3 Proved)</div>
     <table>
       <thead><tr><th>Kill-Chain Rule</th><th>Surface</th><th>Mechanism</th><th>Mode</th></tr></thead>
       <tbody id="iacMlMatrixRows"></tbody>
     </table>
-    <div class="section-title">IaC / Supply-Chain Findings</div>
+    <div class="section-title">Supply-Chain / Omni Findings</div>
     <table>
       <thead><tr><th>Severity</th><th>Rule</th><th>Message</th><th>Evidence</th></tr></thead>
       <tbody id="iacMlFindings"></tbody>
     </table>
-    <div class="section-title">Raw Response (/iac-scan)</div>
-    <pre id="iacMlPre">(enter a Dockerfile, Terraform, K8s manifest, or GitHub Actions workflow path and click Run IaC / CI-CD Scan)</pre>
+    <div class="section-title">Raw Response (/iac-scan | /ml-scan | /evm-scan | /email-scan | /auto-deep)</div>
+    <pre id="iacMlPre">(enter a file, contract, email, model, or target path and select an endpoint)</pre>
   </section>
 </main>
 
@@ -1313,26 +1317,36 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
   }
   renderIacMlMatrix();
 
-  document.getElementById("btnIacScan").addEventListener("click", async () => {
+  async function runOmniSupplyProbe(endpoint, modeLabel){
     const err = document.getElementById("iacMlErr");
     err.textContent = "";
-    const path = document.getElementById("iacMlPath").value.trim();
-    if (!path){ err.textContent = "Enter an IaC/CI-CD file path."; return; }
+    const target = document.getElementById("iacMlPath").value.trim();
+    if (!target){ err.textContent = "Enter a target path or URL."; return; }
     const useTrivy = document.getElementById("iacUseTrivy").checked;
+    let bodyObj = {path: target};
+    if (endpoint === "/iac-scan") bodyObj = {path: target, use_trivy: useTrivy};
+    else if (endpoint === "/auto-deep") bodyObj = {target: target, live_network: false};
     try {
-      const res = await api("/iac-scan", {method: "POST", body: JSON.stringify({path: path, use_trivy: useTrivy})});
+      const res = await api(endpoint, {method: "POST", body: JSON.stringify(bodyObj)});
       const cards = document.getElementById("iacMlCards");
       clear(cards);
-      addCard(cards, "Artifact Kind", res.kind || res.artifact_kind || "iac", "info");
-      addCard(cards, "Findings", (res.findings || []).length, (res.findings || []).length > 0 ? "warn" : "ok");
-      addCard(cards, "Trivy Mode", useTrivy ? "ENABLED" : "OFFLINE", useTrivy ? "warn" : "ok");
-      addCard(cards, "Z3 Rules Matrix", "62/62", "ok");
-      renderFindings(document.getElementById("iacMlFindings"), res.findings || []);
+      const findings = Array.isArray(res.findings) ? res.findings : ((res.findings && res.findings.items) || []);
+      addCard(cards, "Surface", res.iac_kind || res.model_kind || res.evm_kind || res.email_kind || res.route_family || modeLabel, "info");
+      addCard(cards, "Findings", findings.length, findings.length > 0 ? "warn" : "ok");
+      addCard(cards, "Endpoint", endpoint, "ok");
+      addCard(cards, "Z3 Rules Matrix", "68/68", "ok");
+      renderFindings(document.getElementById("iacMlFindings"), findings);
       document.getElementById("iacMlPre").textContent = JSON.stringify(res, null, 2);
     } catch (e) {
       err.textContent = e.message;
     }
-  });
+  }
+
+  document.getElementById("btnIacScan").addEventListener("click", () => runOmniSupplyProbe("/iac-scan", "iac"));
+  document.getElementById("btnMlScan").addEventListener("click", () => runOmniSupplyProbe("/ml-scan", "ml"));
+  document.getElementById("btnEvmScan").addEventListener("click", () => runOmniSupplyProbe("/evm-scan", "evm"));
+  document.getElementById("btnEmailScan").addEventListener("click", () => runOmniSupplyProbe("/email-scan", "email"));
+  document.getElementById("btnAutoDeep").addEventListener("click", () => runOmniSupplyProbe("/auto-deep", "auto-deep"));
 })();
 </script>
 </body>
@@ -1372,6 +1386,10 @@ def _run_self_check() -> int:
         "/web-scan",
         "/net-recon",
         "/iac-scan",
+        "/ml-scan",
+        "/evm-scan",
+        "/email-scan",
+        "/auto-deep",
         "web_network",
         "iac_ml_supplychain",
         "killchain.ml.pickle_deserialization_rce",
@@ -1380,6 +1398,7 @@ def _run_self_check() -> int:
         "50/50",
         "54/54",
         "62/62",
+        "68/68",
         "L15",
         *EXTERNAL_ENGINES,
     ):

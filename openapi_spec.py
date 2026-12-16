@@ -14,7 +14,7 @@ import json
 from typing import Any
 
 OPENAPI_VERSION = "3.1.0"
-DEFAULT_API_VERSION = "6.0.0"
+DEFAULT_API_VERSION = "6.2.0"
 DEFAULT_SERVER_URL = "http://127.0.0.1:8765"
 
 _AUTH_REQUIRED: list[dict[str, list[str]]] = [{"bearerAuth": []}]
@@ -310,6 +310,13 @@ def _build_schemas() -> dict[str, Any]:
                 "budget_s": {"type": "number", "default": 15.0},
                 "sign_pack": {"type": "boolean", "default": False},
                 "live_network": {"type": "boolean", "default": False},
+            },
+        },
+        "EmailScanRequest": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {
+                "path": {"type": "string", "description": "Path to RFC 5322 email (.eml) or MIME web archive (.mht/.mhtml) artifact"},
             },
         },
         "GenericObject": {
@@ -694,6 +701,16 @@ def _build_paths() -> dict[str, Any]:
                 "security": _AUTH_REQUIRED,
                 "requestBody": {"required": True, "content": _json_content(_ref("AutoDeepRequest"))},
                 "responses": _auth_responses("Universal auto-deep analysis report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/email-scan": {
+            "post": {
+                "operationId": "postEmailScan",
+                "summary": "Offline RFC 5322 email (.eml) and MIME web archive (.mht/.mhtml) phishing forensics audit",
+                "tags": ["supply-chain"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("EmailScanRequest"))},
+                "responses": _auth_responses("Email phishing forensics report", _json_content(_ref("GenericObject"))),
             }
         },
         "/shutdown": {

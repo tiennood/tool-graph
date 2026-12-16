@@ -1,10 +1,10 @@
 """mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
-`stdin`/`stdout`, exposing 30 native `tool-graph` analysis, attribution,
+`stdin`/`stdout`, exposing 31 native `tool-graph` analysis, attribution,
 policy-SMT, formal-verification, topology, deep-core, PCV, Layers 10-15,
 Web/URL/Network reconnaissance, IaC/CI-CD, AI/ML model, Smart Contract/EVM,
-and Omni Auto-Deep tools:
+Email/Phishing Forensics, and Omni Auto-Deep tools:
   1. `scan_artifact`          -- `entrypoint.analyze`
   2. `shapley_verdict`        -- `shapley_rule_attribution.attribute_verdict_shapley`
   3. `banzhaf_verdict`        -- `banzhaf_power_index.compute_verdict_banzhaf`
@@ -35,6 +35,7 @@ and Omni Auto-Deep tools:
  28. `rewb_ml_scan`           -- `ml_model_supplychain_analyzer.analyze_ml_model_artifact`
  29. `rewb_evm_scan`          -- `smart_contract_evm_analyzer.analyze_evm_artifact`
  30. `rewb_auto_deep`         -- `universal_artifact_router.auto_deep_scan`
+ 31. `rewb_email_scan`        -- `email_phishing_forensics.analyze_email_artifact`
 
 Pure Python standard library + lazy repo module imports only. Zero PII,
 zero hardcoded TOOL_P90 floats, zero hand-tuned weights.
@@ -62,7 +63,7 @@ __all__ = [
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "tool-graph"
-SERVER_VERSION = "6.0.0"
+SERVER_VERSION = "6.2.0"
 
 ERR_PARSE = -32700
 ERR_INVALID_REQUEST = -32600
@@ -476,6 +477,18 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "rewb_email_scan",
+        "description": "Offline RFC 5322 email (.eml) and MIME web archive (.mht/.mhtml) phishing forensics audit.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to .eml, .mht, or .mhtml file on disk."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOL_DEFINITIONS)
@@ -841,6 +854,14 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             live_network=bool(args.get("live_network", False)),
         )
 
+    if name == "rewb_email_scan":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("rewb_email_scan requires non-empty string 'path'")
+        import email_phishing_forensics  # noqa: PLC0415
+
+        return email_phishing_forensics.analyze_email_artifact(path)
+
     raise KeyError(name)
 
 
@@ -940,8 +961,8 @@ def _run_self_check() -> int:
     if not ping_resp or ping_resp.get("result") != {}:
         raise AssertionError(f"bad ping response: {ping_resp}")
     list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    if not list_resp or len(list_resp["result"]["tools"]) != 30:
-        raise AssertionError(f"expected 30 tools, got: {list_resp}")
+    if not list_resp or len(list_resp["result"]["tools"]) != 31:
+        raise AssertionError(f"expected 31 tools, got: {list_resp}")
 
     sample_env = {
         "verdict": {"decision": "block", "reasons": ["pe.injection"]},
@@ -1055,6 +1076,19 @@ def _run_self_check() -> int:
     )
     if not auto_resp or auto_resp["result"]["isError"] is not False:
         raise AssertionError(f"rewb_auto_deep failed: {auto_resp}")
+    email_resp = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 58,
+            "method": "tools/call",
+            "params": {
+                "name": "rewb_email_scan",
+                "arguments": {"path": str(Path(__file__).resolve().parent / "pyproject.toml")},
+            },
+        }
+    )
+    if not email_resp or email_resp["result"]["isError"] is not False:
+        raise AssertionError(f"rewb_email_scan failed: {email_resp}")
 
     bad_method = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 6, "method": "unknown/method"})
     if not bad_method or bad_method["error"]["code"] != ERR_METHOD_NOT_FOUND:

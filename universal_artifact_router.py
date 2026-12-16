@@ -114,22 +114,27 @@ def _finding_to_dict(item: Any, target: Path) -> dict[str, Any] | None:
             "tool": item.tool,
             "rule": item.rule,
             "severity": item.severity,
+            "message": _sanitize_str(str(getattr(item, "message", "") or ""), target),
             "evidence": _sanitize_evidence(item.evidence, target),
             "authority": getattr(item, "authority", "primary") or "primary",
         }
     if isinstance(item, dict):
-        rule = str(item.get("rule") or "")
+        rule = str(item.get("rule") or item.get("rule_id") or "")
         if not rule:
             return None
+        raw_msg = str(item.get("message") or item.get("summary") or "")
         out: dict[str, Any] = {
             "tool": str(item.get("tool") or "unknown"),
             "rule": rule,
             "severity": str(item.get("severity") or "info").lower(),
+            "message": _sanitize_str(raw_msg, target) if raw_msg else "",
             "evidence": _sanitize_evidence(item.get("evidence"), target),
             "authority": str(item.get("authority") or "primary"),
         }
         if item.get("mitre"):
             out["mitre"] = list(item["mitre"])
+        if item.get("swc"):
+            out["swc"] = str(item["swc"])
         return out
     return None
 
@@ -250,10 +255,25 @@ def _classify_iac_target(target: Path) -> str:
         return "not_iac"
 
 
+def _resolve_network_kind(raw_target: str) -> str:
+    """Resolve network target kind; bare domains yield to existing local files/dirs."""
+    net_kind = _classify_network_target(raw_target)
+    if net_kind in {"url", "ipv4", "ipv6"}:
+        return net_kind
+    if net_kind == "domain":
+        try:
+            if Path(raw_target).exists():
+                return "not_network"
+        except OSError:
+            pass
+        return "domain"
+    return "not_network"
+
+
 def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
     """Classify a URL, domain, IP, file, or directory target into a deterministic routing family."""
     raw_target = str(target_path).strip()
-    net_kind = _classify_network_target(raw_target)
+    net_kind = _resolve_network_kind(raw_target)
     if net_kind == "url":
         return (
             "web_url",
@@ -282,30 +302,78 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
     magika_label = str(magika_meta.get("label") or "").lower()
     magika_group = str(magika_meta.get("group") or "").lower()
 
+    is_pe = head.startswith(b"MZ") and (b"PE\x00\x00" in head or ext in _NATIVE_EXTS)
+    is_elf = head.startswith(b"\x7fELF")
+    is_macho = any(head.startswith(m) for m in _MACHO_MAGICS)
+    is_wasm = head.startswith(b"\x00asm")
+    is_gguf = head.startswith(b"GGUF")
+    is_pickle_magic = len(head) >= 2 and head[0] == 0x80 and head[1] in (2, 3, 4, 5)
+    is_zip_magic = head.startswith(b"PK\x03\x04")
+    is_tar_magic = len(head) >= 263 and head[257:262] == b"ustar"
+    is_firmware_magic = any(head.startswith(m) for m in _SQUASHFS_MAGICS) or head.startswith(_UBOOT_MAGIC)
+
     magic_tag = "unknown"
     route_family = "generic"
 
-    if ext == ".apk" or magika_label == "apk":
+    # Stage 1: Strong binary magic bytes FIRST (prevents extension-spoofing bypasses).
+    if is_pe or is_elf or is_macho:
+        route_family = "native_binary"
+        magic_tag = "pe" if is_pe else ("elf" if is_elf else "macho")
+    elif is_wasm:
+        route_family = "wasm"
+        magic_tag = "wasm"
+    elif is_gguf:
+        route_family = "ml_model"
+        magic_tag = "gguf"
+    elif is_pickle_magic:
+        route_family = "ml_model"
+        magic_tag = "pickle"
+    elif is_tar_magic:
+        route_family = "oci_container"
+        magic_tag = "tar"
+    elif is_firmware_magic:
+        route_family = "firmware"
+        magic_tag = "firmware"
+    elif is_zip_magic:
+        if ext == ".apk" or magika_label == "apk":
+            route_family = "apk"
+            magic_tag = "apk_zip"
+        elif ext in _PACKAGE_EXTS:
+            route_family = "package"
+            magic_tag = "zip_package"
+        elif ext in _DOCUMENT_EXTS:
+            route_family = "document"
+            magic_tag = "ooxml"
+        elif ext in {".pt", ".pth", ".ckpt", ".pkl"}:
+            route_family = "ml_model"
+            magic_tag = "pytorch_zip"
+        else:
+            route_family = "generic"
+            magic_tag = "zip"
+    elif head.startswith(b"%PDF-"):
+        route_family = "document"
+        magic_tag = "pdf"
+    # Stage 2: Extension / content-based classification (no conflicting binary magic).
+    elif ext == ".apk" or magika_label == "apk":
         route_family = "apk"
         magic_tag = "apk_zip"
-    elif (
-        name_lower.endswith(".tar.gz")
-        or ext in _OCI_EXTS
-        or (len(head) >= 263 and head[257:262] == b"ustar")
-        or magika_label == "tar"
-    ):
+    elif name_lower.endswith(".tar.gz") or ext in _OCI_EXTS or magika_label == "tar":
         route_family = "oci_container"
         magic_tag = "tar"
     elif ext in _PACKAGE_EXTS:
         route_family = "package"
         magic_tag = "zip_package"
-    elif ext == ".wasm" or head.startswith(b"\x00asm") or magika_label == "wasm":
+    elif ext == ".wasm" or magika_label == "wasm":
         route_family = "wasm"
         magic_tag = "wasm"
-    elif ext in _DOCUMENT_EXTS or head.startswith(b"%PDF-") or magika_label in {"pdf", "docx", "xlsx", "pptx"}:
+    elif ext in _DOCUMENT_EXTS or magika_label in {"pdf", "docx", "xlsx", "pptx"}:
         route_family = "document"
-        magic_tag = "pdf" if head.startswith(b"%PDF-") or ext == ".pdf" else "ooxml"
-    elif ext in _ML_MODEL_EXTS or head.startswith(b"GGUF"):
+        magic_tag = "pdf" if ext == ".pdf" or magika_label == "pdf" else "ooxml"
+    elif ext == ".pth":
+        # Non-ZIP / non-pickle .pth is an ASCII Python startup hook, not a PyTorch checkpoint.
+        route_family = "source_code"
+        magic_tag = "python_pth"
+    elif ext in _ML_MODEL_EXTS:
         ml_kind = _classify_ml_model_target(target)
         route_family = "ml_model"
         magic_tag = ml_kind if ml_kind != "not_ml_model" else ext.lstrip(".") or "ml_model"
@@ -317,29 +385,12 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
         email_kind = _classify_email_target(target)
         route_family = "email_phishing"
         magic_tag = email_kind if email_kind != "not_email" else ext.lstrip(".") or "eml"
-    elif (
-        ext in _FIRMWARE_EXTS
-        or any(head.startswith(m) for m in _SQUASHFS_MAGICS)
-        or head.startswith(_UBOOT_MAGIC)
-    ):
+    elif ext in _FIRMWARE_EXTS:
         route_family = "firmware"
         magic_tag = "firmware"
-    elif (
-        ext in _NATIVE_EXTS
-        or head.startswith(b"MZ")
-        or head.startswith(b"\x7fELF")
-        or any(head.startswith(m) for m in _MACHO_MAGICS)
-        or magika_group == "executable"
-    ):
+    elif ext in _NATIVE_EXTS or magika_group == "executable":
         route_family = "native_binary"
-        if head.startswith(b"MZ"):
-            magic_tag = "pe"
-        elif head.startswith(b"\x7fELF"):
-            magic_tag = "elf"
-        elif any(head.startswith(m) for m in _MACHO_MAGICS):
-            magic_tag = "macho"
-        else:
-            magic_tag = "executable"
+        magic_tag = "executable"
     else:
         iac_kind = _classify_iac_target(target)
         if iac_kind != "not_iac":
@@ -439,6 +490,7 @@ def _compute_verdict(findings: list[dict[str, Any]], budget_s: float) -> dict[st
                 tool=str(item.get("tool") or "universal_router"),
                 rule=str(item.get("rule") or "unknown"),
                 severity=sev,  # type: ignore[arg-type]
+                message=str(item.get("message") or ""),
                 evidence=ev_dict,
             )
         )
@@ -664,7 +716,7 @@ def auto_deep_scan(
     """Unified zero-config deep scanner routing any URL, domain, IP, file, or directory target."""
     t_start = time.perf_counter()
     raw_target = str(target_path).strip()
-    net_kind = _classify_network_target(raw_target)
+    net_kind = _resolve_network_kind(raw_target)
     if net_kind in {"url", "domain", "ipv4", "ipv6"}:
         return _auto_deep_scan_network(
             raw_target,
@@ -1096,6 +1148,15 @@ def _self_check() -> dict[str, Any]:
             b"Verify your session at https://xn--pple-43d.com/login immediately.\r\n"
         )
 
+        # Precedence regression checks: disguised PE as .pdf + ASCII Python .pth
+        disg_pe = root / "disguised_pe.pdf"
+        disg_pe.write_bytes(b"MZ" + b"\x00" * 62 + b"PE\x00\x00")
+        disg_fam, disg_meta, _ = classify_artifact(disg_pe)
+
+        ascii_pth = root / "sitecustomize.pth"
+        ascii_pth.write_text("import os; os.system('id')\n", encoding="utf-8")
+        pth_fam, _, _ = classify_artifact(ascii_pth)
+
         r_wasm = auto_deep_scan(wasm_p, budget_s=5.0)
         r_whl = auto_deep_scan(whl_p, budget_s=5.0)
         r_pdf = auto_deep_scan(pdf_p, budget_s=5.0, sign_pack=True)
@@ -1182,6 +1243,9 @@ def _self_check() -> dict[str, Any]:
                 and not r_ip["execution"].get("live_network", True)
             ),
             "signed_pack_valid": pack_valid,
+            "magic_first_pe_ok": disg_fam == "native_binary" and disg_meta.get("magic") == "pe",
+            "ascii_pth_source_ok": pth_fam == "source_code",
+            "message_preserved_ok": any(bool(f.get("message")) for f in r_pdf["findings"]["items"]),
             "pii_clean": pii_clean,
         }
         return {

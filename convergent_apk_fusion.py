@@ -53,9 +53,9 @@ def _as_finding_dicts(source: Any) -> list[dict[str, Any]]:
             elif isinstance(item, Mapping):
                 out.append(
                     {
-                        "rule": str(item.get("rule") or ""),
+                        "rule": str(item.get("rule") or item.get("rule_id") or ""),
                         "severity": str(item.get("severity") or "info"),
-                        "message": str(item.get("message") or ""),
+                        "message": str(item.get("message") or item.get("summary") or ""),
                         "evidence": dict(item["evidence"]) if isinstance(item.get("evidence"), Mapping) else {},
                     }
                 )

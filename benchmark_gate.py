@@ -29,6 +29,7 @@ from typing import Any
 __all__ = [
     "check_cost_gate",
     "check_formal_gate",
+    "check_fusion_parity_gate",
     "check_hotpath_gate",
     "check_pii_hygiene_gate",
     "check_ruff_gate",
@@ -263,6 +264,83 @@ def check_hotpath_gate() -> dict[str, Any]:
     }
 
 
+_FUSION_EXACT_RE = re.compile(r'"([a-z][a-z0-9_]*\.[a-z0-9_.-]+)"\s+in\s+rules')
+_FUSION_PREFIX_RE = re.compile(r"startswith\(\(([^)]+)\)\)")
+_FUSION_EXCLUDE_PREFIXES = (
+    "verify_",
+    "convergent_",
+    "convergence_",
+    "rule_coverage_",
+    "adversarial_evasion_",
+    "deep_verdict_",
+    "policy_",
+    "verdict_",
+    "shapley_",
+    "banzhaf_",
+)
+
+
+def _strip_self_check_bodies(src: str) -> str:
+    try:
+        tree = ast.parse(src)
+    except SyntaxError:
+        return src
+    lines = src.splitlines()
+    mask = [True] * len(lines)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name in ("_self_check", "self_check"):
+            for ln in range(node.lineno - 1, node.end_lineno or node.lineno):
+                mask[ln] = False
+    return "\n".join(line for line, keep in zip(lines, mask, strict=False) if keep)
+
+
+def check_fusion_parity_gate(repo_dir: str | Path | None = None) -> dict[str, Any]:
+    """Gate 6: every rule/prefix predicate in convergent_apk_fusion.py is emitted by a real prod analyzer."""
+    started = time.perf_counter()
+    root = Path(repo_dir).resolve() if repo_dir is not None else HERE
+    caf_path = root / "convergent_apk_fusion.py"
+    if not caf_path.exists():
+        return {
+            "passed": False,
+            "error": "convergent_apk_fusion.py missing",
+            "predicates_checked": 0,
+            "phantom_predicates": [],
+            "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+        }
+
+    predicates: list[tuple[int, str, str]] = []
+    for idx, line in enumerate(caf_path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+        if line.startswith("def _self_check"):
+            break
+        for m in _FUSION_EXACT_RE.finditer(line):
+            predicates.append((idx, m.group(1), "exact"))
+        for m in _FUSION_PREFIX_RE.finditer(line):
+            for s in re.findall(r'"([^"]+)"', m.group(1)):
+                predicates.append((idx, s, "prefix"))
+
+    prod_texts: dict[str, str] = {}
+    for p in sorted(root.glob("*.py")):
+        if p.name.startswith(_FUSION_EXCLUDE_PREFIXES) or p.name == "benchmark_gate.py":
+            continue
+        prod_texts[p.name] = _strip_self_check_bodies(p.read_text(encoding="utf-8", errors="replace"))
+
+    phantoms: list[dict[str, Any]] = []
+    for ln, rule, kind in predicates:
+        if kind == "exact":
+            found = any((f'"{rule}"' in txt or f"'{rule}'" in txt) for txt in prod_texts.values())
+        else:
+            found = any((f'"{rule}' in txt or f"'{rule}" in txt) for txt in prod_texts.values())
+        if not found:
+            phantoms.append({"line": ln, "rule": rule, "kind": kind})
+
+    return {
+        "passed": len(phantoms) == 0 and len(predicates) > 0,
+        "predicates_checked": len(predicates),
+        "phantom_predicates": phantoms,
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+    }
+
+
 def run_regression_gate(
     *,
     check_ruff: bool = True,
@@ -270,6 +348,7 @@ def run_regression_gate(
     check_cost: bool = True,
     check_pii: bool = True,
     check_hotpath: bool = True,
+    check_fusion_parity: bool = True,
     repo_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Execute all enabled CI/PR regression gates and return a machine-verifiable report."""
@@ -287,6 +366,8 @@ def run_regression_gate(
         gates["pii_hygiene"] = check_pii_hygiene_gate(root)
     if check_hotpath:
         gates["hotpath"] = check_hotpath_gate()
+    if check_fusion_parity:
+        gates["fusion_parity"] = check_fusion_parity_gate(root)
 
     all_passed = bool(gates) and all(g.get("passed") is True for g in gates.values())
     return {
@@ -305,6 +386,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-cost", action="store_true")
     parser.add_argument("--skip-pii", action="store_true")
     parser.add_argument("--skip-hotpath", action="store_true")
+    parser.add_argument("--skip-fusion-parity", action="store_true")
     parser.add_argument("--repo-dir", default=None)
     args = parser.parse_args(argv)
 
@@ -314,6 +396,7 @@ def main(argv: list[str] | None = None) -> int:
         check_cost=not args.skip_cost,
         check_pii=not args.skip_pii,
         check_hotpath=not args.skip_hotpath,
+        check_fusion_parity=not args.skip_fusion_parity,
         repo_dir=args.repo_dir,
     )
     print(json.dumps(report, indent=2, ensure_ascii=False))

@@ -128,13 +128,57 @@ def _is_dangerous_global(mod: str, name: str) -> bool:
     return any(fq.startswith(pref) for pref in _DANGEROUS_MODULE_PREFIXES)
 
 
+_STRING_PUSH_OPS = frozenset({
+    "SHORT_BINUNICODE",
+    "BINUNICODE",
+    "BINUNICODE8",
+    "UNICODE",
+    "STRING",
+    "BINSTRING",
+    "SHORT_BINSTRING",
+})
+_NONSTR_PUSH_OPS = frozenset({
+    "INT",
+    "BININT",
+    "BININT1",
+    "BININT2",
+    "LONG",
+    "LONG1",
+    "LONG4",
+    "FLOAT",
+    "BINFLOAT",
+    "NONE",
+    "NEWTRUE",
+    "NEWFALSE",
+    "EMPTY_DICT",
+    "EMPTY_LIST",
+    "EMPTY_TUPLE",
+    "EMPTY_SET",
+    "BINBYTES",
+    "SHORT_BINBYTES",
+    "BINBYTES8",
+    "BYTEARRAY8",
+    "NEXT_BUFFER",
+    "PERSID",
+    "BINPERSID",
+})
+_MARK_SENTINEL = object()
+
+
+def _pop_to_mark(stack: list[Any]) -> None:
+    while stack:
+        if stack.pop() is _MARK_SENTINEL:
+            return
+
+
 def _scan_pickle_stream(buf: bytes) -> tuple[list[str], list[str], bool]:
     """Static opcode scan via `pickletools.genops` ONLY (zero execution)."""
     dangerous: list[str] = []
     seen_dangerous: set[str] = set()
     gadget_ops: set[str] = set()
-    str_stack: list[str] = []
-    memo: dict[int, str] = {}
+    val_stack: list[Any] = []
+    memo: dict[int, Any] = {}
+    memo_next_id = 0
     parse_error = False
 
     try:
@@ -142,18 +186,52 @@ def _scan_pickle_stream(buf: bytes) -> tuple[list[str], list[str], bool]:
             if idx >= _MAX_PICKLE_OPS:
                 break
             oname = op.name
-            if oname in ("SHORT_BINUNICODE", "BINUNICODE", "UNICODE", "STRING", "BINSTRING", "SHORT_BINSTRING"):
+            if oname in _STRING_PUSH_OPS:
                 sval = arg.decode("latin-1", errors="ignore") if isinstance(arg, bytes) else str(arg)
-                str_stack.append(sval)
-                if len(str_stack) > 64:
-                    del str_stack[:32]
-            elif oname in ("PUT", "BINPUT", "LONG_BINPUT") and str_stack and isinstance(arg, int):
-                memo[arg] = str_stack[-1]
-            elif oname == "MEMOIZE" and str_stack:
-                memo[len(memo)] = str_stack[-1]
-            elif oname in ("GET", "BINGET", "LONG_BINGET") and isinstance(arg, int) and arg in memo:
-                str_stack.append(memo[arg])
+                val_stack.append(sval)
+            elif oname in _NONSTR_PUSH_OPS:
+                val_stack.append(None)
+            elif oname == "MARK":
+                val_stack.append(_MARK_SENTINEL)
+            elif oname == "POP":
+                if val_stack:
+                    val_stack.pop()
+            elif oname == "POP_MARK":
+                _pop_to_mark(val_stack)
+            elif oname == "DUP":
+                if val_stack:
+                    val_stack.append(val_stack[-1])
+            elif oname in ("TUPLE", "LIST", "DICT", "FROZENSET"):
+                _pop_to_mark(val_stack)
+                val_stack.append(None)
+            elif oname == "TUPLE1":
+                if val_stack:
+                    val_stack.pop()
+                val_stack.append(None)
+            elif oname == "TUPLE2":
+                del val_stack[-2:]
+                val_stack.append(None)
+            elif oname == "TUPLE3":
+                del val_stack[-3:]
+                val_stack.append(None)
+            elif oname in ("APPEND", "SETITEM"):
+                del val_stack[-1 if oname == "APPEND" else -2 :]
+            elif oname in ("APPENDS", "SETITEMS", "ADDITEMS"):
+                _pop_to_mark(val_stack)
+            elif oname in ("PUT", "BINPUT", "LONG_BINPUT") and isinstance(arg, int):
+                top = val_stack[-1] if val_stack and val_stack[-1] is not _MARK_SENTINEL else None
+                memo[arg] = top
+                if arg >= memo_next_id:
+                    memo_next_id = arg + 1
+            elif oname == "MEMOIZE":
+                top = val_stack[-1] if val_stack and val_stack[-1] is not _MARK_SENTINEL else None
+                memo[memo_next_id] = top
+                memo_next_id += 1
+            elif oname in ("GET", "BINGET", "LONG_BINGET") and isinstance(arg, int):
+                val_stack.append(memo.get(arg))
             elif oname in ("GLOBAL", "INST") and isinstance(arg, str):
+                if oname == "INST":
+                    _pop_to_mark(val_stack)
                 parts = arg.split(" ", 1)
                 mod = parts[0]
                 attr = parts[1] if len(parts) == 2 else ""
@@ -162,16 +240,21 @@ def _scan_pickle_stream(buf: bytes) -> tuple[list[str], list[str], bool]:
                     if fq not in seen_dangerous:
                         seen_dangerous.add(fq)
                         dangerous.append(fq)
-            elif oname == "STACK_GLOBAL" and len(str_stack) >= 2:
-                attr = str_stack.pop()
-                mod = str_stack.pop()
-                if _is_dangerous_global(mod, attr):
+                val_stack.append(None)
+            elif oname == "STACK_GLOBAL":
+                attr = val_stack.pop() if val_stack else None
+                mod = val_stack.pop() if val_stack else None
+                if isinstance(mod, str) and isinstance(attr, str) and _is_dangerous_global(mod, attr):
                     fq = f"{mod}.{attr}"
                     if fq not in seen_dangerous:
                         seen_dangerous.add(fq)
                         dangerous.append(fq)
+                val_stack.append(None)
             elif oname in ("REDUCE", "NEWOBJ", "NEWOBJ_EX", "BUILD"):
                 gadget_ops.add(oname)
+                pop_n = 3 if oname == "NEWOBJ_EX" else 2
+                del val_stack[-pop_n:]
+                val_stack.append(None)
     except Exception:  # noqa: BLE001
         parse_error = True
 
@@ -210,20 +293,34 @@ def _analyze_pickle_payload(data: bytes, safe_name: str, *, source_member: str |
     return findings
 
 
-def _analyze_pytorch_zip(data: bytes, safe_name: str) -> list[dict[str, Any]]:
+def _analyze_pytorch_zip_handle(zf: zipfile.ZipFile, safe_name: str) -> list[dict[str, Any]]:
     findings: list[dict[str, Any]] = []
+    pkl_members = [n for n in zf.namelist() if n.lower().endswith(".pkl")][:_MAX_ZIP_MEMBERS]
+    for member in pkl_members:
+        info = zf.getinfo(member)
+        if info.file_size > _MAX_READ_BYTES:
+            continue
+        with zf.open(member, "r") as mf:
+            member_bytes = mf.read(_MAX_READ_BYTES)
+        findings.extend(_analyze_pickle_payload(member_bytes, safe_name, source_member=member))
+    return findings
+
+
+def _analyze_pytorch_zip(data: bytes, safe_name: str) -> list[dict[str, Any]]:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as zf:
-            pkl_members = [n for n in zf.namelist() if n.lower().endswith(".pkl")][:_MAX_ZIP_MEMBERS]
-            for member in pkl_members:
-                info = zf.getinfo(member)
-                if info.file_size > _MAX_READ_BYTES:
-                    continue
-                member_bytes = zf.read(member)
-                findings.extend(_analyze_pickle_payload(member_bytes, safe_name, source_member=member))
+            return _analyze_pytorch_zip_handle(zf, safe_name)
     except zipfile.BadZipFile:
-        pass
-    return findings
+        return []
+
+
+def _analyze_pytorch_zip_path(path: Path, safe_name: str) -> list[dict[str, Any]]:
+    """Open PyTorch ZIP directly on disk so models > 16 MB never lose their Central Directory."""
+    try:
+        with zipfile.ZipFile(path, "r") as zf:
+            return _analyze_pytorch_zip_handle(zf, safe_name)
+    except (zipfile.BadZipFile, OSError):
+        return []
 
 
 def _analyze_gguf(data: bytes, safe_name: str) -> list[dict[str, Any]]:
@@ -264,7 +361,12 @@ def _analyze_onnx(data: bytes, safe_name: str) -> list[dict[str, Any]]:
     return []
 
 
-def _analyze_safetensors(data: bytes, safe_name: str) -> list[dict[str, Any]]:
+def _analyze_safetensors(
+    data: bytes,
+    safe_name: str,
+    *,
+    total_file_size: int | None = None,
+) -> list[dict[str, Any]]:
     if len(data) < 8:
         return [{
             "rule": "ml.safetensors.malformed_or_polyglot_header",
@@ -276,7 +378,8 @@ def _analyze_safetensors(data: bytes, safe_name: str) -> list[dict[str, Any]]:
             "evidence": {"reason": "truncated_header"},
         }]
     (hdr_len,) = struct.unpack("<Q", data[:8])
-    if hdr_len == 0 or hdr_len > _MAX_SAFETENSORS_HEADER or 8 + hdr_len > len(data):
+    effective_size = total_file_size if total_file_size is not None else len(data)
+    if hdr_len == 0 or hdr_len > _MAX_SAFETENSORS_HEADER or 8 + hdr_len > effective_size:
         return [{
             "rule": "ml.safetensors.malformed_or_polyglot_header",
             "severity": "high",
@@ -384,8 +487,51 @@ def analyze_ml_model_artifact(path: str | Path) -> dict[str, Any]:
             "decision": "inconclusive",
             "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
         }
-    data = p.read_bytes()[:_MAX_READ_BYTES]
-    kind = classify_ml_model_artifact(p, data=data)
+
+    with p.open("rb") as fh:
+        head = fh.read(16)
+    kind = classify_ml_model_artifact(p, data=head)
+
+    if kind == "pytorch_zip":
+        findings = _analyze_pytorch_zip_path(p, safe_name)
+        return {
+            "schema": SCHEMA_VERSION,
+            "schema_version": SCHEMA_VERSION,
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "model_kind": kind,
+            "zero_execution": True,
+            "findings": findings,
+            "decision": _decide(findings),
+            "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+        }
+
+    if kind == "safetensors":
+        file_size = p.stat().st_size
+        with p.open("rb") as fh:
+            prefix = fh.read(8)
+            if len(prefix) == 8:
+                (hdr_len,) = struct.unpack("<Q", prefix)
+                read_len = min(hdr_len, _MAX_SAFETENSORS_HEADER) if hdr_len <= _MAX_SAFETENSORS_HEADER else 0
+                hdr_bytes = fh.read(read_len) if read_len and 8 + hdr_len <= file_size else b""
+                st_data = prefix + hdr_bytes
+            else:
+                st_data = prefix
+        findings = _analyze_safetensors(st_data, safe_name, total_file_size=file_size)
+        return {
+            "schema": SCHEMA_VERSION,
+            "schema_version": SCHEMA_VERSION,
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "model_kind": kind,
+            "zero_execution": True,
+            "findings": findings,
+            "decision": _decide(findings),
+            "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+        }
+
+    with p.open("rb") as fh:
+        data = fh.read(_MAX_READ_BYTES)
     res = analyze_ml_model_bytes(data, kind=kind, artifact_name=safe_name)
     res["elapsed_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
     return res
@@ -402,6 +548,16 @@ def _run_self_check() -> dict[str, Any]:
     pkl_rules = sorted(f["rule"] for f in r_pkl["findings"])
     assert pkl_rules == ["ml.pickle.dangerous_global_exec", "ml.pickle.reduce_or_build_gadget"], pkl_rules
     assert r_pkl_clean["findings"] == [] and r_pkl_clean["decision"] == "allow"
+
+    # 1b. Protocol-4 MEMOIZE index-shift (int memoized at slot 0 before "os" slot 1 & "system" slot 2) + BINUNICODE8
+    proto4_shift = (
+        b"\x80\x04K\x01\x940"
+        b"\x8c\x02os\x94"
+        b"\x8d\x06\x00\x00\x00\x00\x00\x00\x00system\x94"
+        b"00h\x01h\x02\x93\x8c\x02id\x85R."
+    )
+    r_p4 = analyze_ml_model_bytes(proto4_shift, kind="pickle", artifact_name="p4_shift.pkl")
+    assert sorted(f["rule"] for f in r_p4["findings"]) == pkl_rules, r_p4
 
     # 2. Synthetic PyTorch ZIP containing malicious data.pkl
     zip_buf = io.BytesIO()

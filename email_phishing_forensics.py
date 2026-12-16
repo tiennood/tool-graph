@@ -45,8 +45,16 @@ _MAX_READ_BYTES = 8 * 1024 * 1024
 _MAX_URLS = 24
 
 _AUTH_FAIL_RE = re.compile(r"\b(spf=(?:fail|softfail)|dkim=fail|dmarc=fail)\b", re.IGNORECASE)
-_URL_RE = re.compile(r"https?://[A-Za-z0-9._:@%-]+(?:/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?")
+_URL_RE = re.compile(r"https?://[A-Za-z0-9._:@%-]+(?:/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?", re.IGNORECASE)
 _EMBEDDED_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+
+_TWO_LEVEL_SLDS = frozenset({
+    "co.uk", "org.uk", "ac.uk", "gov.uk", "net.uk",
+    "com.au", "net.au", "org.au", "edu.au", "gov.au",
+    "co.jp", "ne.jp", "or.jp", "ac.jp", "go.jp",
+    "com.br", "com.cn", "co.in", "co.nz", "co.za",
+    "com.sg", "com.hk", "com.mx", "com.tw", "com.vn",
+})
 
 _DANGEROUS_EXTS = frozenset({
     ".exe", ".scr", ".js", ".jse", ".vbs", ".vbe", ".iso", ".img", ".lnk",
@@ -72,6 +80,18 @@ def _extract_domain(header_val: str | None) -> tuple[str, str]:
     if "@" not in addr:
         return display_name.strip(), ""
     return display_name.strip(), addr.rsplit("@", 1)[1].strip("<> .")
+
+
+def _registrable_domain(domain: str) -> str:
+    """Return the registrable parent domain (e.g. `mail.example.org` -> `example.org`)."""
+    clean = (domain or "").strip().lower().strip(".")
+    parts = [p for p in clean.split(".") if p]
+    if len(parts) <= 2:
+        return ".".join(parts)
+    tail2 = ".".join(parts[-2:])
+    if tail2 in _TWO_LEVEL_SLDS and len(parts) >= 3:
+        return ".".join(parts[-3:])
+    return tail2
 
 
 def classify_email_artifact(path: str | Path, *, content: str | None = None) -> str:
@@ -149,7 +169,7 @@ def analyze_email_bytes(
     spoof_reasons: list[str] = []
     if from_dom and reply_dom and reply_dom != from_dom:
         spoof_reasons.append(f"reply_to_mismatch({from_dom}!={reply_dom})")
-    if from_dom and return_dom and return_dom != from_dom:
+    if from_dom and return_dom and _registrable_domain(return_dom) != _registrable_domain(from_dom):
         spoof_reasons.append(f"return_path_mismatch({from_dom}!={return_dom})")
     if from_dom and display_name:
         emb = _EMBEDDED_EMAIL_RE.search(display_name)
@@ -188,7 +208,7 @@ def analyze_email_bytes(
                     "extension": last_ext,
                     "double_ext": is_double_ext,
                 })
-        elif disp != "attachment" and ctype in ("text/plain", "text/html"):
+        if disp != "attachment" and ctype in ("text/plain", "text/html"):
             try:
                 payload = part.get_payload(decode=True)
                 if isinstance(payload, bytes):
@@ -331,6 +351,34 @@ def _run_self_check() -> dict[str, Any]:
     )
     r_clean = analyze_email_bytes(clean_eml, kind="eml", artifact_name="clean.eml")
     assert r_clean["findings"] == [] and r_clean["decision"] == "allow", r_clean
+
+    # Regression checks: subdomain Return-Path alignment, uppercase HTTPS://, inline text/html with filename=
+    sub_rp_eml = (
+        b"From: Support <support@example.org>\r\n"
+        b"To: alice@example.com\r\n"
+        b"Return-Path: <bounce@mail.example.org>\r\n"
+        b"Authentication-Results: mx.example.com; spf=pass; dkim=pass; dmarc=pass\r\n"
+        b"Subject: Aligned bounce\r\n"
+        b"MIME-Version: 1.0\r\n"
+        b"Content-Type: text/plain; charset=utf-8\r\n"
+        b"\r\n"
+        b"All good.\r\n"
+    )
+    r_sub = analyze_email_bytes(sub_rp_eml, kind="eml", artifact_name="aligned.eml")
+    assert r_sub["findings"] == [] and r_sub["decision"] == "allow", r_sub
+
+    inline_upper_eml = (
+        b"From: Notice <notice@example.org>\r\n"
+        b"To: bob@example.com\r\n"
+        b"Subject: HTML inline\r\n"
+        b"MIME-Version: 1.0\r\n"
+        b"Content-Type: text/html; charset=utf-8\r\n"
+        b'Content-Disposition: inline; filename="body.html"\r\n'
+        b"\r\n"
+        b'<a href="HTTPS://XN--PPLE-43D.COM/login">Click</a>\r\n'
+    )
+    r_inline = analyze_email_bytes(inline_upper_eml, kind="eml", artifact_name="inline.eml")
+    assert any(f["rule"] == "email.body.phishing_link_or_homograph" for f in r_inline["findings"]), r_inline
 
     payload = {
         "self_check": "PASS",
