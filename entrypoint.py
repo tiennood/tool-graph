@@ -1046,6 +1046,21 @@ def main(argv: list[str]) -> int:
 
         return int(deep_verdict_explainer.main(rest))
 
+    if cmd == "cfg-scan":
+        import elf_pe_callgraph_taint  # noqa: PLC0415
+
+        return int(elf_pe_callgraph_taint.main(rest))
+
+    if cmd == "wasm-scan":
+        import wasm_bytecode_deep_analyzer  # noqa: PLC0415
+
+        return int(wasm_bytecode_deep_analyzer.main(rest))
+
+    if cmd == "deep-pack":
+        import signed_deep_verdict_pack  # noqa: PLC0415
+
+        return int(signed_deep_verdict_pack.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

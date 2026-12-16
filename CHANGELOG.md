@@ -5,6 +5,15 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.5.0] - 2026-12-16
+
+### Added
+- **Native PE/ELF Call-Graph & Control-Flow Sink Reachability Analyzer (`elf_pe_callgraph_taint.py`)**: Zero-copy `mmap` + bounded Capstone disassembly (`max_insns=1024`, `max_funcs=64`, pure-stdlib fallback, `rewb.native_callgraph.v1`, `2.49 ms` median on a 460.6 MB PE / `2.82 ms` on a 1.1 MB PE) detecting co-occurring dangerous native control-flow chains (`native.cfg.rwx_loader_chain`, `native.cfg.process_injection_chain`, `native.cfg.anti_debug_trap`) via CLI `cfg-scan`.
+- **Zero-Dependency WebAssembly Deep Bytecode Analyzer (`wasm_bytecode_deep_analyzer.py`)**: Pure-stdlib WebAssembly v1 (`\x00asm\x01\x00\x00\x00`) LEB128 section parser (`rewb.wasm_deep.v1`, `54 µs` self-check) inspecting sections `0..12` to emit `wasm.import.wasi_fs_or_net`, `wasm.data.embedded_binary_payload` (ELF/PE/Mach-O/ZIP magics + measured `config.settings().packing.threshold`), and `wasm.code.obfuscated_or_miner` via CLI `wasm-scan`.
+- **Cryptographically Signed Deep-Verdict Pack (`signed_deep_verdict_pack.py`)**: Portable offline-verifiable bundle (`rewb.signed_deep_pack.v1`, `142.3 µs` build / `108.9 µs` offline verify) combining basename-sanitized deep report, exact `Fraction` layer Shapley/Banzhaf + `evasion_k` explanation, RFC 6962 Merkle root + per-section inclusion proofs, and domain-separated Ed25519 signature detecting 1-bit tamper in findings, explanation, or signature via CLI `deep-pack`.
+- **32-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.native.verified_cfg_injector` (`T1055`) and `killchain.wasm.wasi_payload_dropper` (`T1027`/`T1105`), proving all **`32/32`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave47.py` added to `run_suite.py` (**73/73 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `32/32` Z3 rules proved).
+
 ## [3.4.0] - 2026-12-16
 
 ### Added
@@ -250,6 +259,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[3.5.0]: https://github.com/tiennood/tool-graph/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/tiennood/tool-graph/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/tiennood/tool-graph/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/tiennood/tool-graph/compare/v3.1.0...v3.2.0

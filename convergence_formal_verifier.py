@@ -144,6 +144,13 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "sast_dyn_class": b("sast_dyn_class"),
         "secret_cred_leak": b("secret_cred_leak"),
         "secret_priv_key": b("secret_priv_key"),
+        # Wave 47: Native CFG + WASM bytecode rules
+        "native_cfg_rwx": b("native_cfg_rwx"),
+        "native_cfg_inj": b("native_cfg_inj"),
+        "native_cfg_antidbg": b("native_cfg_antidbg"),
+        "wasm_wasi": b("wasm_wasi"),
+        "wasm_payload": b("wasm_payload"),
+        "wasm_obf_miner": b("wasm_obf_miner"),
     }
 
     iv = info_vars
@@ -299,6 +306,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["sast_dyn_class"],
         z3.Or(tv["apk_native_hook"], tv["apk_apkid_packer"]),
     )
+    native_verified_cfg_injector = z3.And(
+        z3.Or(tv["native_cfg_rwx"], tv["native_cfg_inj"]),
+        z3.Or(tv["native_cfg_antidbg"], tv["apk_native_hook"], tv["apk_apkid_anti_analysis"]),
+    )
+    wasm_wasi_payload_dropper = z3.And(
+        tv["wasm_wasi"],
+        z3.Or(tv["wasm_payload"], tv["wasm_obf_miner"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -331,6 +346,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.pkg.supply_chain_backdoor": ("convergent_apk_fusion", "high", pkg_supply_chain_backdoor),
         "killchain.sast.rce_with_secret_exfil": ("convergent_apk_fusion", "high", sast_rce_with_secret_exfil),
         "killchain.apk.decompiled_rce_hook": ("convergent_apk_fusion", "high", apk_decompiled_rce_hook),
+        "killchain.native.verified_cfg_injector": ("convergent_apk_fusion", "high", native_verified_cfg_injector),
+        "killchain.wasm.wasi_payload_dropper": ("convergent_apk_fusion", "high", wasm_wasi_payload_dropper),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

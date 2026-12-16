@@ -146,6 +146,13 @@ def fuse_apk_branches(
     secret_cred_leak = "secret.gitleaks.credential_leak" in rules
     secret_priv_key = "secret.gitleaks.private_key_material" in rules
 
+    native_cfg_rwx = "native.cfg.rwx_loader_chain" in rules
+    native_cfg_inj = "native.cfg.process_injection_chain" in rules
+    native_cfg_antidbg = "native.cfg.anti_debug_trap" in rules
+    wasm_wasi = "wasm.import.wasi_fs_or_net" in rules
+    wasm_payload = "wasm.data.embedded_binary_payload" in rules
+    wasm_obf_miner = "wasm.code.obfuscated_or_miner" in rules
+
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
         branches_active.append("manifest")
@@ -169,6 +176,10 @@ def fuse_apk_branches(
         branches_active.append("sast")
     if secret_cred_leak or secret_priv_key:
         branches_active.append("secrets")
+    if native_cfg_rwx or native_cfg_inj or native_cfg_antidbg:
+        branches_active.append("native_cfg")
+    if wasm_wasi or wasm_payload or wasm_obf_miner:
+        branches_active.append("wasm")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -425,6 +436,57 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 11: killchain.native.verified_cfg_injector (T1055)
+    if (native_cfg_rwx or native_cfg_inj) and (
+        native_cfg_antidbg or native_trampoline_or_hook or apkid_anti_analysis
+    ):
+        triggers = []
+        branches = ["native_cfg"]
+        if native_cfg_rwx:
+            triggers.append("native.cfg.rwx_loader_chain")
+        if native_cfg_inj:
+            triggers.append("native.cfg.process_injection_chain")
+        if native_cfg_antidbg:
+            triggers.append("native.cfg.anti_debug_trap")
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        if apkid_anti_analysis:
+            triggers.append("apk.apkid.anti_analysis")
+            branches.append("apkid")
+        corroborated.append(
+            {
+                "rule": "killchain.native.verified_cfg_injector",
+                "severity": "high",
+                "message": "Native CFG RWX/injection chain corroborated by anti-debug trap or hook/anti-analysis",
+                "evidence": {
+                    "mitre": ["T1055"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 12: killchain.wasm.wasi_payload_dropper (T1027, T1105)
+    if wasm_wasi and (wasm_payload or wasm_obf_miner):
+        triggers = ["wasm.import.wasi_fs_or_net"]
+        if wasm_payload:
+            triggers.append("wasm.data.embedded_binary_payload")
+        if wasm_obf_miner:
+            triggers.append("wasm.code.obfuscated_or_miner")
+        corroborated.append(
+            {
+                "rule": "killchain.wasm.wasi_payload_dropper",
+                "severity": "high",
+                "message": "WASM WASI filesystem/network import corroborated by embedded binary payload or obfuscated miner",
+                "evidence": {
+                    "mitre": ["T1027", "T1105"],
+                    "corroborated_branches": ["wasm"],
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -497,6 +559,10 @@ def _self_check() -> dict[str, Any]:
             {"rule": "sast.opengrep.code_exec", "severity": "high", "message": "eval"},
             {"rule": "sast.opengrep.dynamic_class_loading", "severity": "medium", "message": "dcl"},
             {"rule": "secret.gitleaks.credential_leak", "severity": "high", "message": "cred"},
+            {"rule": "native.cfg.process_injection_chain", "severity": "high", "message": "inj"},
+            {"rule": "native.cfg.anti_debug_trap", "severity": "medium", "message": "trap"},
+            {"rule": "wasm.import.wasi_fs_or_net", "severity": "medium", "message": "wasi"},
+            {"rule": "wasm.data.embedded_binary_payload", "severity": "high", "message": "payload"},
         ]
     )
     expected = {
@@ -510,9 +576,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.pkg.supply_chain_backdoor",
         "killchain.sast.rce_with_secret_exfil",
         "killchain.apk.decompiled_rce_hook",
+        "killchain.native.verified_cfg_injector",
+        "killchain.wasm.wasi_payload_dropper",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 10 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 12 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

@@ -178,6 +178,8 @@ SUITE = [
     ("verify_wave45.py", []),
     # Wave 46 (v3.4.0): JADX->Opengrep APK SAST Bridge, 18-Tool MCP Server v3, Unified Shapley/Counterfactual Deep Explainer.
     ("verify_wave46.py", []),
+    # Wave 47 (v3.5.0): Native CFG Reachability, WASM Deep Bytecode, Signed Deep Verdict Pack & 32/32 Z3 Proof.
+    ("verify_wave47.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
