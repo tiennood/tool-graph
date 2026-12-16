@@ -162,6 +162,8 @@ SUITE = [
     ("verify_wave37.py", []),
     # Wave 38 (v2.6.0): OCSF v1.3.0 Detection Finding, Brandes Betweenness Centrality, 12-Tool MCP Stdio Server v2.
     ("verify_wave38.py", []),
+    # Wave 39 (v2.7.0): Z3 SMT Policy Minimizer, Iterative Tarjan Articulation/Bridges, SARIF 2.1.0 Fingerprint Diff Gate.
+    ("verify_wave39.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

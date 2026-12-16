@@ -946,6 +946,21 @@ def main(argv: list[str]) -> int:
 
         return int(dag_betweenness_centrality.main(rest))
 
+    if cmd == "policy-minimize":
+        import policy_z3_conflict_minimizer  # noqa: PLC0415
+
+        return int(policy_z3_conflict_minimizer.main(rest))
+
+    if cmd == "dag-articulation":
+        import dag_tarjan_bridges  # noqa: PLC0415
+
+        return int(dag_tarjan_bridges.main(rest))
+
+    if cmd == "sarif-diff":
+        import github_sarif_baseline_gate  # noqa: PLC0415
+
+        return int(github_sarif_baseline_gate.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

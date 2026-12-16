@@ -167,15 +167,17 @@ python entrypoint.py shapley-verdict ./envelope.json
 python entrypoint.py banzhaf-verdict ./envelope.json
 python entrypoint.py oci-bundle ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --artifact ./sample.exe --out ./cosign_bundle.json
 
-# Synthesize minimal Z3 policy (5.5 ms), compile atomic Rego+Cedar+CEL bundle (126.6 us), & export OTLP/JSON (16.8 us) / CSAF 2.0 VEX (15.4 us) / OCSF v1.3.0 (10.0 us)
+# Synthesize (5.5 ms) / minimize (217 ms) Z3 policies, compile atomic Rego+Cedar+CEL bundle (126.6 us), & export OTLP / CSAF 2.0 / OCSF v1.3.0 / SARIF diff gate (6.0 ms / 1k)
 python entrypoint.py synth-policy ./examples.json --out ./synthesized_policy.toml
+python entrypoint.py policy-minimize ./policy.toml --out ./minimal_policy.toml
 python entrypoint.py policy-equiv ./policy_a.toml ./policy_b.toml
 python entrypoint.py compile-policy-all ./policy.toml --out-dir ./policy_bundle
 python entrypoint.py otel-export ./envelope.json --out ./trace.otlp.json
 python entrypoint.py csaf-export ./envelope.json --out ./advisory.csaf.json
 python entrypoint.py ocsf-export ./envelope.json --out ./event.ocsf.json
+python entrypoint.py sarif-diff ./baseline.sarif ./candidate.sarif --out ./sarif_diff.json
 
-# SLSA v1.0 (17.9 us), Coalition Core (32.9 us), M-of-N Quorum (174.5 us), DAG critical-path / min-cut / dominators / Brandes centrality (2.49 ms), K8s manifests (103 us)
+# SLSA v1.0 (17.9 us), Coalition Core (32.9 us), M-of-N Quorum (174.5 us), DAG critical-path / min-cut / dominators / Brandes / Tarjan bridges (0.79 ms), K8s manifests (103 us)
 python entrypoint.py slsa-provenance ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --out ./provenance.dsse.json
 python entrypoint.py coalition-core ./envelope.json
 python entrypoint.py quorum-sign ./payload.json --key ./keys/rewb_ed25519_private.pem --threshold 2 --out ./quorum.json
@@ -184,6 +186,7 @@ python entrypoint.py critical-path --domain pe
 python entrypoint.py dag-mincut --domain pe
 python entrypoint.py dag-dominators --domain pe
 python entrypoint.py dag-centrality --domain pe --weighted
+python entrypoint.py dag-articulation --domain pe
 python entrypoint.py generate-k8s-manifests --namespace tool-graph --out ./k8s_manifests.yaml
 
 # Schedule triage queues (SEPT/EDF), verify RFC 6962 & C2SP Ed25519 checkpoints (84.9 us / 180.4 us), K8s AdmissionReview v1 & GitHub PR gate

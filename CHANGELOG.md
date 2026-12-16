@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0] - 2026-12-16
+
+### Added
+- **Z3 SMT Redundant-Clause Policy Minimizer (`policy_z3_conflict_minimizer.py`)**: Formal `z3 4.13.0` policy pruner (`rewb.policy_minimize.v1`, `217.0 ms` median for 8->4 clauses) iteratively removing subsumed `block_rules` and `block_mitre_techniques` clauses iff `prove_policy_equivalence(original, candidate)["equivalent"] == True`, with final Z3 equivalence verification and `tomllib`-valid TOML output via CLI `policy-minimize`.
+- **Iterative Linear $O(V+E)$ Tarjan Articulation Points, Bridges & Biconnected Components Analyzer (`dag_tarjan_bridges.py`)**: Zero-weight, zero-recursion-limit Tarjan DFS analyzer (`rewb.dag_biconnected.v1`, `0.789 ms` median over the 126-tool DAG / `589` undirected edges, `largest_biconnected_size=97`, `11` articulation points, `26` bridges) identifying structural cut vertices and biconnected blocks via CLI `dag-articulation`.
+- **SARIF 2.1.0 Fingerprint-Based Regression Diff Gate (`github_sarif_baseline_gate.py`)**: Pure-stdlib CI diff gate (`rewb.sarif_diff.v1`, `6.029 ms` median / 1,000 findings = `6.0 µs/finding`) computing deterministic PII-free `(rule_id, level, basename_uri, fingerprint)` `new_findings`, `fixed_findings`, and `persisting_findings` with fail-closed `0`/`1` exit codes via CLI `sarif-diff`.
+- **Verification**: `verify_wave39.py` added to `run_suite.py` (**65/65 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [2.6.0] - 2026-12-16
 
 ### Added
@@ -184,6 +192,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[2.7.0]: https://github.com/tiennood/tool-graph/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/tiennood/tool-graph/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/tiennood/tool-graph/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/tiennood/tool-graph/compare/v2.3.0...v2.4.0
