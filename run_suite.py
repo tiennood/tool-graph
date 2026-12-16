@@ -150,6 +150,8 @@ SUITE = [
     ("verify_wave31.py", []),
     # Wave 32 (v2.0.0): Z3 Policy Equivalence Prover, MCP Stdio JSON-RPC 2.0 Server, Live Explorer UI v4.
     ("verify_wave32.py", []),
+    # Wave 33 (v2.1.0): Z3 Minimal Policy Synthesizer, C2SP Signed Merkle Checkpoint, OTLP/JSON Trace Exporter.
+    ("verify_wave33.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

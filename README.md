@@ -20,7 +20,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Auditability & Attestation** | Ephemeral logs | **SLSA/in-toto v1 + DSSE Ed25519 (`intoto-statement`, `66.6 µs`)** + **Self-Contained Verdict Certificate (`certify-verdict`, `27 µs` verify)** + **CycloneDX 1.5 SBOM+VEX** + **Policy-as-Code** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v4 (`GET /ui`, 7 tabs)** + **22-Route OpenAPI 3.1.0 & Python/TS SDK Gen (`generate-sdk`)** + **7-Tool MCP `2024-11-05` Stdio Server (`mcp-stdio`)** + **Z3 Policy Equivalence (`policy-equiv`, `24.3 ms`)** |
+| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v4 (`GET /ui`, 7 tabs)** + **OpenTelemetry OTLP/JSON v1 (`otel-export`, `16.8 µs`)** + **7-Tool MCP `2024-11-05` (`mcp-stdio`)** + **Z3 Policy Synthesis & Equivalence (`synth-policy`, `5.5 ms` / `policy-equiv`, `24.3 ms`)** |
 
 ---
 
@@ -167,11 +167,17 @@ python entrypoint.py shapley-verdict ./envelope.json
 python entrypoint.py banzhaf-verdict ./envelope.json
 python entrypoint.py oci-bundle ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --artifact ./sample.exe --out ./cosign_bundle.json
 
-# Schedule triage queues (SEPT/EDF), verify RFC 6962 transparency-log consistency (7.4 us), K8s AdmissionReview v1 & GitHub PR gate
+# Synthesize minimal Z3 TOML policy (5.5 ms), prove Z3 policy equivalence (24.3 ms), & export OTLP/JSON v1 traces (16.8 us)
+python entrypoint.py synth-policy ./examples.json --out ./synthesized_policy.toml
+python entrypoint.py policy-equiv ./policy_a.toml ./policy_b.toml
+python entrypoint.py otel-export ./envelope.json --out ./trace.otlp.json
+
+# Schedule triage queues (SEPT/EDF), verify RFC 6962 & C2SP Ed25519 checkpoints (84.9 us / 180.4 us), K8s AdmissionReview v1 & GitHub PR gate
 python entrypoint.py schedule-triage ./samples/* --policy sept --workers 4
 python entrypoint.py tlog-append ./verdict_cert.json
 python entrypoint.py tlog-verify
 python entrypoint.py tlog-consistency --first-size 5 --second-size 12
+python entrypoint.py tlog-checkpoint --sign-key ./keys/rewb_ed25519_private.pem --out ./checkpoint.json
 python entrypoint.py k8s-admission ./admission_review.json --policy ./policy.toml --verify-pub ./keys/rewb_ed25519_public.pem
 python entrypoint.py pr-comment ./envelope.json --diff ./corpus_diff.json --out ./pr_comment.md
 

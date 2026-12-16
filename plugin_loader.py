@@ -85,6 +85,7 @@ CORE_NAMES = frozenset({
     "merkle_log_consistency.py", "k8s_admission_webhook.py", "github_sarif_pr_comment.py",
     "banzhaf_power_index.py", "spdx3_sbom_exporter.py",
     "policy_z3_equivalence.py", "mcp_server_stdio.py",
+    "policy_z3_synthesizer.py", "tlog_signed_checkpoint.py", "otel_trace_exporter.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe

@@ -856,6 +856,21 @@ def main(argv: list[str]) -> int:
 
         return int(mcp_server_stdio.main(rest))
 
+    if cmd == "synth-policy":
+        import policy_z3_synthesizer  # noqa: PLC0415
+
+        return int(policy_z3_synthesizer.main(rest))
+
+    if cmd == "tlog-checkpoint":
+        import tlog_signed_checkpoint  # noqa: PLC0415
+
+        return int(tlog_signed_checkpoint.main(rest))
+
+    if cmd == "otel-export":
+        import otel_trace_exporter  # noqa: PLC0415
+
+        return int(otel_trace_exporter.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

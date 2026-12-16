@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-16
+
+### Added
+- **Z3 Optimize Minimal-Clause Policy-as-Code Synthesizer (`policy_z3_synthesizer.py`)**: Isolated per-call `z3 4.13.0` `z3.Optimize()` solver (`rewb.policy_synth.v1`, `5.456 ms` median) synthesizing minimum-cardinality hitting-set TOML policies (`block_rules` + `block_mitre` with parent-technique generalization, 100% recall on `must_block`, 0% FP on `must_allow`, cross-verified against `policy_engine.evaluate_policy()`), with tracked `unsat_core` conflict diagnostics on UNSAT via CLI `synth-policy`.
+- **C2SP `signed-note` / Ed25519 Signed Tree Head Checkpoint (`tlog_signed_checkpoint.py`)**: Zero-dependency C2SP Checkpoint + Ed25519 STH signer/verifier (`rewb.tlog_checkpoint.v1`, `84.9 µs` checkpoint verify / `180.4 µs` 2× Ed25519 + RFC 6962 `verify_consistency_proof` append-only evolution verify, rejecting 1-byte tamper and split-view equivocation) via CLI `tlog-checkpoint`.
+- **OpenTelemetry OTLP/JSON v1 Distributed Trace Exporter (`otel_trace_exporter.py`)**: Pure-stdlib OTLP/JSON v1 exporter (`rewb.otel_trace.v1`, `16.8 µs` median) emitting deterministic W3C TraceContext `traceId`/`spanId`, parent-child tool execution spans, PII-free basename-only `artifact.name` attributes, and `CODE_OK`/`CODE_ERROR` status via CLI `otel-export`.
+- **Verification**: `verify_wave33.py` added to `run_suite.py` (**59/59 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [2.0.0] - 2026-12-16
 
 ### Added
@@ -136,6 +144,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[2.1.0]: https://github.com/tiennood/tool-graph/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/tiennood/tool-graph/compare/v1.9.0...v2.0.0
 [1.9.0]: https://github.com/tiennood/tool-graph/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/tiennood/tool-graph/compare/v1.7.0...v1.8.0
