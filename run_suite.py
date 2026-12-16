@@ -146,6 +146,8 @@ SUITE = [
     ("verify_wave29.py", []),
     # Wave 30 (v1.8.0): RFC 6962 Merkle Consistency Proofs, K8s AdmissionReview v1, GitHub PR Security Gate.
     ("verify_wave30.py", []),
+    # Wave 31 (v1.9.0): Exact Banzhaf Power Index, SPDX 3.0.1 JSON-LD SBOM, 22-Route Daemon/OpenAPI Sync.
+    ("verify_wave31.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

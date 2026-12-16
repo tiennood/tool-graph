@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-12-16
+
+### Added
+- **Exact Rational Penrose-Banzhaf Power Index & Veto-Player Detector (`banzhaf_power_index.py`)**: Exact `fractions.Fraction` swing-count, Penrose-Banzhaf probability, normalized Banzhaf index, and veto/dummy player detection (`rewb.banzhaf_verdict.v1`, `49.1 µs` compound APK / `54.8 µs` 15-finding block, `max_abs_diff = 0.0` vs $2^n$ brute force) via CLI `banzhaf-verdict`.
+- **Linux Foundation SPDX 3.0.1 JSON-LD Security SBOM + VEX Exporter (`spdx3_sbom_exporter.py`)**: Pure-stdlib deterministic UUIDv5 SPDX 3.0.1 JSON-LD exporter (`32.9 µs` single / `64.9 µs` 3-file batch) emitting deduplicated `SpdxDocument`, PII-free `software_File`, `security_Vulnerability`, and VEX affected/not-affected relationships via `--format spdx3` and CLI `spdx-export`.
+- **22-Route `warm_daemon` & OpenAPI 3.1.0 Sync (`warm_daemon.py`, `openapi_spec.py`)**: Added 4 Bearer-protected routes (`POST /k8s/admission`, `POST /shapley`, `GET /coverage/navigator`, `GET /dag`) bringing `warm_daemon` + OpenAPI 3.1.0 + Python/TypeScript SDKs to `22` routes and `16` schemas.
+- **Verification**: `verify_wave31.py` added to `run_suite.py` (**57/57 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [1.8.0] - 2026-12-16
 
 ### Added
@@ -119,6 +127,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[1.9.0]: https://github.com/tiennood/tool-graph/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/tiennood/tool-graph/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/tiennood/tool-graph/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/tiennood/tool-graph/compare/v1.5.0...v1.6.0

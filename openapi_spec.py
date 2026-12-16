@@ -14,7 +14,7 @@ import json
 from typing import Any
 
 OPENAPI_VERSION = "3.1.0"
-DEFAULT_API_VERSION = "1.2.0"
+DEFAULT_API_VERSION = "1.9.0"
 DEFAULT_SERVER_URL = "http://127.0.0.1:8765"
 
 _AUTH_REQUIRED: list[dict[str, list[str]]] = [{"bearerAuth": []}]
@@ -178,6 +178,27 @@ def _build_schemas() -> dict[str, Any]:
             "properties": {
                 "path": {"type": "string", "description": "Local file path for Pareto frontier analysis"},
                 "domain": {"type": ["string", "null"], "description": "Optional explicit artifact domain override"},
+            },
+        },
+        "K8sAdmissionRequest": {
+            "type": "object",
+            "properties": {
+                "apiVersion": {"type": "string", "default": "admission.k8s.io/v1"},
+                "kind": {"type": "string", "default": "AdmissionReview"},
+                "request": {"type": "object", "additionalProperties": True},
+                "review": {"type": "object", "additionalProperties": True},
+                "policy": {"type": ["object", "string", "null"], "additionalProperties": True},
+                "public_key_pem": {"type": ["string", "null"]},
+            },
+        },
+        "ShapleyRequest": {
+            "type": "object",
+            "properties": {
+                "envelope": _ref("ScanEnvelope"),
+                "result": _ref("ScanEnvelope"),
+                "path": {"type": "string", "description": "Optional file path if envelope is omitted"},
+                "block_high": {"type": ["integer", "null"]},
+                "warn_medium": {"type": ["integer", "null"]},
             },
         },
         "GenericObject": {
@@ -375,6 +396,73 @@ def _build_paths() -> dict[str, Any]:
                 "tags": ["observability"],
                 "security": _AUTH_REQUIRED,
                 "responses": _auth_responses("Conformal drift report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/coverage/navigator": {
+            "get": {
+                "operationId": "getCoverageNavigator",
+                "summary": "MITRE ATT&CK Navigator v4.5 JSON coverage layer across all registered tools and kill-chains",
+                "tags": ["analytics"],
+                "security": _AUTH_REQUIRED,
+                "parameters": [
+                    {
+                        "name": "include_z3",
+                        "in": "query",
+                        "required": False,
+                        "schema": {"type": "string", "enum": ["0", "1"], "default": "0"},
+                    }
+                ],
+                "responses": _auth_responses("MITRE ATT&CK Navigator v4.5 layer", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/dag": {
+            "get": {
+                "operationId": "getDag",
+                "summary": "Export live tool-graph DAG topology snapshot as JSON, Mermaid, or Graphviz DOT",
+                "tags": ["analytics"],
+                "security": _AUTH_REQUIRED,
+                "parameters": [
+                    {
+                        "name": "format",
+                        "in": "query",
+                        "required": False,
+                        "schema": {"type": "string", "enum": ["json", "mermaid", "dot"], "default": "json"},
+                    },
+                    {
+                        "name": "domain",
+                        "in": "query",
+                        "required": False,
+                        "schema": {"type": "string"},
+                    },
+                ],
+                "responses": _auth_responses(
+                    "DAG snapshot (JSON, Mermaid, or Graphviz DOT)",
+                    {
+                        "application/json": {"schema": _ref("GenericObject")},
+                        "text/plain; charset=utf-8": {"schema": {"type": "string"}},
+                        "text/vnd.graphviz; charset=utf-8": {"schema": {"type": "string"}},
+                    },
+                ),
+            }
+        },
+        "/k8s/admission": {
+            "post": {
+                "operationId": "postK8sAdmission",
+                "summary": "Evaluate a Kubernetes ValidatingAdmissionWebhook AdmissionReview v1 payload",
+                "tags": ["policy"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("K8sAdmissionRequest"))},
+                "responses": _auth_responses("Kubernetes AdmissionReview v1 response", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/shapley": {
+            "post": {
+                "operationId": "postShapley",
+                "summary": "Compute exact analytical Shapley value attribution for every finding in a verdict",
+                "tags": ["explainability"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("ShapleyRequest"))},
+                "responses": _auth_responses("Exact Shapley attribution report", _json_content(_ref("GenericObject"))),
             }
         },
         "/shutdown": {

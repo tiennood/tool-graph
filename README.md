@@ -103,10 +103,11 @@ python vendor_bootstrap.py
 # Single-file verdict scan (JSON 4-key envelope: execution, findings, route, verdict)
 python entrypoint.py scan ./sample.exe --ask "is this file safe?"
 
-# Export OASIS SARIF 2.1.0, STIX 2.1, OWASP CycloneDX 1.5 SBOM+VEX, or self-contained HTML report
+# Export OASIS SARIF 2.1.0, STIX 2.1, CycloneDX 1.5, SPDX 3.0.1 JSON-LD SBOM+VEX, or HTML report
 python entrypoint.py scan ./sample.exe --format sarif     > report.sarif.json
 python entrypoint.py scan ./sample.exe --format stix2     > bundle.stix2.json
 python entrypoint.py scan ./sample.exe --format cyclonedx > sbom.cdx.json
+python entrypoint.py scan ./sample.exe --format spdx3     > sbom.spdx3.json
 python entrypoint.py scan ./sample.exe --format html      > triage.html
 
 # Export Stage 1-3 clustered Graphviz DOT / Mermaid DAG (< 0.35 ms) & run fail-closed corpus regression diff
@@ -160,8 +161,9 @@ python entrypoint.py certify-verdict ./envelope.json --artifact ./sample.exe --o
 python entrypoint.py synth-yara  ./envelope.json --out ./synthesized.yar
 python entrypoint.py synth-sigma ./envelope.json --out ./synthesized.yml
 
-# Compute exact rational Shapley verdict attribution (28.4 us) & Sigstore Bundle v0.3 (95.7 us)
+# Compute exact rational Shapley (28.4 us) & Penrose-Banzhaf/Veto (49.1 us) attribution & Sigstore Bundle v0.3 (95.7 us)
 python entrypoint.py shapley-verdict ./envelope.json
+python entrypoint.py banzhaf-verdict ./envelope.json
 python entrypoint.py oci-bundle ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --artifact ./sample.exe --out ./cosign_bundle.json
 
 # Schedule triage queues (SEPT/EDF), verify RFC 6962 transparency-log consistency (7.4 us), K8s AdmissionReview v1 & GitHub PR gate

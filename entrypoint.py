@@ -836,6 +836,16 @@ def main(argv: list[str]) -> int:
 
         return int(github_sarif_pr_comment.main(rest))
 
+    if cmd == "banzhaf-verdict":
+        import banzhaf_power_index  # noqa: PLC0415
+
+        return int(banzhaf_power_index.main(rest))
+
+    if cmd == "spdx-export":
+        import spdx3_sbom_exporter  # noqa: PLC0415
+
+        return int(spdx3_sbom_exporter.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 
@@ -1336,9 +1346,9 @@ def main(argv: list[str]) -> int:
         sys.stderr.write(f"{cmd}: missing file(s)\n")
         return 64
 
-    if out_format not in ("json", "sarif", "stix", "stix2", "html", "bundle", "cyclonedx"):
+    if out_format not in ("json", "sarif", "stix", "stix2", "spdx3", "html", "bundle", "cyclonedx"):
         sys.stderr.write(
-            f"{cmd}: unsupported --format {out_format!r} (expected json|sarif|stix|stix2|html|bundle|cyclonedx)\n"
+            f"{cmd}: unsupported --format {out_format!r} (expected json|sarif|stix|stix2|spdx3|html|bundle|cyclonedx)\n"
         )
         return 64
 
@@ -1370,6 +1380,14 @@ def main(argv: list[str]) -> int:
             else:
                 stix_doc = stix2_exporter.export_stix2_bundle(payload, artifact_path=target_path)
             sys.stdout.write(_fast_dumps(stix_doc) + "\n")
+        elif out_format == "spdx3":
+            import spdx3_sbom_exporter  # noqa: PLC0415
+
+            if isinstance(payload, dict) and isinstance(payload.get("results"), list):
+                spdx_doc = spdx3_sbom_exporter.export_spdx3_batch(payload)
+            else:
+                spdx_doc = spdx3_sbom_exporter.export_spdx3_document(payload, artifact_path=target_path)
+            sys.stdout.write(_fast_dumps(spdx_doc) + "\n")
         else:
             import sarif_stix_exporter  # noqa: PLC0415
 

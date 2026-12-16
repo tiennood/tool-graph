@@ -543,6 +543,51 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if route_path == "/coverage/navigator":
+            try:
+                import urllib.parse  # noqa: PLC0415
+
+                import rule_coverage_analyzer  # noqa: PLC0415
+
+                qs = urllib.parse.parse_qs(query_str)
+                inc_z3 = (qs.get("include_z3", ["0"])[0] or "").strip().lower() in ("1", "true", "yes")
+                layer = rule_coverage_analyzer.build_attack_navigator_layer(include_z3=inc_z3)
+                self._send_json(200, layer)
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if route_path == "/dag":
+            try:
+                import urllib.parse  # noqa: PLC0415
+
+                import dag_dot_exporter  # noqa: PLC0415
+
+                qs = urllib.parse.parse_qs(query_str)
+                fmt = (qs.get("format", ["json"])[0] or "json").strip().lower()
+                dom_vals = qs.get("domain")
+                dom = dom_vals[0].strip() if dom_vals and dom_vals[0].strip() else None
+                if fmt not in ("json", "mermaid", "dot"):
+                    raise ValueError(f"unsupported dag format {fmt!r}: expected json, mermaid, or dot")
+                snap = dag_dot_exporter.build_dag_snapshot(domain_filter=dom)
+                if fmt == "json":
+                    self._send_json(200, snap)
+                elif fmt == "mermaid":
+                    self._send_bytes(
+                        200,
+                        dag_dot_exporter.export_dag_mermaid(snap).encode("utf-8"),
+                        {"Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store"},
+                    )
+                else:
+                    self._send_bytes(
+                        200,
+                        dag_dot_exporter.export_dag_dot(snap).encode("utf-8"),
+                        {"Content-Type": "text/vnd.graphviz; charset=utf-8", "Cache-Control": "no-store"},
+                    )
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
     def do_POST(self) -> None:  # noqa: N802
@@ -733,6 +778,48 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                     p_arg, domain=d_arg, approve=bool(body.get("approve", False))
                 )
                 self._send_json(200, report)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/k8s/admission":
+            try:
+                import k8s_admission_webhook  # noqa: PLC0415
+
+                review = body.get("review") if isinstance(body.get("review"), dict) else body
+                policy = body.get("policy")
+                pub_key = body.get("public_key_pem")
+                out = k8s_admission_webhook.evaluate_admission_review(
+                    review,
+                    policy=policy,
+                    public_key_pem=pub_key,
+                )
+                self._send_json(200, out)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/shapley":
+            try:
+                import shapley_rule_attribution  # noqa: PLC0415
+
+                env = body.get("envelope") or body.get("result")
+                if not isinstance(env, dict):
+                    if isinstance(body.get("verdict"), dict) and isinstance(body.get("findings"), list):
+                        env = body
+                    else:
+                        with self.server.scan_lock:
+                            env = _dispatch_scan(body)
+                bh = body.get("block_high")
+                wm = body.get("warn_medium")
+                out = shapley_rule_attribution.attribute_verdict_shapley(
+                    env,
+                    block_high=int(bh) if bh is not None else None,
+                    warn_medium=int(wm) if wm is not None else None,
+                )
+                self._send_json(200, out)
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
             except Exception as exc:  # noqa: BLE001
