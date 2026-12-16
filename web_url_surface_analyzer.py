@@ -482,6 +482,18 @@ def _discover_tool(name: str, env_var: str) -> dict[str, Any]:
         if p.is_file():
             return {"name": name, "available": True, "path": str(p), "source": env_var}
 
+    try:
+        import setup_tools  # noqa: PLC0415
+
+        tdir = Path(setup_tools.default_bin_dir())
+        candidates = (f"{name}.exe", name) if os.name == "nt" else (name, f"{name}.exe")
+        for fname in candidates:
+            p = tdir / fname
+            if p.is_file():
+                return {"name": name, "available": True, "path": str(p), "source": "setup_tools"}
+    except Exception:  # noqa: BLE001
+        pass
+
     local_app = os.environ.get("LOCALAPPDATA", "").strip()
     if local_app:
         candidates = (f"{name}.exe", name) if os.name == "nt" else (name, f"{name}.exe")
@@ -489,6 +501,13 @@ def _discover_tool(name: str, env_var: str) -> dict[str, Any]:
             p = Path(local_app) / "tool-graph" / "bin" / fname
             if p.is_file():
                 return {"name": name, "available": True, "path": str(p), "source": "localappdata"}
+
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    xdg_dir = (Path(xdg) if xdg else (Path.home() / ".local" / "share")) / "tool-graph" / "bin"
+    for fname in ((f"{name}.exe", name) if os.name == "nt" else (name, f"{name}.exe")):
+        p = xdg_dir / fname
+        if p.is_file():
+            return {"name": name, "available": True, "path": str(p), "source": "xdg_data_home"}
 
     which_path = shutil.which(name)
     if which_path:

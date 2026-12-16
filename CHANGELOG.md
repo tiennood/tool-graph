@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.3.0] - 2026-12-16
+
+### Added
+- **Cross-OS External Tool Installer (`setup_tools.py`, `tool_manifest.json`)**: Pure-stdlib `tool-graph setup-tools` CLI (`rewb.setup_tools.v1`) with pinned versions, direct GitHub Release URLs, and verified SHA-256 checksums across `windows_amd64`, `linux_amd64`, and `darwin_arm64` for 12 zero-Java binaries (`rg`, `fd`, `gitleaks`, `trivy`, `syft`, `httpx`, `nuclei`, `subfinder`, `dnsx`, `tlsx`, `katana`, `opengrep`) plus optional `jadx` (`--with-jadx`). Verifies SHA-256 strictly before extraction (aborting and deleting temp files on mismatch) and installs to `%LOCALAPPDATA%\tool-graph\bin` on Windows or `~/.local/share/tool-graph/bin` (`XDG_DATA_HOME`) on Linux/macOS.
+- **Cross-OS Binary Discovery & Non-Blocking `auto-deep` Hints (`workspace_sept_deep_scanner.py`, `ip_domain_recon_analyzer.py`, `web_url_surface_analyzer.py`, `universal_artifact_router.py`)**: Unified `setup_tools.default_bin_dir()` lookup across Windows/Linux/macOS; `auto_deep_scan()` never performs silent network I/O when optional tools are absent, emitting `missing_optional_tools` + `setup_hint` (or opt-in `--auto-setup`).
+- **Standalone Parallel CI Runner (`ci_runner.py`, `.github/workflows/ci.yml`)**: Replaced inline `python -c` CI blocks with `ci_runner.py` (`ThreadPoolExecutor(max_workers=4)`, per-check isolated temp `REWB_LATENCY_LEDGER` + `REWB_STATE_DIR`, `$GITHUB_STEP_SUMMARY` Markdown table) and cached `python setup_tools.py --only rg,fd,tlsx,katana` across `ubuntu-latest` and `windows-latest`.
+- **Verification**: `verify_wave67.py` added to `run_suite.py` and `ci_runner.py` (**93/93 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `68/68` Z3 rules proved, `6/6` `benchmark_gate.py` gates).
+
 ## [6.2.0] - 2026-12-16
 
 ### Added

@@ -1181,6 +1181,11 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(email_phishing_forensics.main(rest))
 
+    if cmd == "setup-tools":
+        import setup_tools  # noqa: PLC0415
+
+        return int(setup_tools.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

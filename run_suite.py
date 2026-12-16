@@ -253,6 +253,8 @@ SUITE = [
     ("verify_wave65.py", []),
     # Wave 66 (v6.2.0): Hardening Wave -- All 6 P0 + 14 P1 Fixes, Permanent fusion_parity Gate #6 & 92/92 Suite.
     ("verify_wave66.py", []),
+    # Wave 67 (v6.3.0): Cross-OS setup-tools, Pinned SHA-256 tool_manifest.json, ci_runner.py & 93/93 Suite.
+    ("verify_wave67.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

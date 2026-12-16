@@ -1,0 +1,464 @@
+{
+  "schema_version": "rewb.tool_manifest.v1",
+  "tools": {
+    "rg": {
+      "repo": "BurntSushi/ripgrep",
+      "version": "16.0.0",
+      "tag": "16.0.0",
+      "group": "default",
+      "version_args": [
+        "--version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "ripgrep-16.0.0-x86_64-pc-windows-msvc.zip",
+          "url": "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-pc-windows-msvc.zip",
+          "sha256": "f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931",
+          "size_bytes": 1782487,
+          "archive_format": "zip",
+          "binary": "rg.exe"
+        },
+        "linux_amd64": {
+          "asset": "ripgrep-16.0.0-x86_64-unknown-linux-musl.tar.gz",
+          "url": "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0",
+          "size_bytes": 2230229,
+          "archive_format": "tar.gz",
+          "binary": "rg"
+        },
+        "darwin_arm64": {
+          "asset": "ripgrep-16.0.0-aarch64-apple-darwin.tar.gz",
+          "url": "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-aarch64-apple-darwin.tar.gz",
+          "sha256": "5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1",
+          "size_bytes": 1750703,
+          "archive_format": "tar.gz",
+          "binary": "rg"
+        }
+      }
+    },
+    "fd": {
+      "repo": "sharkdp/fd",
+      "version": "10.5.2",
+      "tag": "v10.5.2",
+      "group": "default",
+      "version_args": [
+        "--version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "fd-v10.5.2-x86_64-pc-windows-msvc.zip",
+          "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-pc-windows-msvc.zip",
+          "sha256": "7edac75ef96b7e9a01ebb251a21ee86ea365a09adcfb865f1ec3346a906153b6",
+          "size_bytes": 1564536,
+          "archive_format": "zip",
+          "binary": "fd.exe"
+        },
+        "linux_amd64": {
+          "asset": "fd-v10.5.2-x86_64-unknown-linux-musl.tar.gz",
+          "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "7e2d07fa2b8807642aaec67b7e2972a9fbe4db26fcb340a7372392db42b26694",
+          "size_bytes": 1798931,
+          "archive_format": "tar.gz",
+          "binary": "fd"
+        },
+        "darwin_arm64": {
+          "asset": "fd-v10.5.2-aarch64-apple-darwin.tar.gz",
+          "url": "https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-aarch64-apple-darwin.tar.gz",
+          "sha256": "81bf98a16d3d7230e4a9123fcede243d71ea31a577113476ed43f1cdf4773162",
+          "size_bytes": 1349389,
+          "archive_format": "tar.gz",
+          "binary": "fd"
+        }
+      }
+    },
+    "gitleaks": {
+      "repo": "gitleaks/gitleaks",
+      "version": "8.30.1",
+      "tag": "v8.30.1",
+      "group": "default",
+      "version_args": [
+        "version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "gitleaks_8.30.1_windows_x64.zip",
+          "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_windows_x64.zip",
+          "sha256": "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e",
+          "size_bytes": 8438883,
+          "archive_format": "zip",
+          "binary": "gitleaks.exe"
+        },
+        "linux_amd64": {
+          "asset": "gitleaks_8.30.1_linux_x64.tar.gz",
+          "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz",
+          "sha256": "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+          "size_bytes": 8230402,
+          "archive_format": "tar.gz",
+          "binary": "gitleaks"
+        },
+        "darwin_arm64": {
+          "asset": "gitleaks_8.30.1_darwin_arm64.tar.gz",
+          "url": "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_darwin_arm64.tar.gz",
+          "sha256": "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5",
+          "size_bytes": 7897593,
+          "archive_format": "tar.gz",
+          "binary": "gitleaks"
+        }
+      }
+    },
+    "trivy": {
+      "repo": "aquasecurity/trivy",
+      "version": "0.77.0",
+      "tag": "v0.77.0",
+      "group": "default",
+      "version_args": [
+        "--version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "trivy_0.77.0_windows-64bit.zip",
+          "url": "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_windows-64bit.zip",
+          "sha256": "a9edb7f1fa8cc1617368dc9012a949448f37e0649f3995028bf15d0915115ceb",
+          "size_bytes": 54285569,
+          "archive_format": "zip",
+          "binary": "trivy.exe"
+        },
+        "linux_amd64": {
+          "asset": "trivy_0.77.0_Linux-64bit.tar.gz",
+          "url": "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz",
+          "sha256": "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6",
+          "size_bytes": 53080331,
+          "archive_format": "tar.gz",
+          "binary": "trivy"
+        },
+        "darwin_arm64": {
+          "asset": "trivy_0.77.0_macOS-ARM64.tar.gz",
+          "url": "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_macOS-ARM64.tar.gz",
+          "sha256": "83a0ed9b360e31c07b9bdfed3dadea01136f83fbe3b7f6f57112b2aa033783c5",
+          "size_bytes": 50112717,
+          "archive_format": "tar.gz",
+          "binary": "trivy"
+        }
+      }
+    },
+    "syft": {
+      "repo": "anchore/syft",
+      "version": "1.57.2",
+      "tag": "v1.57.2",
+      "group": "default",
+      "version_args": [
+        "version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "syft_1.57.2_windows_amd64.zip",
+          "url": "https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_windows_amd64.zip",
+          "sha256": "0a10e03ffd124c304fd7e7491262dba2e5f68eb12378b106d7525146675b2e3a",
+          "size_bytes": 30303984,
+          "archive_format": "zip",
+          "binary": "syft.exe"
+        },
+        "linux_amd64": {
+          "asset": "syft_1.57.2_linux_amd64.tar.gz",
+          "url": "https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_linux_amd64.tar.gz",
+          "sha256": "ad92bd3ec1b94a3df01d4d0aec199afa9c42b72e86da436ff5f837914d32706b",
+          "size_bytes": 31486443,
+          "archive_format": "tar.gz",
+          "binary": "syft"
+        },
+        "darwin_arm64": {
+          "asset": "syft_1.57.2_darwin_arm64.tar.gz",
+          "url": "https://github.com/anchore/syft/releases/download/v1.57.2/syft_1.57.2_darwin_arm64.tar.gz",
+          "sha256": "38afbcc03a9d9afac2d7572432fd2c435e051e03930582ea90f4710ffb515224",
+          "size_bytes": 28288967,
+          "archive_format": "tar.gz",
+          "binary": "syft"
+        }
+      }
+    },
+    "httpx": {
+      "repo": "projectdiscovery/httpx",
+      "version": "1.13.1",
+      "tag": "v1.13.1",
+      "group": "default",
+      "version_args": [
+        "-version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "httpx_1.13.1_windows_amd64.zip",
+          "url": "https://github.com/projectdiscovery/httpx/releases/download/v1.13.1/httpx_1.13.1_windows_amd64.zip",
+          "sha256": "fcc86df0f8d72e98c9e14f2c43f8022f947edf08e90885124b1af04add69605e",
+          "size_bytes": 18566774,
+          "archive_format": "zip",
+          "binary": "httpx.exe"
+        },
+        "linux_amd64": {
+          "asset": "httpx_1.13.1_linux_amd64.zip",
+          "url": "https://github.com/projectdiscovery/httpx/releases/download/v1.13.1/httpx_1.13.1_linux_amd64.zip",
+          "sha256": "04c90929d8b20afec1ba859036beb86277cefa91e48adeff770137c9b37a9866",
+          "size_bytes": 18224257,
+          "archive_format": "zip",
+          "binary": "httpx"
+        },
+        "darwin_arm64": {
+          "asset": "httpx_1.13.1_macOS_arm64.zip",
+          "url": "https://github.com/projectdiscovery/httpx/releases/download/v1.13.1/httpx_1.13.1_macOS_arm64.zip",
+          "sha256": "9c4a98da3f6120cd0ad5f996df7830fd3b57378a03c22b718598976b0c88906f",
+          "size_bytes": 17692183,
+          "archive_format": "zip",
+          "binary": "httpx"
+        }
+      }
+    },
+    "nuclei": {
+      "repo": "projectdiscovery/nuclei",
+      "version": "3.11.1",
+      "tag": "v3.11.1",
+      "group": "default",
+      "version_args": [
+        "-version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "nuclei_3.11.1_windows_amd64.zip",
+          "url": "https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1/nuclei_3.11.1_windows_amd64.zip",
+          "sha256": "bb6cb9ff8939b753f6fcab06fd30a15f5bc61d8382a597871334c007a85ff9d2",
+          "size_bytes": 46067128,
+          "archive_format": "zip",
+          "binary": "nuclei.exe"
+        },
+        "linux_amd64": {
+          "asset": "nuclei_3.11.1_linux_amd64.zip",
+          "url": "https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1/nuclei_3.11.1_linux_amd64.zip",
+          "sha256": "ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6",
+          "size_bytes": 46148343,
+          "archive_format": "zip",
+          "binary": "nuclei"
+        },
+        "darwin_arm64": {
+          "asset": "nuclei_3.11.1_macOS_arm64.zip",
+          "url": "https://github.com/projectdiscovery/nuclei/releases/download/v3.11.1/nuclei_3.11.1_macOS_arm64.zip",
+          "sha256": "7d7e291addd1fc29a9bf8d089afe878a9799b20229cbea2fb1693fc40fd4c5f0",
+          "size_bytes": 43571292,
+          "archive_format": "zip",
+          "binary": "nuclei"
+        }
+      }
+    },
+    "subfinder": {
+      "repo": "projectdiscovery/subfinder",
+      "version": "2.17.0",
+      "tag": "v2.17.0",
+      "group": "default",
+      "version_args": [
+        "-version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "subfinder_2.17.0_windows_amd64.zip",
+          "url": "https://github.com/projectdiscovery/subfinder/releases/download/v2.17.0/subfinder_2.17.0_windows_amd64.zip",
+          "sha256": "a3fd612928d591fb31c1e59a2e06055e364421ba32251e553073f5673a2d3103",
+          "size_bytes": 10578907,
+          "archive_format": "zip",
+          "binary": "subfinder.exe"
+        },
+        "linux_amd64": {
+          "asset": "subfinder_2.17.0_linux_amd64.zip",
+          "url": "https://github.com/projectdiscovery/subfinder/releases/download/v2.17.0/subfinder_2.17.0_linux_amd64.zip",
+          "sha256": "a39c3e5c7a26ef3c430915c4d6cbf7716a00f26769a75e9405aba796142eba37",
+          "size_bytes": 10308162,
+          "archive_format": "zip",
+          "binary": "subfinder"
+        },
+        "darwin_arm64": {
+          "asset": "subfinder_2.17.0_macOS_arm64.zip",
+          "url": "https://github.com/projectdiscovery/subfinder/releases/download/v2.17.0/subfinder_2.17.0_macOS_arm64.zip",
+          "sha256": "012d6ff91ef932ac6d1a321fb5735cf1412168d163e6adbc6cbe5fc42fe03c3b",
+          "size_bytes": 9883401,
+          "archive_format": "zip",
+          "binary": "subfinder"
+        }
+      }
+    },
+    "dnsx": {
+      "repo": "projectdiscovery/dnsx",
+      "version": "1.3.1",
+      "tag": "v1.3.1",
+      "group": "default",
+      "version_args": [
+        "-version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "dnsx_1.3.1_windows_amd64.zip",
+          "url": "https://github.com/projectdiscovery/dnsx/releases/download/v1.3.1/dnsx_1.3.1_windows_amd64.zip",
+          "sha256": "112c2d62d67d26a1b940ed9d10d500d2aa1ee3e3e18393d181ac4969936b9d96",
+          "size_bytes": 10077681,
+          "archive_format": "zip",
+          "binary": "dnsx.exe"
+        },
+        "linux_amd64": {
+          "asset": "dnsx_1.3.1_linux_amd64.zip",
+          "url": "https://github.com/projectdiscovery/dnsx/releases/download/v1.3.1/dnsx_1.3.1_linux_amd64.zip",
+          "sha256": "438b964653056dd51dcfe614b1a16f8bced3cc48a1d27bc07cc6fdf2ef2a9533",
+          "size_bytes": 9829391,
+          "archive_format": "zip",
+          "binary": "dnsx"
+        },
+        "darwin_arm64": {
+          "asset": "dnsx_1.3.1_macOS_arm64.zip",
+          "url": "https://github.com/projectdiscovery/dnsx/releases/download/v1.3.1/dnsx_1.3.1_macOS_arm64.zip",
+          "sha256": "6b1681e4168cf6175facea723e16fca4ca2f99c3f9f83dea8c2b79ed20a3f417",
+          "size_bytes": 9397450,
+          "archive_format": "zip",
+          "binary": "dnsx"
+        }
+      }
+    },
+    "tlsx": {
+      "repo": "projectdiscovery/tlsx",
+      "version": "1.5.0",
+      "tag": "v1.5.0",
+      "group": "default",
+      "version_args": [
+        "-version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "tlsx_1.5.0_windows_amd64.zip",
+          "url": "https://github.com/projectdiscovery/tlsx/releases/download/v1.5.0/tlsx_1.5.0_windows_amd64.zip",
+          "sha256": "68cc3795d14e6c7eaf9b7e4f3355afd514790774bdb667a0cf75286a0adc66c8",
+          "size_bytes": 11208808,
+          "archive_format": "zip",
+          "binary": "tlsx.exe"
+        },
+        "linux_amd64": {
+          "asset": "tlsx_1.5.0_linux_amd64.zip",
+          "url": "https://github.com/projectdiscovery/tlsx/releases/download/v1.5.0/tlsx_1.5.0_linux_amd64.zip",
+          "sha256": "9458e2066d311f9d96973a6a103922fe2529ee98f1061eff464917f6f22809d4",
+          "size_bytes": 10959857,
+          "archive_format": "zip",
+          "binary": "tlsx"
+        },
+        "darwin_arm64": {
+          "asset": "tlsx_1.5.0_macOS_arm64.zip",
+          "url": "https://github.com/projectdiscovery/tlsx/releases/download/v1.5.0/tlsx_1.5.0_macOS_arm64.zip",
+          "sha256": "d3954d69248040609e08c37c0391cbad81e9fcfa758efbe101b2e3f849f22987",
+          "size_bytes": 10497770,
+          "archive_format": "zip",
+          "binary": "tlsx"
+        }
+      }
+    },
+    "katana": {
+      "repo": "projectdiscovery/katana",
+      "version": "1.9.0",
+      "tag": "v1.9.0",
+      "group": "default",
+      "version_args": [
+        "-version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "katana_1.9.0_windows_amd64.zip",
+          "url": "https://github.com/projectdiscovery/katana/releases/download/v1.9.0/katana_1.9.0_windows_amd64.zip",
+          "sha256": "9e74ba15955c6dcff1548d027f0b2bbad9addffba2c6817cc2a237754d6e62bd",
+          "size_bytes": 16664976,
+          "archive_format": "zip",
+          "binary": "katana.exe"
+        },
+        "linux_amd64": {
+          "asset": "katana_1.9.0_linux_amd64.zip",
+          "url": "https://github.com/projectdiscovery/katana/releases/download/v1.9.0/katana_1.9.0_linux_amd64.zip",
+          "sha256": "143281b738bfc745469447930529c085ac84122cf5c94ed25ed54542f1a8f59f",
+          "size_bytes": 34567525,
+          "archive_format": "zip",
+          "binary": "katana"
+        },
+        "darwin_arm64": {
+          "asset": "katana_1.9.0_macOS_arm64.zip",
+          "url": "https://github.com/projectdiscovery/katana/releases/download/v1.9.0/katana_1.9.0_macOS_arm64.zip",
+          "sha256": "6e5c8eeb91ae5db71a11f8fb1dac17b3ae08d6b6cbeb1bc90ae014d564f57d3a",
+          "size_bytes": 33908364,
+          "archive_format": "zip",
+          "binary": "katana"
+        }
+      }
+    },
+    "opengrep": {
+      "repo": "opengrep/opengrep",
+      "version": "2.1.0",
+      "tag": "v2.1.0",
+      "group": "default",
+      "version_args": [
+        "--version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "opengrep_windows_x86.zip",
+          "url": "https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_windows_x86.zip",
+          "sha256": "de250811f7209619e4fdafff55e5f13cb24a70c9cb0ea86435c2c92393ea04ab",
+          "size_bytes": 44150190,
+          "archive_format": "zip",
+          "binary": "opengrep.exe",
+          "extract_globs": [
+            "*.exe",
+            "*.dll"
+          ]
+        },
+        "linux_amd64": {
+          "asset": "opengrep_linux_x86",
+          "url": "https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_linux_x86",
+          "sha256": "d6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974",
+          "size_bytes": 161695104,
+          "archive_format": "raw",
+          "binary": "opengrep"
+        },
+        "darwin_arm64": {
+          "asset": "opengrep_osx_arm64",
+          "url": "https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_osx_arm64",
+          "sha256": "0beb60121c3f1702c0aee34c0a7ca02599902f16676f54e4a95f317838f19bdd",
+          "size_bytes": 175536424,
+          "archive_format": "raw",
+          "binary": "opengrep"
+        }
+      }
+    },
+    "jadx": {
+      "repo": "skylot/jadx",
+      "version": "1.5.7",
+      "tag": "v1.5.7",
+      "group": "java",
+      "version_args": [
+        "--version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "jadx-1.5.7.zip",
+          "url": "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip",
+          "sha256": "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3",
+          "size_bytes": 74766896,
+          "archive_format": "zip_dir",
+          "binary": "jadx/bin/jadx.bat"
+        },
+        "linux_amd64": {
+          "asset": "jadx-1.5.7.zip",
+          "url": "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip",
+          "sha256": "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3",
+          "size_bytes": 74766896,
+          "archive_format": "zip_dir",
+          "binary": "jadx/bin/jadx"
+        },
+        "darwin_arm64": {
+          "asset": "jadx-1.5.7.zip",
+          "url": "https://github.com/skylot/jadx/releases/download/v1.5.7/jadx-1.5.7.zip",
+          "sha256": "1755e4242ade71a077438723689f404079592ec7764a3a0572f98fef94ebcbf3",
+          "size_bytes": 74766896,
+          "archive_format": "zip_dir",
+          "binary": "jadx/bin/jadx"
+        }
+      }
+    }
+  }
+}

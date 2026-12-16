@@ -38,6 +38,17 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[native,crypto,office,dev]"
 
+      - name: Cache external tool binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/tool-graph/bin
+            ~/AppData/Local/tool-graph/bin
+          key: ${{ runner.os }}-tool-graph-bin-${{ hashFiles('tool_manifest.json') }}
+
+      - name: Install verified external CLI tools (rg, fd, tlsx, katana)
+        run: python setup_tools.py --only rg,fd,tlsx,katana
+
       - name: Lint with Ruff
         run: ruff check .
 
@@ -82,110 +93,4 @@ jobs:
           "
 
       - name: Run isolated verification checks
-        run: |
-          python -c "
-          import os, shutil, subprocess, sys, tempfile, time
-          from concurrent.futures import ThreadPoolExecutor
-          from pathlib import Path
-
-          repo = Path.cwd()
-          checks = [
-              'verify_cost_model.py',
-              'verify_truncation.py',
-              'verify_plugin_gate.py',
-              'verify_router.py',
-              'verify_wave15_16.py',
-              'verify_wave17.py',
-              'verify_wave18.py',
-              'verify_wave19.py',
-              'verify_wave20.py',
-              'verify_wave21.py',
-              'verify_wave22.py',
-              'verify_wave23.py',
-              'verify_wave24.py',
-              'verify_wave25.py',
-              'verify_wave26.py',
-              'verify_wave27.py',
-              'verify_wave28.py',
-              'verify_wave29.py',
-              'verify_wave30.py',
-              'verify_wave31.py',
-              'verify_wave32.py',
-              'verify_wave33.py',
-              'verify_wave34.py',
-              'verify_wave35.py',
-              'verify_wave36.py',
-              'verify_wave37.py',
-              'verify_wave38.py',
-              'verify_wave39.py',
-              'verify_wave40.py',
-              'verify_wave41.py',
-              'verify_wave42.py',
-              'verify_wave43.py',
-              'verify_wave44.py',
-              'verify_wave45.py',
-              'verify_wave46.py',
-              'verify_wave47.py',
-              'verify_wave48.py',
-              'verify_wave49.py',
-              'verify_wave50.py',
-              'verify_wave51.py',
-              'verify_wave52.py',
-              'verify_wave53.py',
-              'verify_wave54.py',
-              'verify_wave55.py',
-              'verify_wave56.py',
-              'verify_wave57.py',
-              'verify_wave58.py',
-              'verify_wave59.py',
-              'verify_wave60.py',
-              'verify_wave61.py',
-              'verify_wave62.py',
-              'verify_wave63.py',
-              'verify_wave64.py',
-              'verify_wave65.py',
-              'verify_wave66.py',
-          ]
-          src_ledger = repo / 'latency_ledger.jsonl'
-          base_env = os.environ.copy()
-
-          def _run(script):
-              path = repo / script
-              if not path.is_file():
-                  return (script, True, 0.0, 'SKIP (not yet present)')
-              t0 = time.perf_counter()
-              with tempfile.TemporaryDirectory(prefix=f'tg_ci_{path.stem}_') as tmp:
-                  tdir = Path(tmp)
-                  env = base_env.copy()
-                  ledger = tdir / 'latency_ledger.jsonl'
-                  if src_ledger.is_file():
-                      shutil.copy2(src_ledger, ledger)
-                  sdir = tdir / 'state'
-                  sdir.mkdir(parents=True, exist_ok=True)
-                  env['REWB_LATENCY_LEDGER'] = str(ledger)
-                  env['REWB_STATE_DIR'] = str(sdir)
-                  p = subprocess.run(
-                      [sys.executable, str(path)],
-                      env=env, capture_output=True, text=True, encoding='utf-8',
-                  )
-              dt = time.perf_counter() - t0
-              ok = p.returncode == 0 and 'PASS=True' in (p.stdout or '')
-              tail = ((p.stdout or '') + '\n' + (p.stderr or '')).strip()[-600:]
-              return (script, ok, dt, tail)
-
-          workers = max(2, min(4, os.cpu_count() or 4))
-          t_all = time.perf_counter()
-          with ThreadPoolExecutor(max_workers=workers) as pool:
-              results = list(pool.map(_run, checks))
-          failed = []
-          for script, ok, dt, tail in results:
-              status = 'PASS' if ok else 'FAIL'
-              print(f'{script:<26} {status}  {dt:5.1f}s', flush=True)
-              if not ok:
-                  failed.append((script, tail))
-          if failed:
-              for script, tail in failed:
-                  print(f'=== FAIL {script} ===\n{tail}', flush=True)
-              sys.exit(1)
-          print(f'ALL {len(results)}/{len(results)} CI CHECKS PASSED in {time.perf_counter() - t_all:.1f}s (workers={workers})', flush=True)
-          "
+        run: python ci_runner.py

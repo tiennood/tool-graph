@@ -15,6 +15,7 @@ import argparse
 import io
 import json
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -28,6 +29,22 @@ import models
 import verdict
 
 SCHEMA_VERSION = "rewb.universal_deep.v1"
+
+_OPTIONAL_EXTERNAL_TOOLS: tuple[str, ...] = (
+    "rg",
+    "fd",
+    "gitleaks",
+    "trivy",
+    "syft",
+    "httpx",
+    "nuclei",
+    "subfinder",
+    "dnsx",
+    "tlsx",
+    "katana",
+    "opengrep",
+)
+_SETUP_HINT = "Run 'tool-graph setup-tools' to install external engines"
 
 _OCI_EXTS = frozenset({".tar", ".tgz"})
 _PACKAGE_EXTS = frozenset({".whl", ".nupkg", ".vsix", ".crx", ".jar"})
@@ -706,19 +723,63 @@ def _auto_deep_scan_network(
     return out
 
 
+def _default_tools_bin_dir() -> Path:
+    try:
+        import setup_tools
+
+        return Path(setup_tools.default_bin_dir())
+    except Exception:
+        if os.name == "nt":
+            base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+            return Path(base) / "tool-graph" / "bin"
+        xdg = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+        return Path(xdg) / "tool-graph" / "bin"
+
+
+def _detect_missing_optional_tools() -> list[str]:
+    """Return sorted list of missing optional external engines without network I/O."""
+    bin_dir = _default_tools_bin_dir()
+    ext = ".exe" if os.name == "nt" else ""
+    missing: list[str] = []
+    for name in _OPTIONAL_EXTERNAL_TOOLS:
+        if (bin_dir / f"{name}{ext}").is_file() or (bin_dir / name).is_file():
+            continue
+        if shutil.which(name):
+            continue
+        missing.append(name)
+    return sorted(missing)
+
+
+def _attach_setup_metadata(out: dict[str, Any], missing: list[str]) -> dict[str, Any]:
+    out["missing_optional_tools"] = list(missing)
+    if missing:
+        out["setup_hint"] = _SETUP_HINT
+    return out
+
+
 def auto_deep_scan(
     target_path: str | Path,
     *,
     budget_s: float = 15.0,
     sign_pack: bool = False,
     live_network: bool = False,
+    auto_setup: bool = False,
 ) -> dict[str, Any]:
     """Unified zero-config deep scanner routing any URL, domain, IP, file, or directory target."""
     t_start = time.perf_counter()
+    if auto_setup:
+        try:
+            import setup_tools
+
+            setup_tools.install_tools()
+        except Exception:
+            pass
+    missing_tools = _detect_missing_optional_tools()
+
     raw_target = str(target_path).strip()
     net_kind = _resolve_network_kind(raw_target)
     if net_kind in {"url", "domain", "ipv4", "ipv6"}:
-        return _auto_deep_scan_network(
+        net_out = _auto_deep_scan_network(
             raw_target,
             net_kind=net_kind,
             budget_s=budget_s,
@@ -726,6 +787,7 @@ def auto_deep_scan(
             live_network=live_network,
             t_start=t_start,
         )
+        return _attach_setup_metadata(net_out, missing_tools)
 
     target = Path(target_path)
     if not target.exists():
@@ -802,7 +864,7 @@ def auto_deep_scan(
         }
         if signed_pack is not None:
             out["signed_pack"] = signed_pack
-        return out
+        return _attach_setup_metadata(out, missing_tools)
 
     # File target: classify via Magika + extension + magic bytes
     t_cls = time.perf_counter()
@@ -1035,7 +1097,7 @@ def auto_deep_scan(
     }
     if signed_pack is not None:
         out["signed_pack"] = signed_pack
-    return out
+    return _attach_setup_metadata(out, missing_tools)
 
 
 def _build_synthetic_wasm() -> bytes:
@@ -1246,6 +1308,10 @@ def _self_check() -> dict[str, Any]:
             "magic_first_pe_ok": disg_fam == "native_binary" and disg_meta.get("magic") == "pe",
             "ascii_pth_source_ok": pth_fam == "source_code",
             "message_preserved_ok": any(bool(f.get("message")) for f in r_pdf["findings"]["items"]),
+            "setup_hint_ok": (
+                isinstance(r_pdf.get("missing_optional_tools"), list)
+                and _attach_setup_metadata({}, ["rg"]).get("setup_hint") == _SETUP_HINT
+            ),
             "pii_clean": pii_clean,
         }
         return {
@@ -1288,6 +1354,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--budget-s", type=float, default=15.0, help="Total time budget in seconds.")
     parser.add_argument("--sign-pack", action="store_true", help="Attach an Ed25519-signed deep verdict pack.")
     parser.add_argument("--live", action="store_true", help="Allow live network probes for URL/domain/IP targets.")
+    parser.add_argument(
+        "--auto-setup",
+        action="store_true",
+        help="Install missing optional external engines via setup-tools before scanning.",
+    )
     parser.add_argument("--compact", action="store_true", help="Emit single-line compact JSON.")
     parser.add_argument("--self-check", action="store_true", help="Run synthetic multi-domain self-check.")
     args = parser.parse_args(argv)
@@ -1305,6 +1376,7 @@ def main(argv: list[str] | None = None) -> int:
         budget_s=args.budget_s,
         sign_pack=args.sign_pack,
         live_network=args.live,
+        auto_setup=args.auto_setup,
     )
     print(json.dumps(res, indent=None if args.compact else 2, sort_keys=True))
     return 0

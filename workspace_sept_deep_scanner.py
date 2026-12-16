@@ -61,8 +61,23 @@ _SARIF_LEVEL = {"high": "error", "medium": "warning", "low": "note", "info": "no
 _PREFILTER_MAX_BYTES = 16 * 1024 * 1024
 
 
+def _default_tool_bin_dir() -> Path | None:
+    try:
+        import setup_tools  # noqa: PLC0415
+
+        return Path(setup_tools.default_bin_dir())
+    except Exception:  # noqa: BLE001
+        pass
+    if os.name == "nt":
+        local_app = os.environ.get("LOCALAPPDATA", "").strip()
+        return Path(local_app) / "tool-graph" / "bin" if local_app else None
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    base = Path(xdg) if xdg else (Path.home() / ".local" / "share")
+    return base / "tool-graph" / "bin"
+
+
 def discover_ripgrep_binary() -> str | None:
-    """Locate `rg` (ripgrep) via REWB_RIPGREP_BIN, PATH, or %LOCALAPPDATA%/tool-graph/bin/rg.exe."""
+    """Locate `rg` (ripgrep) via REWB_RIPGREP_BIN, PATH, or `setup_tools.default_bin_dir()`."""
     env_bin = os.environ.get("REWB_RIPGREP_BIN", "").strip()
     if env_bin:
         p = Path(env_bin)
@@ -73,11 +88,11 @@ def discover_ripgrep_binary() -> str | None:
     if which_rg:
         return which_rg
 
-    local_app = os.environ.get("LOCALAPPDATA", "").strip()
-    if local_app:
+    bin_dir = _default_tool_bin_dir()
+    if bin_dir is not None:
         candidates = ("rg.exe", "rg") if os.name == "nt" else ("rg", "rg.exe")
         for fname in candidates:
-            p = Path(local_app) / "tool-graph" / "bin" / fname
+            p = bin_dir / fname
             if p.is_file():
                 return str(p)
     return None
@@ -217,7 +232,7 @@ def ripgrep_fast_prefilter(
 
 
 def discover_fd_binary() -> str | None:
-    """Locate `fd` (sharkdp/fd) via REWB_FD_BIN, PATH, or %LOCALAPPDATA%/tool-graph/bin/fd.exe."""
+    """Locate `fd` (sharkdp/fd) via REWB_FD_BIN, PATH, or `setup_tools.default_bin_dir()`."""
     env_bin = os.environ.get("REWB_FD_BIN", "").strip()
     if env_bin:
         p = Path(env_bin)
@@ -229,11 +244,11 @@ def discover_fd_binary() -> str | None:
         if which_fd:
             return which_fd
 
-    local_app = os.environ.get("LOCALAPPDATA", "").strip()
-    if local_app:
+    bin_dir = _default_tool_bin_dir()
+    if bin_dir is not None:
         candidates = ("fd.exe", "fd") if os.name == "nt" else ("fd", "fd.exe")
         for fname in candidates:
-            p = Path(local_app) / "tool-graph" / "bin" / fname
+            p = bin_dir / fname
             if p.is_file():
                 return str(p)
     return None

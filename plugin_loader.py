@@ -111,6 +111,7 @@ CORE_NAMES = frozenset({
     "web_url_surface_analyzer.py", "ip_domain_recon_analyzer.py",
     "iac_cicd_supplychain_analyzer.py", "ml_model_supplychain_analyzer.py",
     "smart_contract_evm_analyzer.py", "email_phishing_forensics.py",
+    "setup_tools.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe

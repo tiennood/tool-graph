@@ -89,9 +89,23 @@ pip install -e .
 pip install -e ".[all]"
 ```
 
-### 2. Optional Portable Vendor Tools (DIE 4.0, YARA-Forge Core, Capa Rules)
+### 2. Optional External Engines (`setup-tools`) & Portable Vendor Tools
 
-Vendor binaries and large rulesets are intentionally excluded from git. Fetch and SHA-256 verify them on demand into `./vendor/`:
+Install the 12 pinned, SHA-256-verified cross-OS external engines (`rg`, `fd`, `gitleaks`, `trivy`, `syft`, `httpx`, `nuclei`, `subfinder`, `dnsx`, `tlsx`, `katana`, `opengrep`, plus optional `--with-jadx`) into `%LOCALAPPDATA%\tool-graph\bin` (Windows) or `~/.local/share/tool-graph/bin` (Linux/macOS):
+
+```bash
+# Check installed vs missing optional engines (offline, zero network I/O)
+python entrypoint.py setup-tools --check
+
+# Install all 12 zero-Java engines with strict pre-extract SHA-256 verification (tool_manifest.json)
+python entrypoint.py setup-tools
+
+# Or install a subset / include Java-backed jadx
+python entrypoint.py setup-tools --only rg,fd,tlsx,katana
+python entrypoint.py setup-tools --with-jadx
+```
+
+Vendor binaries and large rulesets (DIE 4.0, YARA-Forge Core, Capa Rules) are intentionally excluded from git. Fetch and SHA-256 verify them on demand into `./vendor/`:
 
 ```bash
 python vendor_bootstrap.py
@@ -176,7 +190,8 @@ python entrypoint.py export-all ./envelope.json --out-dir ./exchange_bundle
 python entrypoint.py otel-export ./envelope.json --out ./trace.otlp.json
 python entrypoint.py sarif-diff ./baseline.sarif ./candidate.sarif --out ./sarif_diff.json
 
-# v6.2.0 Omni-Artifact zero-config deep router (files, dirs, IaC/CI-CD, AI/ML models, Smart Contracts/EVM, Email/Phishing, URLs, domains, IPs), Web/Net + Rust `ripgrep`/`fd`, PCVs & diff
+# v6.3.0 Omni-Artifact zero-config deep router (files, dirs, IaC/CI-CD, AI/ML models, Smart Contracts/EVM, Email/Phishing, URLs, domains, IPs), cross-OS setup-tools, PCVs & diff
+python entrypoint.py setup-tools --check
 python entrypoint.py auto-deep ./any_artifact_or_dir --budget-s 15 --sign-pack
 python entrypoint.py iac-scan ./Dockerfile
 python entrypoint.py ml-scan ./model.pt
@@ -318,8 +333,11 @@ Every change is gated on **0 Kendall price/latency inversions** and full isolate
 # Audit empirical cost model (must report price_vs_latency_inversions == 0)
 python cost_model.py
 
-# Run full verification suite (LPT-scheduled + AST import-closure SHA-256 cached; or --xdist via suite_xdist_plugin.py)
+# Run full verification suite (93/93 checks, LPT-scheduled + AST import-closure SHA-256 cached; or --xdist via suite_xdist_plugin.py)
 python run_suite.py --workers 8
+
+# Run standalone parallel CI runner (isolated per-check temp ledger/state + GITHUB_STEP_SUMMARY)
+python ci_runner.py
 ```
 
 ---

@@ -99,10 +99,21 @@ def _discover_pd_binary(env_var: str, base_name: str) -> str | None:
         return str(Path(env_override))
 
     candidates: list[Path] = []
+    try:
+        import setup_tools  # noqa: PLC0415
+
+        tdir = Path(setup_tools.default_bin_dir())
+        candidates.append(tdir / f"{base_name}.exe")
+        candidates.append(tdir / base_name)
+    except Exception:  # noqa: BLE001
+        pass
     local_app = os.environ.get("LOCALAPPDATA", "").strip()
     if local_app:
         candidates.append(Path(local_app) / "tool-graph" / "bin" / f"{base_name}.exe")
         candidates.append(Path(local_app) / "tool-graph" / "bin" / base_name)
+    xdg = os.environ.get("XDG_DATA_HOME", "").strip()
+    xdg_base = Path(xdg) if xdg else (Path.home() / ".local" / "share")
+    candidates.append(xdg_base / "tool-graph" / "bin" / base_name)
     candidates.append(Path.home() / ".local" / "bin" / base_name)
     for cand in candidates:
         if cand.is_file():
