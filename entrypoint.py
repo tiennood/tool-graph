@@ -846,6 +846,16 @@ def main(argv: list[str]) -> int:
 
         return int(spdx3_sbom_exporter.main(rest))
 
+    if cmd == "policy-equiv":
+        import policy_z3_equivalence  # noqa: PLC0415
+
+        return int(policy_z3_equivalence.main(rest))
+
+    if cmd == "mcp-stdio":
+        import mcp_server_stdio  # noqa: PLC0415
+
+        return int(mcp_server_stdio.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

@@ -148,6 +148,8 @@ SUITE = [
     ("verify_wave30.py", []),
     # Wave 31 (v1.9.0): Exact Banzhaf Power Index, SPDX 3.0.1 JSON-LD SBOM, 22-Route Daemon/OpenAPI Sync.
     ("verify_wave31.py", []),
+    # Wave 32 (v2.0.0): Z3 Policy Equivalence Prover, MCP Stdio JSON-RPC 2.0 Server, Live Explorer UI v4.
+    ("verify_wave32.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

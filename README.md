@@ -20,13 +20,13 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Auditability & Attestation** | Ephemeral logs | **SLSA/in-toto v1 + DSSE Ed25519 (`intoto-statement`, `66.6 µs`)** + **Self-Contained Verdict Certificate (`certify-verdict`, `27 µs` verify)** + **CycloneDX 1.5 SBOM+VEX** + **Policy-as-Code** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v3 (`GET /ui`, 6 tabs)** + **OpenAPI 3.1.0 & Python/TS SDK Gen (`generate-sdk`, `< 76 µs`)** + **ATT&CK Navigator v4.5 Coverage (`rule-coverage`, 292 rules / 18 techniques)** + **Reproducible Provenance Manifest (`repro-manifest`)** |
+| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v4 (`GET /ui`, 7 tabs)** + **22-Route OpenAPI 3.1.0 & Python/TS SDK Gen (`generate-sdk`)** + **7-Tool MCP `2024-11-05` Stdio Server (`mcp-stdio`)** + **Z3 Policy Equivalence (`policy-equiv`, `24.3 ms`)** |
 
 ---
 
 ## Architecture
 
-> For formal proofs (`log2(1+p90)` zero-inversion monotonicity, `0/0` RPG truncation, Z3 4-theorem SMT verification, Counterfactual MHS, RFC 6962 + Ed25519 attestation, and KS/split-conformal drift math), see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+> For formal proofs see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and for the end-to-end `v2.0.0` operator & integration reference see [docs/V2_PLATFORM_GUIDE.md](docs/V2_PLATFORM_GUIDE.md).
 
 ```mermaid
 flowchart TD
@@ -114,9 +114,10 @@ python entrypoint.py scan ./sample.exe --format html      > triage.html
 python entrypoint.py export-dag --format dot --out ./tool_graph.dot
 python entrypoint.py corpus-diff ./baseline.ndjson ./candidate.ndjson
 
-# Evaluate & formally audit zero-weight declarative Policy-as-Code (TOML/JSON, fail-closed)
+# Evaluate, formally audit & prove Z3 equivalence of Policy-as-Code rules (TOML/JSON, fail-closed)
 python entrypoint.py policy-check ./sample.exe --policy ./policy.toml
 python entrypoint.py policy-audit ./policy.toml
+python entrypoint.py policy-equiv ./policy_v1.toml ./policy_v2.toml
 
 # Export OpenAPI 3.1.0 schema & generate typed Python / TypeScript SDK clients (< 76 us)
 python entrypoint.py openapi > openapi.json
@@ -218,12 +219,12 @@ bundle = export_evidence_bundle(result, Path("./sample.exe"))
 assert verify_evidence_bundle(bundle)["valid"] is True
 ```
 
-### 5. MCP Server Mode
+### 5. MCP Server Mode (`2024-11-05` JSON-RPC 2.0)
 
-`tool-graph` exposes a minimal, deterministic Model Context Protocol (MCP) JSON-RPC interface (`tools/list == ["scan"]`) so coding and security agents can invoke the full typed planning graph directly:
+`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 7-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`):
 
 ```bash
-python mcp_server.py
+python entrypoint.py mcp-stdio
 ```
 
 ### 6. Docker Quickstart (Non-Root, Loopback-Bound)

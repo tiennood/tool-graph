@@ -1,4 +1,4 @@
-"""live_explorer_ui.py -- Zero-CDN interactive local web explorer for warm_daemon `/ui`.
+"""live_explorer_ui.py -- Zero-CDN interactive local web explorer for warm_daemon `/ui` (v4 / v2.0.0).
 
 Provides a self-contained dark-mode HTML5/CSS/JS SPA (zero external CDNs, strict
 DOM `textContent` rendering for 0 XSS, session-memory-only Bearer token auth on
@@ -6,7 +6,10 @@ DOM `textContent` rendering for 0 XSS, session-memory-only Bearer token auth on
   1. Live DAG topology & empirical p90 latency table (`GET /topology`, `GET /health`)
   2. Interactive file scan + Proof-Carrying Counterfactual Verdict viewer (`POST /scan`)
   3. Interactive Supply-Chain Differential Behavioral Graph (`POST /diff`)
-  4. One-click exports: RFC 6962 Merkle Evidence Bundle, SARIF 2.1.0, STIX 2.1, HTML (`POST /export`)
+  4. Z3 Formal SMT Proof viewer (`GET /formal`)
+  5. Behavioral DNA Index (`GET /index/stats`, `POST /index/query`)
+  6. Pareto Frontier, Threat Graph & KS Drift Analytics (`POST /pareto`, `GET /threat-graph`, `GET /drift`)
+  7. Game-Theory & Platform (`POST /shapley`, `GET /coverage/navigator`, `GET /dag`, `POST /k8s/admission`)
 """
 from __future__ import annotations
 
@@ -142,6 +145,7 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
   <button data-tab="formal">4. Z3 Formal Proof</button>
   <button data-tab="dna">5. Behavioral DNA Index</button>
   <button data-tab="analytics">6. Pareto &amp; Drift Analytics</button>
+  <button data-tab="platform">7. Game-Theory &amp; Platform</button>
 </nav>
 
 <main>
@@ -254,6 +258,30 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
       <thead><tr><th>Tool</th><th>Status</th><th>KS D</th><th>p-value</th><th>Coverage</th><th>Cost Delta (bits)</th></tr></thead>
       <tbody id="driftRows"></tbody>
     </table>
+  </section>
+
+  <section id="tab-platform" class="tab">
+    <div class="row">
+      <input id="shapleyPath" class="grow" type="text" placeholder="Artifact path for Shapley attribution (leave empty to reuse last /scan)">
+      <button id="btnShapley" class="primary">Compute /shapley</button>
+      <button id="btnCoverage">Load /coverage/navigator</button>
+      <input id="dagDomain" type="text" placeholder="DAG domain (optional)" style="width:160px">
+      <select id="dagFormat"><option value="json">json</option><option value="mermaid">mermaid</option><option value="dot">dot</option></select>
+      <button id="btnDag">Export /dag</button>
+    </div>
+    <div class="row">
+      <input id="k8sReviewJson" class="grow" type="text" placeholder="Kubernetes AdmissionReview JSON payload for POST /k8s/admission">
+      <button id="btnK8sAdmission">Evaluate /k8s/admission</button>
+    </div>
+    <div id="platformErr" class="err"></div>
+    <div id="platformCards" class="grid"></div>
+    <div class="section-title">Exact Shapley Value Rule Attribution (POST /shapley)</div>
+    <table>
+      <thead><tr><th>Rule</th><th>Severity</th><th>Shapley Value</th><th>Exact Rational</th></tr></thead>
+      <tbody id="shapleyRows"></tbody>
+    </table>
+    <div class="section-title">ATT&amp;CK Navigator Coverage, DAG Snapshot &amp; K8s Admission Output</div>
+    <pre id="platformPre">(run /shapley, /coverage/navigator, /dag, or /k8s/admission)</pre>
   </section>
 </main>
 
@@ -716,6 +744,112 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
         tr.appendChild(el("td", "muted", typeof r.cost_delta_bits === "number" ? r.cost_delta_bits.toFixed(6) : "-"));
         tbody.appendChild(tr);
       }
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  // Tab 7: Game-Theory & Platform (POST /shapley, GET /coverage/navigator, GET /dag, POST /k8s/admission)
+  document.getElementById("btnShapley").addEventListener("click", async () => {
+    const err = document.getElementById("platformErr");
+    err.textContent = "";
+    const path = document.getElementById("shapleyPath").value.trim();
+    const payload = path ? {path: path} : (lastScanResult ? {result: lastScanResult} : null);
+    if (!payload){ err.textContent = "Enter an artifact path or run /scan first."; return; }
+    try {
+      const res = await api("/shapley", {method: "POST", body: JSON.stringify(payload)});
+      const cards = document.getElementById("platformCards");
+      clear(cards);
+      const dec = String(res.decision || (res.verdict && res.verdict.decision) || "unknown");
+      addCard(cards, "Decision", dec.toUpperCase(), dec.toLowerCase());
+      const items = res.attributions || res.contributions || [];
+      addCard(cards, "Attributed Rules", items.length);
+      addCard(cards, "Efficiency Sum", res.efficiency_sum ?? res.total_shapley ?? "-");
+      const tbody = document.getElementById("shapleyRows");
+      clear(tbody);
+      if (!items.length){
+        const tr = el("tr");
+        const td = el("td", "muted", "No rule attributions returned.");
+        td.colSpan = 4;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      } else {
+        for (const a of items){
+          const tr = el("tr");
+          tr.appendChild(el("td", "", a.rule || a.player || "-"));
+          const sev = String(a.severity || "info").toLowerCase();
+          const tdSev = el("td");
+          tdSev.appendChild(el("span", "pill " + sev, sev.toUpperCase()));
+          tr.appendChild(tdSev);
+          const sv = typeof a.shapley_value === "number" ? a.shapley_value.toFixed(6) : String(a.shapley_value ?? a.phi ?? "-");
+          tr.appendChild(el("td", "", sv));
+          tr.appendChild(el("td", "muted", String(a.exact_rational || a.shapley_rational || "-")));
+          tbody.appendChild(tr);
+        }
+      }
+      document.getElementById("platformPre").textContent = JSON.stringify(res, null, 2);
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  document.getElementById("btnCoverage").addEventListener("click", async () => {
+    const err = document.getElementById("platformErr");
+    err.textContent = "";
+    try {
+      const res = await api("/coverage/navigator", {method: "GET"});
+      const techs = res.techniques || [];
+      const cards = document.getElementById("platformCards");
+      clear(cards);
+      addCard(cards, "Navigator Layer", res.name || "tool-graph");
+      addCard(cards, "Domain", res.domain || "enterprise-attack");
+      addCard(cards, "Techniques Mapped", techs.length);
+      document.getElementById("platformPre").textContent = JSON.stringify(res, null, 2);
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  document.getElementById("btnDag").addEventListener("click", async () => {
+    const err = document.getElementById("platformErr");
+    err.textContent = "";
+    const dom = document.getElementById("dagDomain").value.trim();
+    const fmt = document.getElementById("dagFormat").value || "json";
+    const qs = "?format=" + encodeURIComponent(fmt) + (dom ? "&domain=" + encodeURIComponent(dom) : "");
+    try {
+      const res = await api("/dag" + qs, {method: "GET"});
+      const cards = document.getElementById("platformCards");
+      clear(cards);
+      addCard(cards, "DAG Format", fmt.toUpperCase());
+      addCard(cards, "Domain Filter", dom || "all");
+      if (res && typeof res.raw === "string"){
+        document.getElementById("platformPre").textContent = res.raw;
+      } else {
+        addCard(cards, "Tools", res.tool_count ?? (res.nodes || []).length);
+        addCard(cards, "Edges", res.edge_count ?? (res.edges || []).length);
+        document.getElementById("platformPre").textContent = JSON.stringify(res, null, 2);
+      }
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  document.getElementById("btnK8sAdmission").addEventListener("click", async () => {
+    const err = document.getElementById("platformErr");
+    err.textContent = "";
+    const raw = document.getElementById("k8sReviewJson").value.trim();
+    if (!raw){ err.textContent = "Paste an AdmissionReview JSON payload."; return; }
+    let parsed = null;
+    try { parsed = JSON.parse(raw); } catch (je) { err.textContent = "Invalid JSON: " + je.message; return; }
+    try {
+      const res = await api("/k8s/admission", {method: "POST", body: JSON.stringify(parsed)});
+      const resp = res.response || {};
+      const cards = document.getElementById("platformCards");
+      clear(cards);
+      const allowed = Boolean(resp.allowed);
+      addCard(cards, "K8s Admission", allowed ? "ALLOWED" : "DENIED", allowed ? "ok" : "block");
+      addCard(cards, "UID", resp.uid || "-");
+      document.getElementById("platformPre").textContent = JSON.stringify(res, null, 2);
     } catch (e) {
       err.textContent = e.message;
     }

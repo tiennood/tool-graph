@@ -1,0 +1,409 @@
+"""mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
+
+Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
+`stdin`/`stdout`, exposing 7 native `tool-graph` analysis, attribution,
+formal-verification, and topology tools with strict JSON Schema `inputSchema`:
+  1. `scan_artifact`   -- `entrypoint.analyze`
+  2. `shapley_verdict` -- `shapley_rule_attribution.attribute_verdict_shapley`
+  3. `banzhaf_verdict` -- `banzhaf_power_index.compute_verdict_banzhaf`
+  4. `explain_verdict` -- `counterfactual_explainer.explain_verdict_counterfactual`
+  5. `rule_coverage`   -- `rule_coverage_analyzer.analyze_rule_coverage`
+  6. `export_dag`      -- `dag_dot_exporter.build_dag_snapshot`
+  7. `verify_formal`   -- `convergence_formal_verifier.verify_all_theorems`
+
+Pure Python standard library + lazy repo module imports only. Zero PII,
+zero hardcoded TOOL_P90 floats, zero hand-tuned weights.
+
+    python mcp_server_stdio.py [--self-check]
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import sys
+from typing import Any, TextIO
+
+__all__ = [
+    "MCP_PROTOCOL_VERSION",
+    "SERVER_NAME",
+    "SERVER_VERSION",
+    "TOOL_DEFINITIONS",
+    "handle_jsonrpc_message",
+    "main",
+    "serve_stdio",
+]
+
+MCP_PROTOCOL_VERSION = "2024-11-05"
+SERVER_NAME = "tool-graph"
+SERVER_VERSION = "2.0.0"
+
+ERR_PARSE = -32700
+ERR_INVALID_REQUEST = -32600
+ERR_METHOD_NOT_FOUND = -32601
+ERR_INVALID_PARAMS = -32602
+ERR_INTERNAL = -32603
+
+TOOL_DEFINITIONS: list[dict[str, Any]] = [
+    {
+        "name": "scan_artifact",
+        "description": "Analyze a local file with tool-graph and return its typed verdict envelope.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the artifact file to analyze."},
+                "ask": {"type": "string", "description": "Optional natural-language analysis goal."},
+                "budget_s": {"type": "number", "description": "Optional empirical p90 latency budget in seconds."},
+                "approve": {"type": "boolean", "description": "Approve heavy_static tools if required."},
+                "autonomous": {"type": "boolean", "description": "Enable autonomous bandit/macro mode."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "shapley_verdict",
+        "description": "Compute exact cooperative-game-theory Shapley value attribution for a verdict envelope.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "envelope": {"type": "object", "description": "Scan verdict envelope produced by scan_artifact."},
+                "path": {"type": "string", "description": "Optional artifact path to scan when envelope is omitted."},
+                "block_high": {"type": "integer", "minimum": 1},
+                "warn_medium": {"type": "integer", "minimum": 1},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "banzhaf_verdict",
+        "description": "Compute exact rational Penrose-Banzhaf power index attribution for a verdict envelope.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "envelope": {"type": "object", "description": "Scan verdict envelope produced by scan_artifact."},
+                "path": {"type": "string", "description": "Optional artifact path to scan when envelope is omitted."},
+                "block_high": {"type": "integer", "minimum": 1},
+                "warn_medium": {"type": "integer", "minimum": 1},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "explain_verdict",
+        "description": "Generate a proof-carrying counterfactual explanation for a scan verdict.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "result": {"type": "object", "description": "Scan verdict envelope."},
+                "envelope": {"type": "object", "description": "Alias for result."},
+                "path": {"type": "string", "description": "Optional artifact path to scan when result is omitted."},
+                "include_runner_ups": {"type": "boolean", "default": True},
+                "max_runner_ups": {"type": "integer", "minimum": 0, "default": 3},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "rule_coverage",
+        "description": "Analyze static MITRE ATT&CK and kill-chain rule coverage across the repository.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "include_z3": {"type": "boolean", "default": False},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "export_dag",
+        "description": "Build a deterministic JSON snapshot of the live 126-tool DAG topology and empirical costs.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "domain_filter": {"type": "string", "description": "Optional semantic domain filter (e.g. pe, elf)."},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "verify_formal",
+        "description": "Run Z3 SMT formal verification over Stage 1-3 convergent kill-chain theorems.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "include_live_lattice": {"type": "boolean", "default": True},
+            },
+            "additionalProperties": False,
+        },
+    },
+]
+
+_TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOL_DEFINITIONS)
+
+
+def _ok_response(req_id: Any, result: dict[str, Any]) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": req_id, "result": result}
+
+
+def _err_response(req_id: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
+    err: dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        err["data"] = data
+    return {"jsonrpc": "2.0", "id": req_id, "error": err}
+
+
+def _resolve_envelope(args: dict[str, Any], *, primary_key: str = "envelope") -> dict[str, Any]:
+    env = args.get(primary_key)
+    if env is None and primary_key != "envelope":
+        env = args.get("envelope")
+    if isinstance(env, dict):
+        return env
+    path = args.get("path")
+    if isinstance(path, str) and path.strip():
+        import entrypoint  # noqa: PLC0415
+
+        return entrypoint.analyze(path)
+    raise ValueError(f"missing required object '{primary_key}' or string 'path'")
+
+
+def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    if name == "scan_artifact":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("scan_artifact requires non-empty string 'path'")
+        import entrypoint  # noqa: PLC0415
+
+        budget = args.get("budget_s")
+        return entrypoint.analyze(
+            path,
+            ask=args.get("ask") if isinstance(args.get("ask"), str) else None,
+            budget_s=float(budget) if budget is not None else None,
+            approve=bool(args.get("approve", False)),
+            autonomous=bool(args.get("autonomous", False)),
+        )
+
+    if name == "shapley_verdict":
+        import shapley_rule_attribution  # noqa: PLC0415
+
+        env = _resolve_envelope(args, primary_key="envelope")
+        bh = args.get("block_high")
+        wm = args.get("warn_medium")
+        return shapley_rule_attribution.attribute_verdict_shapley(
+            env,
+            block_high=int(bh) if bh is not None else None,
+            warn_medium=int(wm) if wm is not None else None,
+        )
+
+    if name == "banzhaf_verdict":
+        import banzhaf_power_index  # noqa: PLC0415
+
+        env = _resolve_envelope(args, primary_key="envelope")
+        bh = args.get("block_high")
+        wm = args.get("warn_medium")
+        return banzhaf_power_index.compute_verdict_banzhaf(
+            env,
+            block_high=int(bh) if bh is not None else None,
+            warn_medium=int(wm) if wm is not None else None,
+        )
+
+    if name == "explain_verdict":
+        import counterfactual_explainer  # noqa: PLC0415
+
+        env = _resolve_envelope(args, primary_key="result")
+        return counterfactual_explainer.explain_verdict_counterfactual(
+            env,
+            include_runner_ups=bool(args.get("include_runner_ups", True)),
+            max_runner_ups=int(args.get("max_runner_ups", 3)),
+        )
+
+    if name == "rule_coverage":
+        import rule_coverage_analyzer  # noqa: PLC0415
+
+        return rule_coverage_analyzer.analyze_rule_coverage(
+            include_z3=bool(args.get("include_z3", False)),
+        )
+
+    if name == "export_dag":
+        import dag_dot_exporter  # noqa: PLC0415
+
+        dom = args.get("domain_filter")
+        if dom is not None and not isinstance(dom, str):
+            raise ValueError("domain_filter must be a string or null")
+        return dag_dot_exporter.build_dag_snapshot(domain_filter=dom.strip() if dom and dom.strip() else None)
+
+    if name == "verify_formal":
+        import convergence_formal_verifier  # noqa: PLC0415
+
+        return convergence_formal_verifier.verify_all_theorems(
+            include_live_lattice=bool(args.get("include_live_lattice", True)),
+        )
+
+    raise KeyError(name)
+
+
+def handle_jsonrpc_message(msg: Any) -> dict[str, Any] | None:
+    """Process one parsed JSON-RPC 2.0 message and return a response dict or None."""
+    if not isinstance(msg, dict):
+        return _err_response(None, ERR_INVALID_REQUEST, "Invalid Request: expected JSON object")
+
+    req_id = msg.get("id")
+    has_id = "id" in msg
+    method = msg.get("method")
+    if msg.get("jsonrpc") != "2.0" or not isinstance(method, str) or not method:
+        return _err_response(req_id, ERR_INVALID_REQUEST, "Invalid Request: missing jsonrpc='2.0' or method")
+
+    if method in ("notifications/initialized", "notifications/cancelled") or (
+        not has_id and method.startswith("notifications/")
+    ):
+        return None
+
+    if method == "initialize":
+        return _ok_response(
+            req_id,
+            {
+                "protocolVersion": MCP_PROTOCOL_VERSION,
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+            },
+        )
+
+    if method == "ping":
+        return _ok_response(req_id, {})
+
+    if method == "tools/list":
+        return _ok_response(req_id, {"tools": list(TOOL_DEFINITIONS)})
+
+    if method == "tools/call":
+        params = msg.get("params")
+        if not isinstance(params, dict):
+            return _err_response(req_id, ERR_INVALID_PARAMS, "Invalid params: expected object")
+        tool_name = params.get("name")
+        arguments = params.get("arguments", {})
+        if not isinstance(tool_name, str) or tool_name not in _TOOL_NAMES:
+            return _err_response(req_id, ERR_INVALID_PARAMS, f"Unknown tool: {tool_name!r}")
+        if arguments is None:
+            arguments = {}
+        if not isinstance(arguments, dict):
+            return _err_response(req_id, ERR_INVALID_PARAMS, "Invalid params: 'arguments' must be an object")
+        try:
+            payload = _dispatch_tool(tool_name, arguments)
+        except (ValueError, TypeError) as exc:
+            return _err_response(req_id, ERR_INVALID_PARAMS, str(exc))
+        except Exception as exc:  # noqa: BLE001
+            return _err_response(req_id, ERR_INTERNAL, f"{type(exc).__name__}: {exc}")
+
+        return _ok_response(
+            req_id,
+            {
+                "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, default=str)}],
+                "structuredContent": payload,
+                "isError": False,
+            },
+        )
+
+    if not has_id:
+        return None
+    return _err_response(req_id, ERR_METHOD_NOT_FOUND, f"Method not found: {method!r}")
+
+
+def serve_stdio(stdin: TextIO | None = None, stdout: TextIO | None = None) -> int:
+    """Serve newline-delimited JSON-RPC 2.0 MCP frames from stdin to stdout until EOF."""
+    in_stream = sys.stdin if stdin is None else stdin
+    out_stream = sys.stdout if stdout is None else stdout
+
+    for raw_line in in_stream:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError as exc:
+            resp: dict[str, Any] | None = _err_response(None, ERR_PARSE, f"Parse error: {exc}")
+        else:
+            resp = handle_jsonrpc_message(msg)
+        if resp is not None:
+            out_stream.write(json.dumps(resp, ensure_ascii=False, default=str) + "\n")
+            out_stream.flush()
+    return 0
+
+
+def _run_self_check() -> int:
+    init_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+    if not init_resp or init_resp["result"]["protocolVersion"] != MCP_PROTOCOL_VERSION:
+        raise AssertionError(f"bad initialize response: {init_resp}")
+    if handle_jsonrpc_message({"jsonrpc": "2.0", "method": "notifications/initialized"}) is not None:
+        raise AssertionError("notifications/initialized must return None")
+    ping_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 2, "method": "ping"})
+    if not ping_resp or ping_resp.get("result") != {}:
+        raise AssertionError(f"bad ping response: {ping_resp}")
+    list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
+    if not list_resp or len(list_resp["result"]["tools"]) != 7:
+        raise AssertionError(f"expected 7 tools, got: {list_resp}")
+
+    sample_env = {
+        "verdict": {"decision": "block", "reasons": ["pe.injection"]},
+        "findings": [
+            {"rule": "pe.injection", "severity": "high", "message": "injection"},
+            {"rule": "pe.info", "severity": "info", "message": "info"},
+        ],
+        "execution": {"plan_status": "ok", "steps": ["mmap_pe_imports"], "predicted_p90_s": 0.001, "budget_s": 10.0},
+        "route": {"domain": "pe", "goals": ["(VerdictDoc, artifact)"]},
+    }
+    sh_resp = handle_jsonrpc_message(
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shapley_verdict", "arguments": {"envelope": sample_env}}}
+    )
+    if not sh_resp or sh_resp["result"]["isError"] is not False:
+        raise AssertionError(f"shapley_verdict failed: {sh_resp}")
+    bz_resp = handle_jsonrpc_message(
+        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "banzhaf_verdict", "arguments": {"envelope": sample_env}}}
+    )
+    if not bz_resp or bz_resp["result"]["isError"] is not False:
+        raise AssertionError(f"banzhaf_verdict failed: {bz_resp}")
+
+    bad_method = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 6, "method": "unknown/method"})
+    if not bad_method or bad_method["error"]["code"] != ERR_METHOD_NOT_FOUND:
+        raise AssertionError(f"expected -32601: {bad_method}")
+    bad_tool = handle_jsonrpc_message(
+        {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "no_such_tool"}}
+    )
+    if not bad_tool or bad_tool["error"]["code"] != ERR_INVALID_PARAMS:
+        raise AssertionError(f"expected -32602: {bad_tool}")
+
+    in_buf = io.StringIO(
+        '{"jsonrpc":"2.0","id":10,"method":"ping"}\n'
+        '{"jsonrpc":"2.0","method":"notifications/initialized"}\n'
+        '{bad json\n'
+    )
+    out_buf = io.StringIO()
+    serve_stdio(in_buf, out_buf)
+    frames = [json.loads(ln) for ln in out_buf.getvalue().splitlines() if ln.strip()]
+    if len(frames) != 2 or frames[0]["id"] != 10 or frames[1]["error"]["code"] != ERR_PARSE:
+        raise AssertionError(f"bad stdio frames: {frames}")
+
+    sys.stdout.write(
+        json.dumps(
+            {
+                "ok": True,
+                "protocol": MCP_PROTOCOL_VERSION,
+                "tools": len(TOOL_DEFINITIONS),
+                "stdio_frames": len(frames),
+            },
+            ensure_ascii=False,
+        )
+        + "\n"
+    )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="MCP (2024-11-05) JSON-RPC 2.0 stdio server for tool-graph.")
+    parser.add_argument("--self-check", action="store_true", help="Run offline JSON-RPC & stdio self-check and exit.")
+    opts = parser.parse_args(argv)
+    if opts.self_check:
+        return _run_self_check()
+    return serve_stdio()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

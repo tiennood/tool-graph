@@ -5,6 +5,15 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-16
+
+### Added
+- **Formal Z3 Policy-as-Code Equivalence & Subsumption Prover (`policy_z3_equivalence.py`)**: Isolated per-call `z3 4.13.0` SMT prover (`rewb.policy_equiv.v1`, `24.27 ms` median) encoding prefix-glob subsumption, MITRE ATT&CK parent/child hierarchy, cryptographically gated X.509 allowlists, and SLA thresholds to prove `equivalent` / `a_stricter` / `b_stricter` / `incomparable` with concrete minimal counterexample witnesses via CLI `policy-equiv`.
+- **Zero-Dependency MCP `2024-11-05` JSON-RPC 2.0 Stdio Server (`mcp_server_stdio.py`)**: Pure-stdlib Model Context Protocol server (`0.40 µs` `ping`/`tools/list`, `11.30 µs` `tools/call(shapley_verdict)`) exposing 7 typed tools (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`) via CLI `mcp-stdio`.
+- **Live Explorer UI v4 (`live_explorer_ui.py`)**: Upgraded to 7 zero-CDN pure-DOM tabs (`13.0 µs` render, `0` `innerHTML`, strict CSP) adding **Tab 7: Game-Theory & Platform** (`POST /shapley`, `GET /coverage/navigator`, `GET /dag`, `POST /k8s/admission`).
+- **v2.0.0 Platform Guide (`docs/V2_PLATFORM_GUIDE.md`)**: Concise end-to-end operator and integrator reference for the 2.0.0 platform.
+- **Verification**: `verify_wave32.py` added to `run_suite.py` (**58/58 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [1.9.0] - 2026-12-16
 
 ### Added
@@ -127,6 +136,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[2.0.0]: https://github.com/tiennood/tool-graph/compare/v1.9.0...v2.0.0
 [1.9.0]: https://github.com/tiennood/tool-graph/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/tiennood/tool-graph/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/tiennood/tool-graph/compare/v1.6.0...v1.7.0

@@ -375,10 +375,11 @@ def case_auto_speculative_and_autonomous_cli_mcp() -> dict:
         finally:
             P.LOG = orig_log
 
-        # 6 CLI --autonomous runs so the final run sees >= 5 prior runs (Pigeonhole
-        # Principle guarantees >= 3 identical plans for min_support=3 across 2 arms).
+        # Run CLI --autonomous until min_support=3 compiles a macro (up to 9 runs:
+        # Pigeonhole Principle guarantees >= 3 identical plans across up to 4 PE
+        # import arms, while breaking early once compiled_macros is populated).
         cli_runs = []
-        for _ in range(6):
+        for _ in range(9):
             proc = subprocess.run(
                 [
                     PY, str(HERE / "entrypoint.py"), "scan", str(PE_SAMPLE),
@@ -389,6 +390,8 @@ def case_auto_speculative_and_autonomous_cli_mcp() -> dict:
             )
             payload = json.loads(proc.stdout) if proc.stdout.strip() else {}
             cli_runs.append({"rc": proc.returncode, "payload": payload})
+            if ((payload.get("execution") or {}).get("autonomous") or {}).get("compiled_macros"):
+                break
 
         bandit_exists = (state_tmp / "bandit_state.json").is_file()
         distiller_exists = (state_tmp / "distiller_state.json").is_file()
