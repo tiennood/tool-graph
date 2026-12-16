@@ -40,10 +40,18 @@ def find_jadx_binary() -> str | None:
 
     local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
     if local_app_data:
-        for exe in ("jadx.bat", "jadx.exe", "jadx"):
-            cand = Path(local_app_data) / "tool-graph" / "bin" / exe
-            if cand.is_file():
-                return str(cand)
+        base_bin = Path(local_app_data) / "tool-graph" / "bin"
+        for sub in (base_bin / "jadx" / "bin", base_bin):
+            for exe in ("jadx.bat", "jadx.exe", "jadx"):
+                cand = sub / exe
+                if cand.is_file():
+                    return str(cand)
+
+    vendor_jadx = Path(__file__).resolve().parent / "vendor" / "jadx" / "bin"
+    for exe in ("jadx.bat", "jadx.exe", "jadx"):
+        cand = vendor_jadx / exe
+        if cand.is_file():
+            return str(cand)
 
     for name in ("jadx", "jadx.bat", "jadx.cmd"):
         found = shutil.which(name)
@@ -223,6 +231,9 @@ def decompile_and_scan_apk(
         scan_res["available"] = True
         scan_res["jadx_available"] = True
         scan_res["jadx_rc"] = proc.returncode
+        scan_res["jadx_usable"] = proc.returncode in (0, 3) and scan_res["java_files"] > 0
+        if proc.returncode not in (0, 3) and scan_res["java_files"] == 0:
+            scan_res["error"] = f"jadx_exit_{proc.returncode}"
         scan_res["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 3)
         return scan_res
 

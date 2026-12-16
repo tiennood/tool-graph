@@ -188,6 +188,8 @@ SUITE = [
     ("verify_wave50.py", []),
     # Wave 51 (v4.1.0): Adversarial Evasion Robustness Audit, Binary/APK Trojanization Diff, 20-Tool MCP v4 & 38/38 Z3 Proof.
     ("verify_wave51.py", []),
+    # Wave 52 (v4.2.0): Unconditional 8-Layer APK Deep Core (ARM64 Disasm, JNI Bridge Tracer, Cert/C2 Extractor) & 40/40 Z3 Proof.
+    ("verify_wave52.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

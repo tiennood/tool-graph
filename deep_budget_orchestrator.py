@@ -267,6 +267,54 @@ def _run_quark_branch(target: Path, *, timeout_s: float) -> tuple[bool, list[dic
     return True, findings
 
 
+def _run_apk_arm64_disasm_branch(target: Path, *, max_disk_ratio: float) -> tuple[bool, list[dict[str, Any]]]:
+    try:
+        import apk_arm64_so_disasm as arm64_mod  # noqa: PLC0415
+    except ImportError:
+        return False, []
+    res = arm64_mod.analyze_apk_arm64_disasm(target, max_disk_ratio=max_disk_ratio)
+    findings = [n for n in (_normalize_finding(x) for x in (res.get("findings") or [])) if n is not None]
+    return True, findings
+
+
+def _run_apk_jni_bridge_branch(target: Path) -> tuple[bool, list[dict[str, Any]]]:
+    try:
+        import apk_jni_bridge_tracer as jni_mod  # noqa: PLC0415
+    except ImportError:
+        return False, []
+    res = jni_mod.trace_apk_jni_bridges(target)
+    findings = [n for n in (_normalize_finding(x) for x in (res.get("findings") or [])) if n is not None]
+    return True, findings
+
+
+def _run_apk_cert_c2_branch(target: Path) -> tuple[bool, list[dict[str, Any]]]:
+    try:
+        import apk_cert_c2_extractor as cert_mod  # noqa: PLC0415
+    except ImportError:
+        return False, []
+    res = cert_mod.extract_apk_cert_and_c2(target)
+    findings = [n for n in (_normalize_finding(x) for x in (res.get("findings") or [])) if n is not None]
+    return True, findings
+
+
+def _run_apk_jadx_sast_branch(target: Path, *, jadx_timeout_s: float) -> tuple[bool, list[dict[str, Any]]]:
+    try:
+        import apk_jadx_sast_bridge as jadx_mod  # noqa: PLC0415
+    except ImportError:
+        return False, []
+    if jadx_mod.find_jadx_binary() is None:
+        return False, []
+    res = jadx_mod.decompile_and_scan_apk(
+        target,
+        jadx_timeout_s=jadx_timeout_s,
+        sast_timeout_s=min(20.0, jadx_timeout_s),
+    )
+    if not res.get("jadx_available", True):
+        return False, []
+    findings = [n for n in (_normalize_finding(x) for x in (res.get("findings") or [])) if n is not None]
+    return True, findings
+
+
 def _select_pareto_targets(
     target: Path,
     domain: str,
@@ -396,6 +444,28 @@ def run_deep_scan(
             cost_model.measured_p90("scan_yaraforge_rules") or cost_model.measured_p90("scan_builtin_yarax"),
             lambda: _run_yarax_branch(target, budget_s=budget_s),
         ))
+        # Wave 52: Unconditional exhaustive Layers 5-8 sweep (no trigger gating, no early stopping).
+        tasks.append((
+            "apk_arm64_disasm",
+            None,
+            lambda: _run_apk_arm64_disasm_branch(target, max_disk_ratio=max_disk_ratio),
+        ))
+        tasks.append((
+            "apk_jni_bridge",
+            None,
+            lambda: _run_apk_jni_bridge_branch(target),
+        ))
+        tasks.append((
+            "apk_cert_c2",
+            None,
+            lambda: _run_apk_cert_c2_branch(target),
+        ))
+        if budget_s >= 15.0:
+            tasks.append((
+                "apk_jadx_sast",
+                None,
+                lambda: _run_apk_jadx_sast_branch(target, jadx_timeout_s=min(20.0, budget_s)),
+            ))
         if budget_s >= 8.0:
             tasks.append((
                 "apkid_layer",
@@ -499,7 +569,15 @@ def run_deep_scan(
             y_tool, b_findings = b_out
             if y_tool != "yarax_skipped" and y_tool not in all_steps:
                 all_steps.append(y_tool)
-        elif b_name in ("magika_verify", "trivy_secrets", "apkid_layer") and isinstance(b_out, tuple):
+        elif b_name in (
+            "magika_verify",
+            "trivy_secrets",
+            "apkid_layer",
+            "apk_arm64_disasm",
+            "apk_jni_bridge",
+            "apk_cert_c2",
+            "apk_jadx_sast",
+        ) and isinstance(b_out, tuple):
             avail, b_findings = b_out
             if not avail:
                 b_status = "skipped"

@@ -5,6 +5,15 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.2.0] - 2026-12-16
+
+### Added
+- **Unconditional ARM64/ARM `.so` Disassembly & Inline-Hook Scanner (`apk_arm64_so_disasm.py`)**: Bounded in-memory Capstone (`CS_ARCH_ARM64` + `CS_ARCH_ARM`, pure-opcode 4-byte LE fallback) disassembler (`rewb.apk_arm64_disasm.v1`, `67.47 ms` across 16 `.so` libs with `0` FP) inspecting ALL `lib/*/*.so` executable segments for AArch64 `ADRP+ADD+BR` / `LDR+BR` inline-hook trampolines (`apk.arm64.inline_hook_trampoline`, `T1574`) and raw `SVC #0` syscall evasion (`apk.arm64.raw_syscall_evasion`, `T1106`) via CLI `apk-arm64`.
+- **Pure-Python DEX `ACC_NATIVE` <-> ELF `.so` JNI Bridge Tracer (`apk_jni_bridge_tracer.py`)**: Zero-dependency DEX ULEB128 `class_data` + ELF `SHT_DYNSYM`/`PT_DYNAMIC` symbol tracer (`rewb.apk_jni_bridge.v1`, `396 ms–413 ms` on 4-DEX APKs) constructing the exact Java `native` <-> `.so` bridge table and emitting `apk.jni.dynamic_register_natives` (`T1027`) and `apk.jni.hooked_native_bridge` (`T1574`) via CLI `apk-jni`.
+- **APK X.509 Certificate & Hardcoded C2/Webhook Extractor (`apk_cert_c2_extractor.py`)**: Parses `META-INF/*.RSA|*.DSA|*.EC` PKCS#7 certificates + APK Signing Block v2/v3 magic (`"APK Sig Block 42"`) and scans all `classes*.dex` + `lib/*/*.so` for token-redacted Discord/Telegram webhooks, executor-key APIs, and raw non-private IPv4:port endpoints (`rewb.apk_cert_c2.v1`), emitting `apk.cert.debug_or_resigned` and `apk.c2.hardcoded_endpoint_or_webhook` via CLI `apk-cert-c2`.
+- **Unconditional 8-Layer `--deep` Sweep & 40-Rule Z3 Formal Proof (`deep_budget_orchestrator.py`, `apk_jadx_sast_bridge.py`, `convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Wired Layers 5–8 (`apk_arm64_disasm`, `apk_jni_bridge`, `apk_cert_c2`, plus `budget_s >= 15` JADX->Opengrep SAST) unconditionally into `run_deep_scan()`, added `killchain.apk.arm64_inline_hook_jni` (`T1574`/`T1106`) and `killchain.apk.resigned_c2_dropper` (`T1071`/`T1553`), and proved all **`40/40`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave52.py` added to `run_suite.py` (**78/78 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `40/40` Z3 rules proved).
+
 ## [4.1.0] - 2026-12-16
 
 ### Added
@@ -294,6 +303,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[4.2.0]: https://github.com/tiennood/tool-graph/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/tiennood/tool-graph/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/tiennood/tool-graph/compare/v3.7.0...v4.0.0
 [3.7.0]: https://github.com/tiennood/tool-graph/compare/v3.6.0...v3.7.0

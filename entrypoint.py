@@ -1101,6 +1101,21 @@ def main(argv: list[str]) -> int:
 
         return int(binary_patch_diff_analyzer.main(rest))
 
+    if cmd == "apk-arm64":
+        import apk_arm64_so_disasm  # noqa: PLC0415
+
+        return int(apk_arm64_so_disasm.main(rest))
+
+    if cmd == "apk-jni":
+        import apk_jni_bridge_tracer  # noqa: PLC0415
+
+        return int(apk_jni_bridge_tracer.main(rest))
+
+    if cmd == "apk-cert-c2":
+        import apk_cert_c2_extractor  # noqa: PLC0415
+
+        return int(apk_cert_c2_extractor.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

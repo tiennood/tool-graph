@@ -167,6 +167,13 @@ def fuse_apk_branches(
     diff_apk_dex = "diff.apk.dex_repackaged_delta" in rules
     diff_bin_rwx_inj = "diff.binary.added_rwx_or_injection_api" in rules
 
+    arm64_hook = "apk.arm64.inline_hook_trampoline" in rules
+    arm64_svc = "apk.arm64.raw_syscall_evasion" in rules
+    jni_dyn_reg = "apk.jni.dynamic_register_natives" in rules
+    jni_hooked = "apk.jni.hooked_native_bridge" in rules
+    cert_resigned = "apk.cert.debug_or_resigned" in rules
+    c2_endpoint = "apk.c2.hardcoded_endpoint_or_webhook" in rules
+
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
         branches_active.append("manifest")
@@ -200,6 +207,12 @@ def fuse_apk_branches(
         branches_active.append("document")
     if diff_apk_so or diff_apk_dex or diff_bin_rwx_inj:
         branches_active.append("diff")
+    if arm64_hook or arm64_svc:
+        branches_active.append("arm64_disasm")
+    if jni_dyn_reg or jni_hooked:
+        branches_active.append("jni_bridge")
+    if cert_resigned or c2_endpoint:
+        branches_active.append("cert_c2")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -644,6 +657,63 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 19: killchain.apk.arm64_inline_hook_jni (T1574, T1106)
+    if (arm64_hook or arm64_svc) and (jni_hooked or jni_dyn_reg or native_trampoline_or_hook):
+        triggers = []
+        branches = ["arm64_disasm"]
+        if arm64_hook:
+            triggers.append("apk.arm64.inline_hook_trampoline")
+        if arm64_svc:
+            triggers.append("apk.arm64.raw_syscall_evasion")
+        if jni_hooked:
+            triggers.append("apk.jni.hooked_native_bridge")
+            branches.append("jni_bridge")
+        if jni_dyn_reg:
+            triggers.append("apk.jni.dynamic_register_natives")
+            if "jni_bridge" not in branches:
+                branches.append("jni_bridge")
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        corroborated.append(
+            {
+                "rule": "killchain.apk.arm64_inline_hook_jni",
+                "severity": "high",
+                "message": "ARM64 inline hook/raw syscall in .so corroborated by dynamic/hooked JNI bridge",
+                "evidence": {
+                    "mitre": ["T1574", "T1106"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 20: killchain.apk.resigned_c2_dropper (T1071, T1553)
+    if c2_endpoint and (cert_resigned or apkid_repackaged or apkid_packer):
+        triggers = ["apk.c2.hardcoded_endpoint_or_webhook"]
+        branches = ["cert_c2"]
+        if cert_resigned:
+            triggers.append("apk.cert.debug_or_resigned")
+        if apkid_repackaged:
+            triggers.append("apk.apkid.repackaged_compiler")
+            branches.append("apkid")
+        if apkid_packer:
+            triggers.append("apk.apkid.packer_or_protector")
+            if "apkid" not in branches:
+                branches.append("apkid")
+        corroborated.append(
+            {
+                "rule": "killchain.apk.resigned_c2_dropper",
+                "severity": "high",
+                "message": "Hardcoded C2/webhook endpoint corroborated by debug/resigned cert or APKiD repackaging",
+                "evidence": {
+                    "mitre": ["T1071", "T1553"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -728,6 +798,10 @@ def _self_check() -> dict[str, Any]:
             {"rule": "doc.pdf.embedded_executable", "severity": "high", "message": "pdf_exe"},
             {"rule": "diff.apk.injected_native_library", "severity": "high", "message": "so_diff"},
             {"rule": "diff.binary.added_rwx_or_injection_api", "severity": "high", "message": "bin_diff"},
+            {"rule": "apk.arm64.inline_hook_trampoline", "severity": "high", "message": "arm64"},
+            {"rule": "apk.jni.hooked_native_bridge", "severity": "high", "message": "jni"},
+            {"rule": "apk.cert.debug_or_resigned", "severity": "medium", "message": "cert"},
+            {"rule": "apk.c2.hardcoded_endpoint_or_webhook", "severity": "high", "message": "c2"},
         ]
     )
     expected = {
@@ -749,9 +823,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.doc.pdf_active_exploit_dropper",
         "killchain.diff.trojanized_apk_mod",
         "killchain.diff.backdoored_binary_patch",
+        "killchain.apk.arm64_inline_hook_jni",
+        "killchain.apk.resigned_c2_dropper",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 18 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 20 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

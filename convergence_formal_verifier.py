@@ -165,6 +165,13 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "diff_apk_so": b("diff_apk_so"),
         "diff_apk_dex": b("diff_apk_dex"),
         "diff_bin_rwx_inj": b("diff_bin_rwx_inj"),
+        # Wave 52: ARM64 disasm + JNI bridge + Cert/C2 exhaustive APK rules
+        "arm64_hook": b("arm64_hook"),
+        "arm64_svc": b("arm64_svc"),
+        "jni_dyn_reg": b("jni_dyn_reg"),
+        "jni_hooked": b("jni_hooked"),
+        "cert_resigned": b("cert_resigned"),
+        "c2_endpoint": b("c2_endpoint"),
     }
 
     iv = info_vars
@@ -352,6 +359,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["diff_bin_rwx_inj"],
         z3.Or(tv["native_cfg_rwx"], tv["native_cfg_inj"], tv["native_cfg_antidbg"]),
     )
+    apk_arm64_inline_hook_jni = z3.And(
+        z3.Or(tv["arm64_hook"], tv["arm64_svc"]),
+        z3.Or(tv["jni_hooked"], tv["jni_dyn_reg"], tv["apk_native_hook"]),
+    )
+    apk_resigned_c2_dropper = z3.And(
+        tv["c2_endpoint"],
+        z3.Or(tv["cert_resigned"], tv["apk_apkid_repackaged"], tv["apk_apkid_packer"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -392,6 +407,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.doc.pdf_active_exploit_dropper": ("convergent_apk_fusion", "high", doc_pdf_active_exploit_dropper),
         "killchain.diff.trojanized_apk_mod": ("convergent_apk_fusion", "high", diff_trojanized_apk_mod),
         "killchain.diff.backdoored_binary_patch": ("convergent_apk_fusion", "high", diff_backdoored_binary_patch),
+        "killchain.apk.arm64_inline_hook_jni": ("convergent_apk_fusion", "high", apk_arm64_inline_hook_jni),
+        "killchain.apk.resigned_c2_dropper": ("convergent_apk_fusion", "high", apk_resigned_c2_dropper),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.
