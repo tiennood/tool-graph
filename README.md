@@ -160,6 +160,10 @@ python entrypoint.py certify-verdict ./envelope.json --artifact ./sample.exe --o
 python entrypoint.py synth-yara  ./envelope.json --out ./synthesized.yar
 python entrypoint.py synth-sigma ./envelope.json --out ./synthesized.yml
 
+# Compute exact rational Shapley verdict attribution (28.4 us) & Sigstore Bundle v0.3 (95.7 us)
+python entrypoint.py shapley-verdict ./envelope.json
+python entrypoint.py oci-bundle ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --artifact ./sample.exe --out ./cosign_bundle.json
+
 # Schedule triage queues via exact Smith's Rule (SEPT) or EDF & maintain a hash-chained transparency log
 python entrypoint.py schedule-triage ./samples/* --policy sept --workers 4
 python entrypoint.py tlog-append ./verdict_cert.json

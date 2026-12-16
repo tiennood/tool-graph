@@ -811,6 +811,16 @@ def main(argv: list[str]) -> int:
 
         return int(triage_queue_scheduler.main(rest))
 
+    if cmd == "shapley-verdict":
+        import shapley_rule_attribution  # noqa: PLC0415
+
+        return int(shapley_rule_attribution.main(rest))
+
+    if cmd == "oci-bundle":
+        import oci_cosign_bundle  # noqa: PLC0415
+
+        return int(oci_cosign_bundle.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

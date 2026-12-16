@@ -142,6 +142,8 @@ SUITE = [
     ("verify_wave27.py", []),
     # Wave 28 (v1.6.0): Sigma 2.0 Synthesizer, Exact SEPT/EDF Triage Scheduler, Cryptographic Transparency Log.
     ("verify_wave28.py", []),
+    # Wave 29 (v1.7.0): Exact Shapley Verdict Attribution, Sigstore v0.3 OCI Bundle, Daemon Admission Guard.
+    ("verify_wave29.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

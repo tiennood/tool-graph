@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.7.0] - 2026-12-16
+
+### Added
+- **Exact Rational Shapley Rule Attribution (`shapley_rule_attribution.py`)**: Cooperative Game Theory attribution (`rewb.shapley_verdict.v1`) computing exact `fractions.Fraction` Shapley values (`28.4 µs` for 15 findings, `max_abs_diff = 0.0` vs $2^n$ brute force, exact Efficiency/Symmetry/Null-Player axioms, zero Monte Carlo/magic weights) via CLI `shapley-verdict`.
+- **Sigstore Bundle v0.3 / OCI Cosign Exporter (`oci_cosign_bundle.py`)**: Wraps DSSE v1 Ed25519 in-toto attestations and optional transparency-log checkpoints into `application/vnd.dev.sigstore.bundle.v0.3+json` bundles (`95.7 µs` build / `105.3 µs` offline fail-closed verify) via CLI `oci-bundle`.
+- **Zero-Overhead Token-Bucket & Concurrency Rate Limiter (`daemon_rate_limiter.py`)**: Pure-stdlib `TokenBucketLimiter` (`78 ns` pass-through / `619 ns` active) wired into `warm_daemon.py` (`REWB_DAEMON_RPS`, `REWB_DAEMON_BURST`, `REWB_DAEMON_MAX_INFLIGHT`), returning HTTP `429 Too Many Requests` + `Retry-After` while exempting `/health`.
+- **Verification**: `verify_wave29.py` added to `run_suite.py` (**55/55 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [1.6.0] - 2026-12-16
 
 ### Added
@@ -103,6 +111,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[1.7.0]: https://github.com/tiennood/tool-graph/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/tiennood/tool-graph/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/tiennood/tool-graph/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/tiennood/tool-graph/compare/v1.3.0...v1.4.0

@@ -24,6 +24,7 @@ import argparse
 import http.client
 import inspect
 import json
+import math
 import os
 import secrets
 import socket
@@ -229,6 +230,7 @@ class WarmDaemonServer(ThreadingHTTPServer):
         state_dir_path: str | os.PathLike[str] | None = None,
         token: str | None = None,
         prewarmed: dict[str, bool] | None = None,
+        rate_limiter: Any | None = None,
     ) -> None:
         if host != LOOPBACK_HOST:
             raise ValueError(f"warm_daemon only binds to {LOOPBACK_HOST}, got {host!r}")
@@ -238,6 +240,12 @@ class WarmDaemonServer(ThreadingHTTPServer):
         self.prewarmed: dict[str, bool] = dict(prewarmed or {})
         self.meta_path = daemon_meta_path(state_dir_path)
         self.scan_lock = threading.Lock()
+        if rate_limiter is not None:
+            self.rate_limiter = rate_limiter
+        else:
+            import daemon_rate_limiter  # noqa: PLC0415
+
+            self.rate_limiter = daemon_rate_limiter.TokenBucketLimiter.from_env()
         super().__init__((LOOPBACK_HOST, int(port)), _WarmDaemonHandler)
 
     @property
@@ -369,6 +377,22 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _send_429(self, retry_after_s: float, reason: str) -> None:
+        retry_hdr = str(max(1, math.ceil(retry_after_s))) if retry_after_s > 0 else "1"
+        raw = _dumps_bytes({
+            "error": "too many requests",
+            "reason": reason,
+            "retry_after_s": round(max(0.0, retry_after_s), 3),
+        })
+        self._send_bytes(
+            429,
+            raw,
+            {
+                "Content-Type": "application/json; charset=utf-8",
+                "Retry-After": retry_hdr,
+            },
+        )
+
     def _authorized(self) -> bool:
         header = self.headers.get("Authorization") or ""
         if not header.startswith("Bearer "):
@@ -436,6 +460,13 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                 "uptime_s": round(time.monotonic() - self.server.started_monotonic, 3),
             })
             return
+        with self.server.rate_limiter.guard() as (allowed, retry_after_s, reason):
+            if not allowed:
+                self._send_429(retry_after_s, reason)
+                return
+            self._handle_authenticated_get(route_path, query_str)
+
+    def _handle_authenticated_get(self, route_path: str, query_str: str) -> None:
         if route_path == "/topology":
             import urllib.parse  # noqa: PLC0415
 
@@ -522,6 +553,13 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": True, "shutting_down": True}, close=True)
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
+        with self.server.rate_limiter.guard() as (allowed, retry_after_s, reason):
+            if not allowed:
+                self._send_429(retry_after_s, reason)
+                return
+            self._handle_authenticated_post()
+
+    def _handle_authenticated_post(self) -> None:
         body = self._read_json_body()
         if body is None:
             return
