@@ -35,6 +35,7 @@ plugins/auto/
 vendor/
 
 # Local malware samples, binaries & scratch probes
+.corpus_cache/
 data/
 _twins/
 _objdump_sample.txt

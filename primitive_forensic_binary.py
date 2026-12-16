@@ -193,11 +193,13 @@ def _analyze_sqlite(path: Path) -> dict[str, Any]:
 
     findings: list[dict[str, Any]] = []
     if matched_tables or suspicious_cells:
+        msg = f"SQLite database `{path.name}` contains credential/C2 tables or suspicious entries"
         findings.append({
             "rule": "forensic.sqlite.credential_or_c2_table",
             "severity": "high",
             "mitre": ["T1555"],
-            "title": f"SQLite database `{path.name}` contains credential/C2 tables or suspicious entries",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "artifact": path.name,
                 "matched_tables": matched_tables[:_MAX_EVIDENCE_SAMPLES],
@@ -258,11 +260,13 @@ def _analyze_registry_hive(path: Path) -> dict[str, Any]:
 
     findings: list[dict[str, Any]] = []
     if matched_keys:
+        msg = f"Registry hive `{path.name}` references Run/IFEO/AppInit persistence key(s)"
         findings.append({
             "rule": "forensic.reg.run_key_or_ifeo_persistence",
             "severity": "high",
             "mitre": ["T1547.001", "T1546.012"],
-            "title": f"Registry hive `{path.name}` references Run/IFEO/AppInit persistence key(s)",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "artifact": path.name,
                 "matched_keys": matched_keys[:_MAX_EVIDENCE_SAMPLES],
@@ -311,11 +315,13 @@ def _analyze_minidump(path: Path) -> dict[str, Any]:
 
     findings: list[dict[str, Any]] = []
     if matched_indicators:
+        msg = f"Minidump `{path.name}` contains LSASS or credential-dump indicators"
         findings.append({
             "rule": "forensic.dmp.lsass_or_credential_dump",
             "severity": "high",
             "mitre": ["T1003.001"],
-            "title": f"Minidump `{path.name}` contains LSASS or credential-dump indicators",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "artifact": path.name,
                 "matched_indicators": matched_indicators[:_MAX_EVIDENCE_SAMPLES],

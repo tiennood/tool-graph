@@ -24,6 +24,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+import models
+
 try:
     import fast_serializer as _fast_ser
 except ImportError:
@@ -59,7 +61,6 @@ _URL_RE = re.compile(r"https?://[^\s'\"<>\\]{4,256}", re.IGNORECASE)
 _IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 
 _SEV_TO_SARIF_LEVEL = {
-    "critical": "error",
     "high": "error",
     "medium": "warning",
     "low": "note",
@@ -92,39 +93,44 @@ def _escape_stix_value(text: str) -> str:
 
 
 def _path_to_uri(path_str: str) -> str:
-    if not path_str:
-        return "file:///unknown"
-    norm = path_str.replace("\\", "/")
-    if norm.startswith("file://"):
-        return norm
-    if len(norm) >= 2 and norm[1] == ":":
-        return "file:///" + quote(norm, safe="/:")
-    if norm.startswith("/"):
-        return "file://" + quote(norm, safe="/:")
-    return quote(norm, safe="/:")
+    clean = models.strip_host_path(path_str) if path_str else ""
+    if not clean:
+        return "unknown"
+    return quote(clean, safe="/:")
 
 
-def _norm_finding(raw: Any) -> dict[str, Any]:
-    if not isinstance(raw, dict):
-        if _fast_ser is not None:
-            raw = _fast_ser.fast_dump_model(raw)
-        elif hasattr(raw, "model_dump"):
-            raw = raw.model_dump()
-        else:
-            return {}
-    rule = str(raw.get("rule") or raw.get("id") or "unknown")
-    severity = str(raw.get("severity") or "info").lower()
-    message = str(raw.get("message") or raw.get("detail") or rule)
-    evidence = raw.get("evidence")
+def _unwrap_findings(raw_findings: Any) -> list[Any]:
+    if isinstance(raw_findings, dict) and isinstance(raw_findings.get("items"), list):
+        return list(raw_findings["items"])
+    if isinstance(raw_findings, (list, tuple)):
+        return list(raw_findings)
+    return []
+
+
+def _norm_finding(raw: Any, source_tool: str = "sarif_exporter") -> dict[str, Any]:
+    if isinstance(raw, models.Finding):
+        payload: Any = raw
+    elif isinstance(raw, dict):
+        payload = dict(raw)
+        if not payload.get("message") and payload.get("title"):
+            payload["message"] = str(payload["title"])
+    elif _fast_ser is not None:
+        payload = _fast_ser.fast_dump_model(raw)
+    elif hasattr(raw, "model_dump"):
+        payload = raw.model_dump()
+    else:
+        return {}
+    norm = models.normalize_finding(payload, source_tool, strict_internal=False)
+    dumped = norm.model_dump()
+    msg = dumped.get("message") or str(dumped.get("title") or dumped["rule"])
     out: dict[str, Any] = {
-        "rule": rule,
-        "severity": severity,
-        "message": message,
+        "rule": dumped["rule"],
+        "severity": dumped["severity"],
+        "message": msg,
+        "evidence": dumped["evidence"],
     }
-    if evidence is not None:
-        out["evidence"] = evidence
-    if "location" in raw and raw["location"] is not None:
-        out["location"] = raw["location"]
+    if "location" in dumped and dumped["location"] is not None:
+        out["location"] = dumped["location"]
     return out
 
 
@@ -133,7 +139,7 @@ def _extract_sha256(item: dict[str, Any]) -> str | None:
         val = item.get(key)
         if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
             return val.lower()
-    for f in item.get("findings") or ():
+    for f in _unwrap_findings(item.get("findings")):
         if not isinstance(f, dict):
             continue
         ev = f.get("evidence")
@@ -177,7 +183,7 @@ def _normalize_payload(
                     "decision": str(al.get("decision") or "warn"),
                     "reasons": list(al.get("reasons") or []),
                     "severity_counts": dict(al.get("severity_counts") or {}),
-                    "findings": [_norm_finding(f) for f in (al.get("findings") or [])],
+                    "findings": [nf for f in _unwrap_findings(al.get("findings")) if (nf := _norm_finding(f))],
                 })
             else:
                 items.append({
@@ -207,7 +213,7 @@ def _normalize_payload(
                 "decision": str(verdict.get("decision") or "inconclusive"),
                 "reasons": list(verdict.get("reasons") or []),
                 "severity_counts": dict(verdict.get("severity_counts") or {}),
-                "findings": [_norm_finding(f) for f in (res.get("findings") or [])],
+                "findings": [nf for f in _unwrap_findings(res.get("findings")) if (nf := _norm_finding(f))],
                 "sha256": _extract_sha256(res),
             })
         corr = payload.get("correlation")
@@ -216,14 +222,18 @@ def _normalize_payload(
     # 3. Single-scan envelope (entrypoint.analyze / warm_daemon /scan)
     verdict = payload.get("verdict") if isinstance(payload.get("verdict"), dict) else {}
     route = payload.get("route") if isinstance(payload.get("route"), dict) else {}
-    path_val = str(target_path) if target_path is not None else str(payload.get("path") or "")
+    path_val = (
+        str(target_path)
+        if target_path is not None
+        else str(payload.get("path") or route.get("target") or payload.get("artifact_name") or "")
+    )
     items = [{
         "path": path_val,
-        "domain": str(route.get("domain") or "unknown"),
+        "domain": str(route.get("domain") or route.get("route_family") or payload.get("route_family") or "unknown"),
         "decision": str(verdict.get("decision") or "inconclusive"),
         "reasons": list(verdict.get("reasons") or []),
         "severity_counts": dict(verdict.get("severity_counts") or {}),
-        "findings": [_norm_finding(f) for f in (payload.get("findings") or [])],
+        "findings": [nf for f in _unwrap_findings(payload.get("findings")) if (nf := _norm_finding(f))],
         "sha256": _extract_sha256(payload),
     }]
     return items, None, ts
@@ -253,6 +263,7 @@ def to_sarif(
 
     for item in items:
         pstr = item["path"]
+        safe_path = models.strip_host_path(pstr) or "unknown"
         uri = _path_to_uri(pstr)
         decision = item["decision"]
         domain = item["domain"]
@@ -263,7 +274,7 @@ def to_sarif(
             artifacts.append({
                 "location": {"uri": uri},
                 "properties": {
-                    "path": pstr,
+                    "path": safe_path,
                     "domain": domain,
                     "decision": decision,
                 },
@@ -438,9 +449,9 @@ def to_stix(
 
     for item in items:
         pstr = item["path"]
-        fname = (str(pstr).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or "unknown") if pstr else "unknown"
+        fname = models.strip_host_path(pstr) or "unknown"
         sha256 = item.get("sha256")
-        file_key = sha256 or pstr or fname
+        file_key = sha256 or fname
         file_obj: dict[str, Any] = {
             "type": "file",
             "spec_version": STIX_SPEC_VERSION,
@@ -450,12 +461,13 @@ def to_stix(
             "x_rewb_verdict": item["decision"],
         }
         if pstr:
-            file_obj["x_rewb_path"] = pstr
+            file_obj["x_rewb_path"] = fname
         if sha256:
             file_obj["hashes"] = {"SHA-256": sha256}
         file_id = _add(file_obj)
         if pstr:
             file_id_by_path[pstr] = file_id
+        file_id_by_path[fname] = file_id
 
         mal_id: str | None = None
         if item["decision"] in ("block", "warn"):
@@ -487,7 +499,7 @@ def to_stix(
             })
 
         for f in item["findings"]:
-            if f["severity"] not in ("critical", "high", "medium"):
+            if f["severity"] not in ("high", "medium"):
                 continue
             pattern = _pattern_for_finding(f, file_name=fname, sha256=sha256)
             ind_key = f"{file_key}:{f['rule']}:{pattern}"
@@ -500,7 +512,7 @@ def to_stix(
                 "modified": ts,
                 "name": f["rule"],
                 "description": f["message"],
-                "indicator_types": ["malicious-activity" if f["severity"] in ("critical", "high") else "anomalous-activity"],
+                "indicator_types": ["malicious-activity" if f["severity"] == "high" else "anomalous-activity"],
                 "pattern": pattern,
                 "pattern_type": "stix",
                 "valid_from": ts,

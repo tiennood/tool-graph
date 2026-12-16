@@ -9,9 +9,11 @@ a schema root, and `class ImportsDoc(dict[str, Any])` validates nothing. With a
 BaseModel root, `is_subtype(ImportsDoc, JsonDoc)` is just the MRO, so a generic
 consumer of JsonDoc still accepts every document subtype.
 """
+import re
+from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 
 class JsonDoc(BaseModel):
@@ -254,3 +256,340 @@ class ExecutionContext(JsonDoc):
     plan_status: str
     predicted_p90_s: float
     budget_s: float | None
+
+
+# ---------------------------------------------------------------------------
+# Schema Mapping Manifesto: internal contract vs external dirty-input boundary
+# ---------------------------------------------------------------------------
+
+CANONICAL_SEVERITIES: frozenset[str] = frozenset({"info", "low", "medium", "high"})
+
+_SEVERITY_MAP: dict[str, str] = {
+    "critical": "high",
+    "error": "high",
+    "high": "high",
+    "warning": "medium",
+    "warn": "medium",
+    "medium": "medium",
+    "low": "low",
+    "note": "info",
+    "informational": "info",
+    "info": "info",
+}
+
+_URL_SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]+://")
+_DRIVE_ONLY_RE = re.compile(r"^[A-Za-z]:$")
+_ABS_HOST_PATH_RE = re.compile(r"^(?:[A-Za-z]:[/\\]|\\\\|file://|/(?:home|Users)/)", re.IGNORECASE)
+_HOST_PATH_LEAK_RE = re.compile(
+    r"(?:[A-Za-z]:[/\\]Users(?:[/\\][^\s'\"<>|]*)?|"
+    r"(?<![A-Za-z0-9_.:])/(?:home|Users)/(?:[^\s'\"<>|]*)?)",
+    re.IGNORECASE,
+)
+_MITRE_ID_RE = re.compile(r"^T\d{4}(?:\.\d{3})?$")
+_MITRE_SEARCH_RE = re.compile(r"\b(T\d{4}(?:\.\d{3})?)\b", re.IGNORECASE)
+
+
+class SchemaContractError(ValueError):
+    """Raised when an internal analyzer violates the canonical Finding/Envelope contract."""
+
+
+def strip_host_path(value: str) -> str:
+    """Return a POSIX/Windows-safe basename with zero host-path PII leakage."""
+    if not isinstance(value, str):
+        value = str(value)
+    s = value.strip()
+    if not s:
+        return ""
+    if s.lower().startswith("file://"):
+        s = s[7:]
+        if len(s) >= 3 and s[0] == "/" and s[2] == ":":
+            s = s[1:]
+    elif _URL_SCHEME_RE.match(s):
+        return s
+    norm = s.replace("\\", "/").rstrip("/")
+    if not norm or _DRIVE_ONLY_RE.match(norm):
+        return ""
+    base = norm.rsplit("/", 1)[-1].strip()
+    return "" if _DRIVE_ONLY_RE.match(base) else base
+
+
+def _find_host_path_leak(obj: Any, path: str = "") -> str | None:
+    """Return the first field path containing a leaked host path, or None."""
+    if isinstance(obj, str):
+        return path or "<root>" if _HOST_PATH_LEAK_RE.search(obj) else None
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            hit = _find_host_path_leak(v, f"{path}.{k}" if path else str(k))
+            if hit is not None:
+                return hit
+    elif isinstance(obj, (list, tuple, set)):
+        for i, item in enumerate(obj):
+            hit = _find_host_path_leak(item, f"{path}[{i}]")
+            if hit is not None:
+                return hit
+    return None
+
+
+def _sanitize_host_paths(obj: Any, stripped_flag: list[bool]) -> Any:
+    """Recursively strip host-path PII from strings inside external payloads."""
+    if isinstance(obj, str):
+        if _ABS_HOST_PATH_RE.match(obj):
+            cleaned = strip_host_path(obj)
+            if cleaned != obj:
+                stripped_flag[0] = True
+            return cleaned
+        if _HOST_PATH_LEAK_RE.search(obj):
+            cleaned = _HOST_PATH_LEAK_RE.sub(lambda m: strip_host_path(m.group(0)), obj)
+            if cleaned != obj:
+                stripped_flag[0] = True
+            return cleaned
+        return obj
+    if isinstance(obj, dict):
+        return {str(k): _sanitize_host_paths(v, stripped_flag) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_sanitize_host_paths(v, stripped_flag) for v in obj]
+    if isinstance(obj, tuple):
+        return [_sanitize_host_paths(v, stripped_flag) for v in obj]
+    return obj
+
+
+def _normalize_mitre(value: Any, warnings: list[str]) -> str | list[str] | None:
+    """Normalize MITRE ATT&CK technique IDs to canonical ^T\\d{4}(\\.\\d{3})?$."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        s = value.strip()
+        if _MITRE_ID_RE.fullmatch(s):
+            return s
+        match = _MITRE_SEARCH_RE.search(s)
+        if match:
+            norm = match.group(1).upper()
+            warnings.append(f"mitre_normalized:{s}->{norm}")
+            return norm
+        warnings.append(f"mitre_dropped:{s}")
+        return None
+    if isinstance(value, (list, tuple, set)):
+        out: list[str] = []
+        seen: set[str] = set()
+        for item in value:
+            if isinstance(item, str):
+                s = item.strip()
+                if _MITRE_ID_RE.fullmatch(s):
+                    norm = s
+                else:
+                    match = _MITRE_SEARCH_RE.search(s)
+                    if match:
+                        norm = match.group(1).upper()
+                        warnings.append(f"mitre_normalized:{s}->{norm}")
+                    else:
+                        warnings.append(f"mitre_dropped:{s}")
+                        continue
+            else:
+                warnings.append(f"mitre_dropped:{type(item).__name__}")
+                continue
+            if norm not in seen:
+                seen.add(norm)
+                out.append(norm)
+        return out
+    warnings.append(f"mitre_dropped:{type(value).__name__}")
+    return None
+
+
+def normalize_finding(
+    raw: dict[str, Any] | Finding,
+    source_tool: str,
+    *,
+    strict_internal: bool = False,
+) -> Finding:
+    """Normalize a Finding across the internal-contract vs external-input boundary.
+
+    - strict_internal=True: fail fast with SchemaContractError on internal bugs
+      (missing/blank rule, non-canonical severity, non-dict evidence, host-path leak).
+    - strict_internal=False: coerce dirty external input without crashing and
+      record all coercions in evidence["_input_warnings"].
+    """
+    warnings: list[str] = []
+
+    if isinstance(raw, Finding):
+        data: dict[str, Any] = raw.model_dump()
+    elif isinstance(raw, dict):
+        data = dict(raw)
+    else:
+        if strict_internal:
+            raise SchemaContractError(
+                f"{source_tool}: finding must be dict or Finding, got {type(raw).__name__}"
+            )
+        data = {"evidence": {"raw": raw}}
+        warnings.append(f"finding_coerced_from_{type(raw).__name__}")
+
+    if strict_internal:
+        rule = data.get("rule")
+        if not isinstance(rule, str) or not rule.strip():
+            raise SchemaContractError(f"{source_tool}: missing or blank 'rule'")
+        severity = data.get("severity")
+        if not isinstance(severity, str) or severity not in CANONICAL_SEVERITIES:
+            raise SchemaContractError(
+                f"{source_tool}: invalid severity {severity!r}; expected one of {sorted(CANONICAL_SEVERITIES)}"
+            )
+        evidence = data.get("evidence")
+        if not isinstance(evidence, dict):
+            raise SchemaContractError(
+                f"{source_tool}: 'evidence' must be a dict, got {type(evidence).__name__}"
+            )
+        if "message" in data and not isinstance(data["message"], str):
+            raise SchemaContractError(
+                f"{source_tool}: 'message' must be a str, got {type(data['message']).__name__}"
+            )
+        leak = _find_host_path_leak(data)
+        if leak is not None:
+            raise SchemaContractError(f"{source_tool}: host path leaked in {leak}")
+        try:
+            return Finding(**data)
+        except ValidationError as exc:
+            raise SchemaContractError(f"{source_tool}: invalid Finding: {exc}") from exc
+
+    # External dirty-input mode: normalize without crashing, record coercions.
+    raw_rule = data.get("rule")
+    if isinstance(raw_rule, str) and raw_rule.strip():
+        rule = raw_rule.strip()
+    else:
+        rule = ""
+        for fallback_key in ("rule_id", "id", "check_id"):
+            cand = data.get(fallback_key)
+            if cand is not None and str(cand).strip():
+                rule = str(cand).strip()
+                warnings.append(f"rule_from_{fallback_key}")
+                break
+        if not rule:
+            rule = "unnamed_rule"
+            warnings.append("rule_defaulted_unnamed_rule")
+
+    raw_sev = data.get("severity")
+    if isinstance(raw_sev, str) and raw_sev in CANONICAL_SEVERITIES:
+        severity = raw_sev
+    else:
+        sev_key = str(raw_sev).strip().lower() if raw_sev is not None else ""
+        mapped = _SEVERITY_MAP.get(sev_key)
+        if mapped is not None:
+            severity = mapped
+            warnings.append(f"severity_mapped:{raw_sev}->{severity}")
+        else:
+            severity = "info"
+            warnings.append(f"severity_defaulted:{raw_sev}->info")
+
+    raw_msg = data.get("message")
+    if isinstance(raw_msg, str):
+        message = raw_msg
+    elif raw_msg is None:
+        fallback_msg = data.get("detail") or data.get("description") or ""
+        message = fallback_msg if isinstance(fallback_msg, str) else str(fallback_msg)
+    else:
+        message = str(raw_msg)
+        warnings.append(f"message_coerced_from_{type(raw_msg).__name__}")
+
+    raw_ev = data.get("evidence")
+    if isinstance(raw_ev, dict):
+        evidence = dict(raw_ev)
+    elif raw_ev is None:
+        evidence = {}
+        if "evidence" in data:
+            warnings.append("evidence_coerced_from_NoneType")
+    else:
+        evidence = {"raw": raw_ev}
+        warnings.append(f"evidence_coerced_from_{type(raw_ev).__name__}")
+
+    extras = {k: v for k, v in data.items() if k not in {"rule", "severity", "message", "evidence"}}
+
+    if "mitre" in extras:
+        norm_mitre = _normalize_mitre(extras["mitre"], warnings)
+        if norm_mitre is None:
+            extras.pop("mitre", None)
+        else:
+            extras["mitre"] = norm_mitre
+
+    if "mitre" in evidence:
+        norm_ev_mitre = _normalize_mitre(evidence["mitre"], warnings)
+        if norm_ev_mitre is None:
+            evidence.pop("mitre", None)
+        else:
+            evidence["mitre"] = norm_ev_mitre
+
+    stripped_flag = [False]
+    rule = _sanitize_host_paths(rule, stripped_flag)
+    message = _sanitize_host_paths(message, stripped_flag)
+    evidence = _sanitize_host_paths(evidence, stripped_flag)
+    extras = _sanitize_host_paths(extras, stripped_flag)
+    if stripped_flag[0]:
+        warnings.append("host_path_stripped")
+
+    if warnings:
+        existing = evidence.get("_input_warnings")
+        merged: list[str] = list(existing) if isinstance(existing, list) else []
+        for w in warnings:
+            if w not in merged:
+                merged.append(w)
+        evidence["_input_warnings"] = merged
+
+    return Finding(rule=rule, severity=severity, message=message, evidence=evidence, **extras)
+
+
+def _normalize_iso_utc(value: Any) -> str:
+    if isinstance(value, str) and value.strip():
+        raw = value.strip()
+        try:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            dt = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
+            return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            pass
+    elif isinstance(value, (int, float)) and value > 0:
+        try:
+            return datetime.fromtimestamp(float(value), tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except (OSError, OverflowError, ValueError):
+            pass
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def normalize_verdict_envelope(env: dict[str, Any]) -> dict[str, Any]:
+    """Enforce the exact 4-key verdict envelope (`route`, `findings`, `verdict`, `execution`)
+    with ISO-8601 UTC `execution.timestamp_utc` and basename `route.target`."""
+    if not isinstance(env, dict):
+        raise SchemaContractError(f"verdict envelope must be a dict, got {type(env).__name__}")
+
+    raw_route = env.get("route")
+    route: dict[str, Any] = dict(raw_route) if isinstance(raw_route, dict) else {}
+    for key in ("route_family", "target_kind", "classification"):
+        if key in env and key not in route:
+            route[key] = env[key]
+    raw_target = route.get("target") or env.get("artifact_name") or env.get("target") or ""
+    route["target"] = strip_host_path(str(raw_target))
+    route = _sanitize_host_paths(route, [False])
+
+    source_tool = str(route.get("domain") or route.get("route_family") or "envelope")
+    raw_findings = env.get("findings")
+    if isinstance(raw_findings, dict) and isinstance(raw_findings.get("items"), list):
+        items = raw_findings["items"]
+    elif isinstance(raw_findings, (list, tuple)):
+        items = list(raw_findings)
+    else:
+        items = []
+    findings = [
+        normalize_finding(item, source_tool, strict_internal=False).model_dump()
+        for item in items
+    ]
+
+    raw_verdict = env.get("verdict")
+    verdict: dict[str, Any] = _sanitize_host_paths(dict(raw_verdict), [False]) if isinstance(raw_verdict, dict) else {}
+
+    raw_exec = env.get("execution")
+    execution: dict[str, Any] = _sanitize_host_paths(dict(raw_exec), [False]) if isinstance(raw_exec, dict) else {}
+    execution["timestamp_utc"] = _normalize_iso_utc(
+        execution.get("timestamp_utc") or env.get("timestamp_utc")
+    )
+
+    return {
+        "route": route,
+        "findings": findings,
+        "verdict": verdict,
+        "execution": execution,
+    }

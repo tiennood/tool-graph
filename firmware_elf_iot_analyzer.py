@@ -140,10 +140,12 @@ def analyze_firmware_bytes(
     fs_headers.sort(key=lambda item: (item["offset"], item["kind"]))
     if fs_headers:
         kinds = sorted({h["kind"] for h in fs_headers})
+        msg = f"Firmware container/filesystem headers detected: {', '.join(kinds)}"
         findings.append({
             "rule": "fw.fs.squashfs_or_uboot_image",
             "severity": "low",
-            "title": f"Firmware container/filesystem headers detected: {', '.join(kinds)}",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "artifact": clean_name,
                 "kinds": kinds,
@@ -156,10 +158,12 @@ def analyze_firmware_bytes(
     elf_hits = _scan_embedded_elfs(data)
     if elf_hits:
         archs = sorted({e["arch"] for e in elf_hits})
+        msg = f"Embedded ELF binaries detected ({len(elf_hits)} headers: {', '.join(archs)})"
         findings.append({
             "rule": "fw.fs.embedded_elf_binary",
             "severity": "medium",
-            "title": f"Embedded ELF binaries detected ({len(elf_hits)} headers: {', '.join(archs)})",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "artifact": clean_name,
                 "count": len(elf_hits),
@@ -178,10 +182,12 @@ def analyze_firmware_bytes(
                 break
     if cred_hits:
         cred_kinds = sorted({c["kind"] for c in cred_hits})
+        msg = f"Hardcoded root shadow/login credential indicator in firmware: {', '.join(cred_kinds)}"
         findings.append({
             "rule": "fw.fs.hardcoded_shadow_or_cred",
             "severity": "high",
-            "title": f"Hardcoded root shadow/login credential indicator in firmware: {', '.join(cred_kinds)}",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "artifact": clean_name,
                 "kinds": cred_kinds,
@@ -199,10 +205,12 @@ def analyze_firmware_bytes(
                 break
     if init_hits:
         init_kinds = sorted({h["kind"] for h in init_hits})
+        msg = f"Backdoor init/rcS shell command detected in firmware: {', '.join(init_kinds)}"
         findings.append({
             "rule": "fw.fs.backdoor_init_script",
             "severity": "high",
-            "title": f"Backdoor init/rcS shell command detected in firmware: {', '.join(init_kinds)}",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "artifact": clean_name,
                 "kinds": init_kinds,

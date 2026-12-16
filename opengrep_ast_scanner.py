@@ -174,6 +174,7 @@ def parse_opengrep_report(
         severity = _RULE_SEVERITY.get(rule_id) or group[0]["severity"]
         files = sorted({g["file"] for g in group if g["file"]})
         lines = sorted({g["line"] for g in group if g["line"] > 0})
+        msg = f"Opengrep matched {rule_id} ({len(group)} hit(s) in {', '.join(files[:5])})"
         findings.append({
             "rule": rule_id,
             "severity": severity,
@@ -183,7 +184,14 @@ def parse_opengrep_report(
             "count": len(group),
             "files": files[:20],
             "lines": lines[:20],
-            "detail": f"Opengrep matched {rule_id} ({len(group)} hit(s) in {', '.join(files[:5])})",
+            "detail": msg,
+            "message": msg,
+            "evidence": {
+                "target": target_name,
+                "count": len(group),
+                "files": files[:20],
+                "lines": lines[:20],
+            },
         })
 
     return {

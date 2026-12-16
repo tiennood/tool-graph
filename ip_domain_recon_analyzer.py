@@ -698,10 +698,11 @@ def analyze_network_target(
         return analyze_ip_target(target, live_probe=eff_live, timeout_s=timeout_s)
     if kind == "domain":
         return analyze_dns_records(target, records=records, live_network=eff_live, timeout_s=timeout_s)
+    safe_target = str(target).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or "artifact"
     return {
         "schema": SCHEMA_VERSION,
         "schema_version": SCHEMA_VERSION,
-        "target": str(target),
+        "target": safe_target,
         "target_kind": "not_network",
         "findings": [],
         "decision": "inconclusive",

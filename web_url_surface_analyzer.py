@@ -832,7 +832,14 @@ def inspect_url(
             http_report = analyze_http_response({}, "", url=url, tls_info=fetched["tls_info"])
             findings.extend(http_report["findings"])
 
-    tools = discover_web_tools()
+    raw_tools = discover_web_tools()
+    tools = {
+        k: {
+            **v,
+            "path": (Path(str(v["path"])).name if v.get("path") else None),
+        }
+        for k, v in raw_tools.items()
+    }
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
     return {
         "schema_version": SCHEMA_VERSION,

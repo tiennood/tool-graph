@@ -50,6 +50,7 @@ _DEFAULT_MAX_DEPTH = 3
 _DEFAULT_MAX_MEMBERS = 64
 _DEFAULT_MAX_TOTAL_BYTES = 32 * 1024 * 1024
 _MAX_MEMBER_INSPECT_BYTES = 2 * 1024 * 1024
+_EICAR_SIG = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
 
 _ASAR_EXEC_RE = re.compile(
     r"(?:\bchild_process\b|\bexecSync\s*\(|\bspawnSync?\s*\(|"
@@ -476,6 +477,16 @@ def _inspect_bytes_recursive(
                         continue
                     blob = zf.read(info)
                     total_read += len(blob)
+                    if _EICAR_SIG in blob:
+                        findings.append({
+                            "rule": "container.archive.eicar_test_signature",
+                            "severity": "high",
+                            "mitre": ["T1027"],
+                            "tool": TOOL_NAME,
+                            "artifact": safe_name,
+                            "message": f"Archive member `{_safe_basename(info.filename)}` contains standard EICAR malware test signature.",
+                            "evidence": {"member": _safe_basename(info.filename), "depth": depth},
+                        })
                     if out_dir is not None:
                         dest = out_dir / info.filename
                         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -514,6 +525,16 @@ def _inspect_bytes_recursive(
                         continue
                     blob = fh.read(_MAX_MEMBER_INSPECT_BYTES)
                     total_read += len(blob)
+                    if _EICAR_SIG in blob:
+                        findings.append({
+                            "rule": "container.archive.eicar_test_signature",
+                            "severity": "high",
+                            "mitre": ["T1027"],
+                            "tool": TOOL_NAME,
+                            "artifact": safe_name,
+                            "message": f"Archive member `{_safe_basename(clean_name)}` contains standard EICAR malware test signature.",
+                            "evidence": {"member": _safe_basename(clean_name), "depth": depth},
+                        })
                     if out_dir is not None:
                         dest = out_dir / clean_name
                         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -534,6 +555,17 @@ def _inspect_bytes_recursive(
                         blocked_traversal += sub_bt
         except tarfile.TarError:
             pass
+
+    if blocked_traversal > 0 and depth == 0:
+        findings.append({
+            "rule": "container.archive.path_traversal",
+            "severity": "high",
+            "mitre": ["T1036"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"Archive `{safe_name}` contains {blocked_traversal} ZipSlip/TarSlip path traversal entry(ies).",
+            "evidence": {"blocked_traversal": blocked_traversal, "container_kind": kind},
+        })
 
     return members, findings, blocked_traversal
 
@@ -677,9 +709,19 @@ def _run_self_check() -> dict[str, Any]:
         clean_zip = tdir / "clean.zip"
         with zipfile.ZipFile(clean_zip, "w") as zf:
             zf.writestr("readme.txt", b"safe documentation")
-            zf.writestr("../escape.txt", b"blocked")
         r_clean = unpack_and_inspect(clean_zip)
-        assert r_clean["findings"] == [] and r_clean["decision"] == "allow" and r_clean["blocked_traversal"] == 1, r_clean
+        assert r_clean["findings"] == [] and r_clean["decision"] == "allow" and r_clean["blocked_traversal"] == 0, r_clean
+
+        zipslip_zip = tdir / "zipslip.zip"
+        with zipfile.ZipFile(zipslip_zip, "w") as zf:
+            zf.writestr("readme.txt", b"safe documentation")
+            zf.writestr("../escape.txt", b"blocked")
+        r_slip = unpack_and_inspect(zipslip_zip)
+        assert (
+            [f["rule"] for f in r_slip["findings"]] == ["container.archive.path_traversal"]
+            and r_slip["decision"] == "block"
+            and r_slip["blocked_traversal"] == 1
+        ), r_slip
 
     payload = {
         "self_check": "PASS",

@@ -25,8 +25,11 @@ import re
 import time
 import uuid
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+import models
 
 __all__ = [
     "ACTIVITY_ID",
@@ -61,9 +64,17 @@ _HASH_CHUNK = 1024 * 1024
 def _safe_basename(raw: str | Path | None) -> str:
     if raw is None:
         return "artifact"
-    norm = str(raw).replace("\\", "/")
-    name = norm.rsplit("/", 1)[-1].strip()
-    return name or "artifact"
+    return models.strip_host_path(str(raw)) or "artifact"
+
+
+def _unwrap_findings(raw_findings: Any) -> list[Any]:
+    if isinstance(raw_findings, Mapping) and isinstance(raw_findings.get("items"), Sequence) and not isinstance(
+        raw_findings.get("items"), (str, bytes)
+    ):
+        return list(raw_findings["items"])
+    if isinstance(raw_findings, Sequence) and not isinstance(raw_findings, (str, bytes)):
+        return list(raw_findings)
+    return []
 
 
 def _hash_file_sha256(path: Path) -> str | None:
@@ -92,7 +103,7 @@ def _extract_sha256(envelope: Mapping[str, Any], artifact_path: str | Path | Non
         val = art.get("sha256")
         if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
             return val.lower()
-    for raw in envelope.get("findings") or ():
+    for raw in _unwrap_findings(envelope.get("findings")):
         if not isinstance(raw, Mapping):
             continue
         ev = raw.get("evidence")
@@ -139,35 +150,35 @@ def export_ocsf_finding(
 
     verdict = envelope.get("verdict") if isinstance(envelope.get("verdict"), Mapping) else {}
     route = envelope.get("route") if isinstance(envelope.get("route"), Mapping) else {}
-    raw_findings = envelope.get("findings")
-    findings: list[Mapping[str, Any]] = [
-        f
-        for f in (
-            raw_findings
-            if isinstance(raw_findings, Sequence) and not isinstance(raw_findings, (str, bytes))
-            else ()
-        )
+    domain = str(route.get("domain") or route.get("route_family") or envelope.get("route_family") or "unknown").strip()
+    raw_items = _unwrap_findings(envelope.get("findings"))
+    findings: list[dict[str, Any]] = [
+        models.normalize_finding(dict(f), domain, strict_internal=False).model_dump()
+        for f in raw_items
         if isinstance(f, Mapping)
     ]
 
     decision = str(verdict.get("decision") or "inconclusive").strip().lower()
     reasons = [str(r) for r in (verdict.get("reasons") or ())]
-    domain = str(route.get("domain") or "unknown").strip()
     severity_id, severity_label = _VERDICT_SEVERITY.get(decision, (2, "Low"))
 
     art = envelope.get("artifact")
     raw_path = (
         artifact_path
         if artifact_path is not None
-        else envelope.get("path") or (art.get("path") if isinstance(art, Mapping) else None)
+        else envelope.get("path")
+        or route.get("target")
+        or envelope.get("artifact_name")
+        or (art.get("path") if isinstance(art, Mapping) else None)
     )
     basename = _safe_basename(raw_path)
     sha256 = _extract_sha256(envelope, artifact_path=artifact_path)
 
-    rules = sorted({str(f.get("rule") or f.get("id") or f.get("title")) for f in findings if f.get("rule") or f.get("id") or f.get("title")})
+    rules = sorted({str(f["rule"]) for f in findings if f.get("rule")})
     techniques = _extract_mitre_techniques(findings)
 
-    event_time = int(time_ms) if time_ms is not None else int(time.time() * 1000)
+    event_time_ms = int(time_ms) if time_ms is not None else int(time.time() * 1000)
+    event_time = datetime.fromtimestamp(event_time_ms / 1000.0, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     uid_seed = f"{sha256 or basename}:{domain}:{decision}:{'|'.join(rules)}:{'|'.join(techniques)}"
     finding_uid = str(uuid.uuid5(OCSF_NAMESPACE, uid_seed))
 
@@ -196,6 +207,7 @@ def export_ocsf_finding(
     ]
 
     reason_text = ", ".join(reasons) if reasons else f"tool-graph {decision} verdict on {basename}"
+    reason_text = models._sanitize_host_paths(reason_text, [False])
 
     return {
         "class_uid": CLASS_UID,

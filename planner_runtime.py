@@ -595,6 +595,13 @@ def _rpg(
 
     seeds = list(avail.values())
     derived: dict[str, tuple[PortSpec, float]] = {}
+    seed_matches: dict[PortSpec, list[Sym]] = {}
+    derived_matches: dict[PortSpec, list[tuple[float, PortSpec]]] = {}
+    active_nodes = [
+        (name, node, _ports(node)[0], prices[name])
+        for name, node in REG.nodes.items()
+        if name in priceable and name not in blocked
+    ]
 
     def candidates(tool: str, want: PortSpec, limit: int | None = None) -> list[tuple[float, PortSpec]]:
         limit = RPG_CANDIDATES if limit is None else limit
@@ -604,14 +611,22 @@ def _rpg(
         against the actual input port, so "cheapest cost" alone cannot say
         whether the report is about a pe or an elf.
         """
+        s_syms = seed_matches.get(want)
+        if s_syms is None:
+            s_syms = [sym for sym in seeds if product_is_subtype(sym.port, want, LAT)]
+            seed_matches[want] = s_syms
         options: list[tuple[float, PortSpec]] = [
             (0.0, sym.port)
-            for sym in seeds  # seeds cost 0 and are the only policy-gated artifacts
-            if allowed(tool, sym) and product_is_subtype(sym.port, want, LAT)
+            for sym in s_syms  # seeds cost 0 and are the only policy-gated artifacts
+            if allowed(tool, sym)
         ]
-        options += [
-            (cost, port) for port, cost in derived.values() if product_is_subtype(port, want, LAT)
-        ]
+        d_opts = derived_matches.get(want)
+        if d_opts is None:
+            d_opts = [
+                (cost, port) for port, cost in derived.values() if product_is_subtype(port, want, LAT)
+            ]
+            derived_matches[want] = d_opts
+        options += d_opts
         options.sort(key=lambda item: item[0])
         if len(options) > limit:
             # Silent truncation would hide a newly added tool from the heuristic
@@ -627,21 +642,13 @@ def _rpg(
 
     for _ in range(RPG_SWEEPS):  # bounded: the relaxed graph converges in a few sweeps
         updates: dict[str, tuple[PortSpec, float]] = {}
-        for name, node in REG.nodes.items():
-            if name not in priceable:
-                continue
-            if name in blocked:
-                # A banned tool must vanish from the HEURISTIC too. It used to
-                # stay in the relaxed graph, so the search was guided through a
-                # producer it could never expand: measured 148.57s for a plan
-                # that does not exist (both imports producers banned).
-                continue
-            ins, _ = _ports(node)
+        derived_matches.clear()
+        for name, node, ins, price in active_nodes:
             per_input = [candidates(name, want) for want in ins]
             if not per_input or any(not options for options in per_input):
                 continue
             for combo in product(*per_input):
-                total = prices[name] + sum(cost for cost, _ in combo)
+                total = price + sum(cost for cost, _ in combo)
                 out = output_port(node, tuple(port for _, port in combo))
                 out_key = str(out)
                 seen = updates.get(out_key) or derived.get(out_key)

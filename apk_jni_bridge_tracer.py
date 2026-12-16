@@ -513,10 +513,12 @@ def trace_apk_jni_bridges(apk_path: str | Path) -> dict[str, Any]:
             })
 
     if dyn_reg_libs:
+        msg = f"Dynamic JNI binding (JNI_OnLoad + RegisterNatives) in {len(dyn_reg_libs)} native lib(s)"
         findings.append({
             "rule": "apk.jni.dynamic_register_natives",
             "severity": "medium",
-            "title": f"Dynamic JNI binding (JNI_OnLoad + RegisterNatives) in {len(dyn_reg_libs)} native lib(s)",
+            "title": msg,
+            "message": msg,
             "mitre": ["T1027"],
             "evidence": {
                 "artifact": path.name,
@@ -526,10 +528,12 @@ def trace_apk_jni_bridges(apk_path: str | Path) -> dict[str, Any]:
         })
 
     if hooked_libs:
+        msg = f"Hooked JNI native bridge detected in {len(hooked_libs)} library(ies)"
         findings.append({
             "rule": "apk.jni.hooked_native_bridge",
             "severity": "high",
-            "title": f"Hooked JNI native bridge detected in {len(hooked_libs)} library(ies)",
+            "title": msg,
+            "message": msg,
             "mitre": ["T1574"],
             "evidence": {
                 "artifact": path.name,

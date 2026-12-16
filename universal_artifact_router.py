@@ -107,6 +107,7 @@ def _sanitize_str(raw: str, target: Path) -> str:
         if cand in out:
             replacement = base if cand.endswith(base) else ""
             out = out.replace(cand, replacement)
+    out = models._sanitize_host_paths(out, [False])
     return out.lstrip("/\\") or base
 
 
@@ -130,31 +131,47 @@ def _sanitize_evidence(value: Any, target: Path) -> dict[str, Any]:
 
 def _finding_to_dict(item: Any, target: Path) -> dict[str, Any] | None:
     if isinstance(item, models.Finding):
-        return {
-            "tool": item.tool,
-            "rule": item.rule,
-            "severity": item.severity,
-            "message": _sanitize_str(str(getattr(item, "message", "") or ""), target),
-            "evidence": _sanitize_evidence(item.evidence, target),
-            "authority": getattr(item, "authority", "primary") or "primary",
-        }
-    if isinstance(item, dict):
-        rule = str(item.get("rule") or item.get("rule_id") or "")
-        if not rule:
-            return None
-        raw_msg = str(item.get("message") or item.get("summary") or "")
+        raw_tool = str(getattr(item, "tool", None) or "unknown")
+        raw_auth = str(getattr(item, "authority", None) or "primary")
+        norm = models.normalize_finding(item, raw_tool, strict_internal=False)
+        dumped = norm.model_dump()
         out: dict[str, Any] = {
-            "tool": str(item.get("tool") or "unknown"),
-            "rule": rule,
-            "severity": str(item.get("severity") or "info").lower(),
-            "message": _sanitize_str(raw_msg, target) if raw_msg else "",
-            "evidence": _sanitize_evidence(item.get("evidence"), target),
-            "authority": str(item.get("authority") or "primary"),
+            "tool": raw_tool,
+            "rule": dumped["rule"],
+            "severity": dumped["severity"],
+            "message": _sanitize_str(str(dumped.get("message") or ""), target) if dumped.get("message") else "",
+            "evidence": _sanitize_evidence(dumped.get("evidence"), target),
+            "authority": raw_auth,
         }
-        if item.get("mitre"):
-            out["mitre"] = list(item["mitre"])
-        if item.get("swc"):
-            out["swc"] = str(item["swc"])
+        if dumped.get("mitre"):
+            out["mitre"] = list(dumped["mitre"]) if isinstance(dumped["mitre"], list) else [str(dumped["mitre"])]
+        if dumped.get("swc"):
+            out["swc"] = str(dumped["swc"])
+        return out
+    if isinstance(item, dict):
+        if not (item.get("rule") or item.get("rule_id") or item.get("id") or item.get("check_id")):
+            return None
+        payload = dict(item)
+        if not payload.get("message"):
+            fallback_msg = payload.get("title") or payload.get("summary") or payload.get("detail") or ""
+            if fallback_msg:
+                payload["message"] = str(fallback_msg)
+        raw_tool = str(payload.get("tool") or "unknown")
+        norm = models.normalize_finding(payload, raw_tool, strict_internal=False)
+        dumped = norm.model_dump()
+        raw_msg = str(dumped.get("message") or "")
+        out = {
+            "tool": raw_tool,
+            "rule": dumped["rule"],
+            "severity": dumped["severity"],
+            "message": _sanitize_str(raw_msg, target) if raw_msg else "",
+            "evidence": _sanitize_evidence(dumped.get("evidence"), target),
+            "authority": str(payload.get("authority") or "primary"),
+        }
+        if dumped.get("mitre"):
+            out["mitre"] = list(dumped["mitre"]) if isinstance(dumped["mitre"], list) else [str(dumped["mitre"])]
+        if dumped.get("swc"):
+            out["swc"] = str(dumped["swc"])
         return out
     return None
 
@@ -482,7 +499,7 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
             route_family = "ml_model"
             magic_tag = "pytorch_zip"
         else:
-            route_family = "generic"
+            route_family = "recursive_container"
             magic_tag = "zip"
     elif head.startswith(b"%PDF-"):
         route_family = "document"
@@ -619,20 +636,8 @@ def _compute_verdict(findings: list[dict[str, Any]], budget_s: float) -> dict[st
     for item in findings:
         if str(item.get("authority") or "primary").lower() == "enrichment":
             continue
-        sev = str(item.get("severity") or "info").lower()
-        if sev not in {"info", "low", "medium", "high"}:
-            sev = "info"
-        ev = item.get("evidence")
-        ev_dict = ev if isinstance(ev, dict) else ({"detail": str(ev)} if ev else {})
-        auth_models.append(
-            models.Finding(
-                tool=str(item.get("tool") or "universal_router"),
-                rule=str(item.get("rule") or "unknown"),
-                severity=sev,  # type: ignore[arg-type]
-                message=str(item.get("message") or ""),
-                evidence=ev_dict,
-            )
-        )
+        source_tool = str(item.get("tool") or "universal_router")
+        auth_models.append(models.normalize_finding(item, source_tool, strict_internal=False))
     doc = models.FindingsDoc(findings=auth_models)
     vdoc = verdict.decide(doc, plan_status="ok", predicted_p90=0.0, budget_s=budget_s)
     return vdoc.model_dump()
@@ -820,6 +825,12 @@ def _auto_deep_scan_network(
         "artifact_name": artifact_name,
         "target_kind": net_kind,
         "route_family": route_family,
+        "route": {
+            "domain": route_family,
+            "route_family": route_family,
+            "target": models.strip_host_path(artifact_name),
+            "target_kind": net_kind,
+        },
         "classification": {
             "target_kind": net_kind,
             "ext": "",
@@ -838,6 +849,7 @@ def _auto_deep_scan_network(
             "elapsed_ms": elapsed_ms,
             "route_family": route_family,
             "live_network": bool(live_network),
+            "timestamp_utc": models._normalize_iso_utc(None),
         },
     }
     if signed_pack is not None:
@@ -929,6 +941,12 @@ def _auto_deep_scan_live_ref(
         "artifact_name": raw_target[:120],
         "target_kind": live_kind,
         "route_family": "live_ref",
+        "route": {
+            "domain": "live_ref",
+            "route_family": "live_ref",
+            "target": models.strip_host_path(raw_target[:120]),
+            "target_kind": live_kind,
+        },
         "classification": {
             "target_kind": live_kind,
             "ext": "",
@@ -947,11 +965,17 @@ def _auto_deep_scan_live_ref(
             "elapsed_ms": elapsed_ms,
             "route_family": "live_ref",
             "live_network": bool(live_network),
+            "timestamp_utc": models._normalize_iso_utc(None),
         },
     }
     if signed_pack is not None:
         out["signed_pack"] = signed_pack
     return out
+
+
+def to_verdict_envelope(scan_result: dict[str, Any]) -> dict[str, Any]:
+    """Project a router scan result to the exact 4-key verdict envelope contract."""
+    return models.normalize_verdict_envelope(scan_result)
 
 
 def auto_deep_scan(
@@ -961,6 +985,7 @@ def auto_deep_scan(
     sign_pack: bool = False,
     live_network: bool = False,
     auto_setup: bool = False,
+    envelope_only: bool = False,
 ) -> dict[str, Any]:
     """Unified zero-config deep scanner routing any live ref, URL, domain, IP, file, or directory target."""
     t_start = time.perf_counter()
@@ -984,7 +1009,8 @@ def auto_deep_scan(
             live_network=live_network,
             t_start=t_start,
         )
-        return _attach_setup_metadata(ref_out, missing_tools)
+        res_out = _attach_setup_metadata(ref_out, missing_tools)
+        return to_verdict_envelope(res_out) if envelope_only else res_out
 
     net_kind = _resolve_network_kind(raw_target)
     if net_kind in {"url", "domain", "ipv4", "ipv6"}:
@@ -996,7 +1022,8 @@ def auto_deep_scan(
             live_network=live_network,
             t_start=t_start,
         )
-        return _attach_setup_metadata(net_out, missing_tools)
+        res_out = _attach_setup_metadata(net_out, missing_tools)
+        return to_verdict_envelope(res_out) if envelope_only else res_out
 
     target = Path(target_path)
     if not target.exists():
@@ -1056,6 +1083,12 @@ def auto_deep_scan(
             "artifact_name": artifact_name,
             "target_kind": "directory",
             "route_family": route_family,
+            "route": {
+                "domain": route_family,
+                "route_family": route_family,
+                "target": models.strip_host_path(artifact_name),
+                "target_kind": "directory",
+            },
             "classification": classification,
             "scanners_invoked": scanners_invoked,
             "branch_telemetry": telemetry,
@@ -1069,11 +1102,13 @@ def auto_deep_scan(
                 "budget_s": float(budget_s),
                 "elapsed_ms": elapsed_ms,
                 "route_family": route_family,
+                "timestamp_utc": models._normalize_iso_utc(None),
             },
         }
         if signed_pack is not None:
             out["signed_pack"] = signed_pack
-        return _attach_setup_metadata(out, missing_tools)
+        res_out = _attach_setup_metadata(out, missing_tools)
+        return to_verdict_envelope(res_out) if envelope_only else res_out
 
     # File target: classify via Magika + extension + magic bytes
     t_cls = time.perf_counter()
@@ -1335,6 +1370,7 @@ def auto_deep_scan(
         "budget_s": float(budget_s),
         "elapsed_ms": elapsed_ms,
         "route_family": route_family,
+        "timestamp_utc": models._normalize_iso_utc(None),
     }
     if fallback_summary is not None:
         exec_block["universal_fallback"] = fallback_summary
@@ -1344,6 +1380,12 @@ def auto_deep_scan(
         "artifact_name": artifact_name,
         "target_kind": "file",
         "route_family": route_family,
+        "route": {
+            "domain": route_family,
+            "route_family": route_family,
+            "target": models.strip_host_path(artifact_name),
+            "target_kind": "file",
+        },
         "classification": classification,
         "scanners_invoked": scanners_invoked,
         "branch_telemetry": telemetry,
@@ -1355,7 +1397,8 @@ def auto_deep_scan(
     }
     if signed_pack is not None:
         out["signed_pack"] = signed_pack
-    return _attach_setup_metadata(out, missing_tools)
+    res_out = _attach_setup_metadata(out, missing_tools)
+    return to_verdict_envelope(res_out) if envelope_only else res_out
 
 
 def _build_synthetic_wasm() -> bytes:

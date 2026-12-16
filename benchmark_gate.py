@@ -7,10 +7,12 @@ performance gate combining:
   3. Z3 SMT formal proofs: `convergence_formal_verifier.verify_all_theorems()`
   4. Public-release PII / hardcoded-path / `*test*`-filename hygiene scan
   5. Sub-ms hot-path sanity check (`compiled_hypergraph` + `fast_serializer`)
+  6. Fusion rule parity (`convergent_apk_fusion.py` vs real prod analyzers)
+  7. Schema Mapping Manifesto contract (`verify_schema_contract.run_schema_contract_checks()`)
 
 Zero hand-tuned weights, zero hardcoded TOOL_P90 floats, zero PII.
 
-    python benchmark_gate.py [--skip-ruff] [--skip-formal] [--skip-cost] [--skip-pii]
+    python benchmark_gate.py [--skip-ruff] [--skip-formal] [--skip-cost] [--skip-pii] [--skip-schema-contract]
 """
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ __all__ = [
     "check_hotpath_gate",
     "check_pii_hygiene_gate",
     "check_ruff_gate",
+    "check_schema_contract_gate",
     "main",
     "run_regression_gate",
 ]
@@ -346,6 +349,20 @@ def check_fusion_parity_gate(repo_dir: str | Path | None = None) -> dict[str, An
     }
 
 
+def check_schema_contract_gate() -> dict[str, Any]:
+    """Gate 7: verify Schema Mapping Manifesto strict internal, dirty external, and router/exporter contracts."""
+    started = time.perf_counter()
+    import verify_schema_contract as VSC  # noqa: PLC0415
+
+    report = VSC.run_schema_contract_checks()
+    cases = report.get("cases") or {}
+    return {
+        "passed": bool(report.get("passed")),
+        "cases_passed": {name: bool(c.get("passed")) for name, c in cases.items()},
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+    }
+
+
 def run_regression_gate(
     *,
     check_ruff: bool = True,
@@ -354,6 +371,7 @@ def run_regression_gate(
     check_pii: bool = True,
     check_hotpath: bool = True,
     check_fusion_parity: bool = True,
+    check_schema_contract: bool = True,
     repo_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Execute all enabled CI/PR regression gates and return a machine-verifiable report."""
@@ -373,6 +391,8 @@ def run_regression_gate(
         gates["hotpath"] = check_hotpath_gate()
     if check_fusion_parity:
         gates["fusion_parity"] = check_fusion_parity_gate(root)
+    if check_schema_contract:
+        gates["schema_contract"] = check_schema_contract_gate()
 
     all_passed = bool(gates) and all(g.get("passed") is True for g in gates.values())
     return {
@@ -392,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-pii", action="store_true")
     parser.add_argument("--skip-hotpath", action="store_true")
     parser.add_argument("--skip-fusion-parity", action="store_true")
+    parser.add_argument("--skip-schema-contract", action="store_true")
     parser.add_argument("--repo-dir", default=None)
     args = parser.parse_args(argv)
 
@@ -402,6 +423,7 @@ def main(argv: list[str] | None = None) -> int:
         check_pii=not args.skip_pii,
         check_hotpath=not args.skip_hotpath,
         check_fusion_parity=not args.skip_fusion_parity,
+        check_schema_contract=not args.skip_schema_contract,
         repo_dir=args.repo_dir,
     )
     print(json.dumps(report, indent=2, ensure_ascii=False))

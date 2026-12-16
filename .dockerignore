@@ -1,12 +1,16 @@
 # Exclude version control, local runtime state, vendor binaries, and sample artifacts
 .git/
 .github/
+.corpus_cache/
+.pytest_cache/
 .rewb_state/
 .hypothesis/
 .ruff_cache/
 vendor/
+vendor/capa-rules/.git
 _twins/
 __pycache__/
+*.pyc
 *.py[cod]
 *$py.class
 *.egg-info/

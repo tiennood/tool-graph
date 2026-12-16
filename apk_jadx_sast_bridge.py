@@ -83,10 +83,12 @@ def _fallback_scan_java_files(java_files: list[Path]) -> list[dict[str, Any]]:
         base = path.name
         if "Runtime.getRuntime().exec(" in text and ("sast.opengrep.command_injection", base) not in seen:
             seen.add(("sast.opengrep.command_injection", base))
+            msg = f"OS command execution via Runtime.getRuntime().exec() in `{base}`"
             findings.append({
                 "rule": "sast.opengrep.command_injection",
                 "severity": "high",
-                "title": f"OS command execution via Runtime.getRuntime().exec() in `{base}`",
+                "title": msg,
+                "message": msg,
                 "evidence": {"file": base, "engine": "stdlib_fallback"},
                 "tool": TOOL_NAME,
             })
@@ -95,10 +97,12 @@ def _fallback_scan_java_files(java_files: list[Path]) -> list[dict[str, Any]]:
             and ("sast.opengrep.dynamic_class_loading", base) not in seen
         ):
             seen.add(("sast.opengrep.dynamic_class_loading", base))
+            msg = f"Dynamic Android DEX/class loading in `{base}`"
             findings.append({
                 "rule": "sast.opengrep.dynamic_class_loading",
                 "severity": "medium",
-                "title": f"Dynamic Android DEX/class loading in `{base}`",
+                "title": msg,
+                "message": msg,
                 "evidence": {"file": base, "engine": "stdlib_fallback"},
                 "tool": TOOL_NAME,
             })
@@ -300,6 +304,7 @@ def _self_check() -> dict[str, Any]:
                 "rule": "apk.native.trampoline_or_hook",
                 "severity": "high",
                 "title": "Synthetic native hook library",
+                "message": "Synthetic native hook library",
                 "evidence": {"member": "lib/arm64-v8a/libtrampoline.so"},
                 "tool": "apk_native_so_analyzer",
             }

@@ -165,12 +165,21 @@ def analyze_email_bytes(
     display_name, from_dom = _extract_domain(msg.get("From"))
     _, reply_dom = _extract_domain(msg.get("Reply-To"))
     _, return_dom = _extract_domain(msg.get("Return-Path"))
+    is_mailing_list = bool(
+        msg.get("List-Id")
+        or msg.get("List-Unsubscribe")
+        or msg.get("List-Post")
+        or msg.get("X-Mailing-List")
+        or msg.get("Mailing-List")
+        or str(msg.get("Precedence") or "").strip().lower() in {"list", "bulk"}
+    )
 
     spoof_reasons: list[str] = []
-    if from_dom and reply_dom and reply_dom != from_dom:
-        spoof_reasons.append(f"reply_to_mismatch({from_dom}!={reply_dom})")
-    if from_dom and return_dom and _registrable_domain(return_dom) != _registrable_domain(from_dom):
-        spoof_reasons.append(f"return_path_mismatch({from_dom}!={return_dom})")
+    if not (is_mailing_list and not auth_fails):
+        if from_dom and reply_dom and _registrable_domain(reply_dom) != _registrable_domain(from_dom):
+            spoof_reasons.append(f"reply_to_mismatch({from_dom}!={reply_dom})")
+        if from_dom and return_dom and _registrable_domain(return_dom) != _registrable_domain(from_dom):
+            spoof_reasons.append(f"return_path_mismatch({from_dom}!={return_dom})")
     if from_dom and display_name:
         emb = _EMBEDDED_EMAIL_RE.search(display_name)
         if emb and emb.group(1).lower() != from_dom:

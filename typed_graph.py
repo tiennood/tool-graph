@@ -28,7 +28,8 @@ import math
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from collections.abc import Sequence as ABCSequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal, NewType, get_args, get_origin, get_type_hints
 
@@ -99,6 +100,7 @@ _CONTAINER_ORIGINS = (list, tuple, set, frozenset, Sequence, ABCSequence)
 # --------------------------------------------------------------------------- #
 
 
+@lru_cache(maxsize=4096)
 def normalize(t: Any) -> tuple[Any, bool, tuple[Any, ...]]:
     """Split a type into (leaf, is_container, annotated_markers)."""
     meta = getattr(t, "__metadata__", None)
@@ -112,8 +114,8 @@ def normalize(t: Any) -> tuple[Any, bool, tuple[Any, ...]]:
     return t, False, ()
 
 
-def supertypes(t: Any) -> list[Any]:
-    """Declared supertypes: NewType chain first, then class MRO."""
+@lru_cache(maxsize=4096)
+def _supertypes_cached(t: Any) -> tuple[Any, ...]:
     out: list[Any] = []
     cur = t
     while hasattr(cur, "__supertype__"):  # NewType is erased at runtime; __supertype__ is the only trace
@@ -121,9 +123,15 @@ def supertypes(t: Any) -> list[Any]:
         out.append(cur)
     if isinstance(cur, type):
         out.extend(c for c in cur.__mro__[1:] if c is not object)
-    return out
+    return tuple(out)
 
 
+def supertypes(t: Any) -> list[Any]:
+    """Declared supertypes: NewType chain first, then class MRO."""
+    return list(_supertypes_cached(t))
+
+
+@lru_cache(maxsize=16384)
 def is_subtype(src: Any, dst: Any) -> bool:
     """True when a value of `src` is usable wherever `dst` is expected, for free."""
     s_leaf, s_list, s_meta = normalize(src)
@@ -136,7 +144,7 @@ def is_subtype(src: Any, dst: Any) -> bool:
         return not d_meta or tuple(map(repr, s_meta)) == tuple(map(repr, d_meta))
     if d_meta:
         return False
-    return d_leaf in supertypes(s_leaf)
+    return d_leaf in _supertypes_cached(s_leaf)
 
 
 def _same_type(a: Any, b: Any) -> bool:
@@ -152,10 +160,12 @@ def _same_type(a: Any, b: Any) -> bool:
 _OTHER_AXIS = frozenset({"Domain", "NonEmpty", "OutDomain"})
 
 
+@lru_cache(maxsize=4096)
 def _py_markers(markers: tuple[Any, ...]) -> tuple[Any, ...]:
     return tuple(m for m in markers if type(m).__name__ not in _OTHER_AXIS)
 
 
+@lru_cache(maxsize=4096)
 def type_name(t: Any) -> str:
     leaf, is_container, _ = normalize(t)
     base = getattr(leaf, "__qualname__", getattr(leaf, "__name__", None)) or str(leaf)
@@ -350,6 +360,7 @@ class PortSpec:
         return f"({type_name(self.py)}, {self.dom})"
 
 
+@lru_cache(maxsize=4096)
 def parse_port(annotation: Any) -> PortSpec:
     """Read the Domain claim out of Annotated[...]; the Python axis is untouched."""
     _, _, markers = normalize(annotation)
@@ -390,6 +401,8 @@ class DomainLattice:
     parent: dict[str, str]
     exts: dict[str, tuple[str, ...]]
     magic: dict[str, tuple[bytes, ...]]
+    _subtype_cache: dict[tuple[str, str], bool] = field(default_factory=dict, init=False, repr=False, compare=False)
+    _parent_len: int = field(default=-1, init=False, repr=False, compare=False)
 
     def is_subtype(self, a: str, b: str) -> bool:
         if a == b:
@@ -399,13 +412,23 @@ class DomainLattice:
         # No special case for a == TOP_DOMAIN: top is simply the element with no
         # parent. Hard-coding "top matches nothing" made it impossible to place
         # a vocabulary root ABOVE top, so every unannotated port fell off the graph.
+        plen = len(self.parent)
+        if plen != self._parent_len:
+            self._subtype_cache.clear()
+            self._parent_len = plen
+        key = (a, b)
+        hit = self._subtype_cache.get(key)
+        if hit is not None:
+            return hit
         seen: set[str] = set()
         cur = self._parent_of(a)
         while cur and cur not in seen:
             if cur == b:
+                self._subtype_cache[key] = True
                 return True
             seen.add(cur)
             cur = self._parent_of(cur)
+        self._subtype_cache[key] = False
         return False
 
     def guard(self, dom: str) -> "PreGuard":

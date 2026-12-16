@@ -15,7 +15,7 @@ RUN useradd --create-home --shell /usr/sbin/nologin --uid 10001 rewb \
     && chown -R rewb:rewb /app /var/lib/tool-graph /opt/tool-graph
 
 # Copy project metadata & source, then install native/crypto/office extras
-COPY --chown=rewb:rewb pyproject.toml README.md LICENSE rewb_config.toml latency_ledger.jsonl ./
+COPY --chown=rewb:rewb pyproject.toml setup.py tool_manifest.json README.md LICENSE rewb_config.toml latency_ledger.jsonl ./
 COPY --chown=rewb:rewb *.py ./
 COPY --chown=rewb:rewb plugins/ ./plugins/
 COPY --chown=rewb:rewb rules/ ./rules/
@@ -25,6 +25,9 @@ COPY --chown=rewb:rewb ghidra_scripts/ ./ghidra_scripts/
 RUN pip install --no-cache-dir ".[native,crypto,office]"
 
 USER rewb
+
+ARG INSTALL_TOOLS=0
+RUN if [ "$INSTALL_TOOLS" = "1" ]; then tool-graph setup-tools; fi
 
 EXPOSE 8765
 

@@ -32,6 +32,7 @@ CI_CHECKS: list[str] = [
     "verify_truncation.py",
     "verify_plugin_gate.py",
     "verify_router.py",
+    "verify_schema_contract.py",
     "verify_wave15_16.py",
     "verify_wave17.py",
     "verify_wave18.py",

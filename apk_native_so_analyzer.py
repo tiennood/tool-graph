@@ -376,10 +376,12 @@ def _scan_bytes_yarax(data: bytes, member_name: str, rules: Any, yarax_mod: Any)
     for match in getattr(res, "matching_rules", ())[:8]:
         ident = str(getattr(match, "identifier", "") or "unknown")
         ns = str(getattr(match, "namespace", "") or "default")
+        msg = f"YARA-X match `{ident}` inside APK member `{member_name}`"
         out.append({
             "rule": "apk.native.yara_match",
             "severity": "high",
-            "title": f"YARA-X match `{ident}` inside APK member `{member_name}`",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "member": member_name,
                 "yara_rule": ident,
@@ -460,10 +462,12 @@ def analyze_apk_deep_core(
                 and info.file_size > _BOMB_MIN_UNCOMPRESSED
                 and (info.file_size / info.compress_size) > _BOMB_RATIO_LIMIT
             ):
+                msg = f"Skipped high-compression APK entry `{info.filename}`"
                 findings.append({
                     "rule": "apk.zip.bomb_entry_skipped",
                     "severity": "medium",
-                    "title": f"Skipped high-compression APK entry `{info.filename}`",
+                    "title": msg,
+                    "message": msg,
                     "evidence": {
                         "member": info.filename,
                         "file_size": info.file_size,
@@ -539,10 +543,12 @@ def analyze_apk_deep_core(
                 and info.file_size > _BOMB_MIN_UNCOMPRESSED
                 and (info.file_size / info.compress_size) > _BOMB_RATIO_LIMIT
             ):
+                msg = f"Skipped high-compression APK native library `{info.filename}`"
                 findings.append({
                     "rule": "apk.zip.bomb_entry_skipped",
                     "severity": "medium",
-                    "title": f"Skipped high-compression APK native library `{info.filename}`",
+                    "title": msg,
+                    "message": msg,
                     "evidence": {
                         "member": info.filename,
                         "file_size": info.file_size,
@@ -584,10 +590,12 @@ def analyze_apk_deep_core(
             loader_syms = elf_info.get("loader_syms", [])
             hook_syms = elf_info.get("hook_syms", [])
             if matched_name_toks or (loader_syms and hook_syms):
+                msg = f"Native hooking/trampoline library detected: `{so_base}`"
                 findings.append({
                     "rule": "apk.native.trampoline_or_hook",
                     "severity": "high",
-                    "title": f"Native hooking/trampoline library detected: `{so_base}`",
+                    "title": msg,
+                    "message": msg,
                     "evidence": {
                         "member": info.filename,
                         "matched_name_tokens": matched_name_toks,
@@ -599,10 +607,12 @@ def analyze_apk_deep_core(
 
             # 2b. RWX PT_LOAD segment
             if elf_info.get("valid_elf") and elf_info.get("rwx_segments", 0) > 0:
+                msg = f"Native library `{so_base}` maps writable+executable (RWX) PT_LOAD segment"
                 findings.append({
                     "rule": "apk.native.rwx_segment",
                     "severity": "high",
-                    "title": f"Native library `{so_base}` maps writable+executable (RWX) PT_LOAD segment",
+                    "title": msg,
+                    "message": msg,
                     "evidence": {
                         "member": info.filename,
                         "rwx_segments": elf_info["rwx_segments"],
@@ -619,10 +629,12 @@ def analyze_apk_deep_core(
                     missing_flags.append("no_nx_stack")
                 if not elf_info.get("has_gnu_relro"):
                     missing_flags.append("no_gnu_relro")
+                msg = f"Native library `{so_base}` missing ELF hardening ({', '.join(missing_flags)})"
                 findings.append({
                     "rule": "apk.native.missing_hardening",
                     "severity": "low",
-                    "title": f"Native library `{so_base}` missing ELF hardening ({', '.join(missing_flags)})",
+                    "title": msg,
+                    "message": msg,
                     "evidence": {
                         "member": info.filename,
                         "missing": missing_flags,
@@ -632,10 +644,12 @@ def analyze_apk_deep_core(
 
             # 2d. High packing ratio (strictly measured minimax threshold from config.py)
             if len(so_bytes) >= _MIN_PACKING_SO_BYTES and ratio > packing_threshold:
+                msg = f"Native library `{so_base}` exceeds measured packing ratio ({ratio:.3f} > {packing_threshold:.3f})"
                 findings.append({
                     "rule": "apk.native.high_packing_ratio",
                     "severity": "medium",
-                    "title": f"Native library `{so_base}` exceeds measured packing ratio ({ratio:.3f} > {packing_threshold:.3f})",
+                    "title": msg,
+                    "message": msg,
                     "evidence": {
                         "member": info.filename,
                         "packing_ratio": round(ratio, 4),
@@ -650,10 +664,12 @@ def analyze_apk_deep_core(
 
     # Emit aggregated DEX behavioral findings
     if dex_hits_dynamic:
+        msg = "DEX bytecode invokes dynamic class/DEX loading APIs"
         findings.append({
             "rule": "apk.dex.dynamic_code_loading",
             "severity": "medium",
-            "title": "DEX bytecode invokes dynamic class/DEX loading APIs",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "matched_tokens": sorted(dex_hits_dynamic.keys()),
                 "token_counts": dex_hits_dynamic,
@@ -662,10 +678,12 @@ def analyze_apk_deep_core(
             "tool": TOOL_NAME,
         })
     if dex_hits_native:
+        msg = "DEX bytecode loads native shared libraries via System.loadLibrary/load"
         findings.append({
             "rule": "apk.dex.native_loader",
             "severity": "info",
-            "title": "DEX bytecode loads native shared libraries via System.loadLibrary/load",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "matched_tokens": sorted(dex_hits_native.keys()),
                 "token_counts": dex_hits_native,
@@ -674,10 +692,12 @@ def analyze_apk_deep_core(
             "tool": TOOL_NAME,
         })
     if "getDeclaredMethod" in dex_hits_reflect and "setAccessible" in dex_hits_reflect:
+        msg = "DEX bytecode combines getDeclaredMethod + setAccessible reflection"
         findings.append({
             "rule": "apk.dex.reflection_abuse",
             "severity": "low",
-            "title": "DEX bytecode combines getDeclaredMethod + setAccessible reflection",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "matched_tokens": sorted(dex_hits_reflect.keys()),
                 "token_counts": dex_hits_reflect,
@@ -686,10 +706,12 @@ def analyze_apk_deep_core(
             "tool": TOOL_NAME,
         })
     if dex_hits_hook:
+        msg = "DEX bytecode references hooking/trampoline framework tokens"
         findings.append({
             "rule": "apk.dex.hooking_framework",
             "severity": "medium",
-            "title": "DEX bytecode references hooking/trampoline framework tokens",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "matched_tokens": sorted(dex_hits_hook.keys()),
                 "token_counts": dex_hits_hook,
@@ -698,10 +720,12 @@ def analyze_apk_deep_core(
             "tool": TOOL_NAME,
         })
     if dex_hits_bypass:
+        msg = "DEX bytecode contains anti-tamper bypass / injector / executor indicators"
         findings.append({
             "rule": "apk.dex.anti_tamper_bypass",
             "severity": "medium",
-            "title": "DEX bytecode contains anti-tamper bypass / injector / executor indicators",
+            "title": msg,
+            "message": msg,
             "evidence": {
                 "matched_tokens": sorted(dex_hits_bypass.keys()),
                 "token_counts": dex_hits_bypass,
