@@ -22,5 +22,21 @@ if (_HERE / "tool_manifest.json").is_file():
     data_files.append(("", ["tool_manifest.json"]))
 if (_HERE / "rules" / "declarative_formats.toml").is_file():
     data_files.append(("rules", ["rules/declarative_formats.toml"]))
+if (_HERE / "integrations").is_dir():
+    _integrations = sorted(
+        f"integrations/{p.name}"
+        for p in (_HERE / "integrations").iterdir()
+        if p.is_file()
+    )
+    if _integrations:
+        data_files.append(("integrations", _integrations))
+if (_HERE / "plugins").is_dir():
+    _plugins = sorted(
+        f"plugins/{p.name}"
+        for p in (_HERE / "plugins").glob("*.toml")
+        if p.is_file()
+    )
+    if _plugins:
+        data_files.append(("plugins", _plugins))
 
 setup(py_modules=py_modules, data_files=data_files)

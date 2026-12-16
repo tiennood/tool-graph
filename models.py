@@ -264,6 +264,23 @@ class ExecutionContext(JsonDoc):
 
 CANONICAL_SEVERITIES: frozenset[str] = frozenset({"info", "low", "medium", "high"})
 
+POLICY_PROFILES: frozenset[str] = frozenset({"balanced", "strict", "malware-only"})
+
+HARDENING_ADVISORY_RULES: frozenset[str] = frozenset({
+    "iac.container.root_user_or_latest_tag",
+    "cicd.gha.unpinned_third_party_action",
+    "apk.allow_backup",
+    "apk.exported.unprotected",
+    "apk.apkid.anti_analysis",
+})
+
+
+def finding_category(rule: str) -> Literal["hardening_advisory", "malware_or_exploit"]:
+    """Classify a rule ID as a configuration/hardening advisory vs malware/exploit signal."""
+    if isinstance(rule, str) and rule.strip() in HARDENING_ADVISORY_RULES:
+        return "hardening_advisory"
+    return "malware_or_exploit"
+
 _SEVERITY_MAP: dict[str, str] = {
     "critical": "high",
     "error": "high",

@@ -182,15 +182,31 @@ def _compute_metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _classify_outcome(label: str, verdict: str, error: str | None) -> str:
+    pred_pos = verdict in POSITIVE_VERDICTS
+    is_mal = label == "malicious"
+    if is_mal and pred_pos:
+        return "TP"
+    if is_mal and not pred_pos:
+        return "FN"
+    if not is_mal and pred_pos:
+        return "FP"
+    if not is_mal and verdict == "allow":
+        return "TN"
+    return "ERR" if error else "INCONCLUSIVE"
+
+
 def evaluate_corpus(cache_dir: Path = DEFAULT_CACHE_DIR, budget_s: float = 15.0) -> dict[str, Any]:
     samples, cross_dups = _load_manifests(cache_dir)
     results: list[dict[str, Any]] = []
+    malware_only_results: list[dict[str, Any]] = []
 
     for rec in samples:
         target: Path = rec["resolved_path"]
         t0 = time.perf_counter()
         error: str | None = None
         verdict = "error"
+        mo_verdict = "error"
         route_family = "unknown"
         scanners: list[str] = []
         findings: list[dict[str, Any]] = []
@@ -204,24 +220,14 @@ def evaluate_corpus(cache_dir: Path = DEFAULT_CACHE_DIR, budget_s: float = 15.0)
                 route_family = str(res.get("route_family") or "unknown")
                 scanners = list(res.get("scanners_invoked") or [])
                 findings = list((res.get("findings") or {}).get("items") or [])
+                mo_v = uar._compute_verdict(findings, budget_s, profile="malware-only")
+                mo_verdict = str(mo_v.get("decision") or "inconclusive").lower()
             except Exception as exc:  # noqa: BLE001
                 error = f"{type(exc).__name__}: {exc}"
 
         elapsed_s = round(time.perf_counter() - t0, 4)
-        pred_pos = verdict in POSITIVE_VERDICTS
-        is_mal = rec["label"] == "malicious"
-
-        if is_mal and pred_pos:
-            outcome = "TP"
-        elif is_mal and not pred_pos:
-            outcome = "FN"
-        elif not is_mal and pred_pos:
-            outcome = "FP"
-        elif not is_mal and verdict == "allow":
-            outcome = "TN"
-        else:
-            # Benign sample that errored or returned inconclusive: not a clean TN.
-            outcome = "ERR" if error else "INCONCLUSIVE"
+        outcome = _classify_outcome(rec["label"], verdict, error)
+        mo_outcome = _classify_outcome(rec["label"], mo_verdict, error)
 
         rules = _top_rules(findings)
         root_cause = _classify_root_cause(
@@ -242,6 +248,8 @@ def evaluate_corpus(cache_dir: Path = DEFAULT_CACHE_DIR, budget_s: float = 15.0)
             "label": rec["label"],
             "verdict": verdict,
             "outcome": outcome,
+            "malware_only_verdict": mo_verdict,
+            "malware_only_outcome": mo_outcome,
             "route_family": route_family,
             "scanners_invoked": scanners,
             "finding_count": len(findings),
@@ -250,13 +258,28 @@ def evaluate_corpus(cache_dir: Path = DEFAULT_CACHE_DIR, budget_s: float = 15.0)
             "elapsed_s": elapsed_s,
             "error": error,
         })
+        malware_only_results.append({
+            "filename": rec["filename"],
+            "primitive": rec["primitive"],
+            "label": rec["label"],
+            "verdict": mo_verdict,
+            "outcome": mo_outcome,
+            "top_rules": rules,
+            "elapsed_s": elapsed_s,
+            "error": error,
+        })
 
     by_prim: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for r in results:
         by_prim[r["primitive"]].append(r)
+    by_prim_mo: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in malware_only_results:
+        by_prim_mo[r["primitive"]].append(r)
 
     overall = _compute_metrics(results)
     per_primitive = {prim: _compute_metrics(by_prim[prim]) for prim in sorted(by_prim)}
+    mo_overall = _compute_metrics(malware_only_results)
+    mo_per_primitive = {prim: _compute_metrics(by_prim_mo[prim]) for prim in sorted(by_prim_mo)}
     fps = [
         {
             "filename": r["filename"],
@@ -290,6 +313,12 @@ def evaluate_corpus(cache_dir: Path = DEFAULT_CACHE_DIR, budget_s: float = 15.0)
         "dedup_ok": len(cross_dups) == 0,
         "overall": overall,
         "per_primitive": per_primitive,
+        "malware_only": {
+            "overall": mo_overall,
+            "per_primitive": mo_per_primitive,
+            "false_positives": [r["filename"] for r in malware_only_results if r["outcome"] == "FP"],
+            "false_negatives": [r["filename"] for r in malware_only_results if r["outcome"] == "FN"],
+        },
         "false_positives": fps,
         "false_negatives": fns,
         "samples": results,
@@ -323,6 +352,13 @@ def _print_report(report: dict[str, Any]) -> None:
         f"{o['errors']:>3} {o['precision']:>6.3f} {o['recall']:>6.3f} {o['f1']:>6.3f} "
         f"{o['latency_p50_s']:>7.3f} {o['latency_p90_s']:>7.3f}"
     )
+    mo = (report.get("malware_only") or {}).get("overall")
+    if mo:
+        print(
+            f"{'MALWARE-ONLY':<14} {mo['n']:>3} {mo['tp']:>3} {mo['fp']:>3} {mo['tn']:>3} {mo['fn']:>3} "
+            f"{mo['errors']:>3} {mo['precision']:>6.3f} {mo['recall']:>6.3f} {mo['f1']:>6.3f} "
+            f"{mo['latency_p50_s']:>7.3f} {mo['latency_p90_s']:>7.3f}"
+        )
 
     print(f"\n--- False Positives ({len(report['false_positives'])}) ---")
     for item in report["false_positives"]:

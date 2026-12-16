@@ -26,6 +26,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from bitmask_fusion_engine import evaluate_bitmask
 from models import Finding, FindingsDoc
 
 __all__ = [
@@ -36,6 +37,145 @@ __all__ = [
 ]
 
 SCHEMA_VERSION = "rewb.convergent_apk.v1"
+
+_MAGIKA_RULE = "content.magika.executable_masquerade"
+_TAMPERING_PREFIXES = ("apk.tampering.", "apk.signature.")
+_YARA_PREFIXES = ("yara.", "yarax.", "yaraforge.")
+
+_RULE_TO_BRANCH: dict[str, str] = {
+    "apk.permission.risky": "manifest",
+    "apk.exported.unprotected": "manifest",
+    "apk.debuggable": "manifest",
+    "apk.cleartext_traffic": "manifest",
+    "apk.dex.dynamic_code_loading": "dex",
+    "apk.dex.hooking_framework": "dex",
+    "apk.dex.native_loader": "dex",
+    "apk.dex.anti_tamper_bypass": "dex",
+    "apk.native.trampoline_or_hook": "native_so",
+    "apk.native.rwx_segment": "native_so",
+    "apk.native.high_packing_ratio": "native_so",
+    "apk.native.yara_match": "signatures",
+    "apk.apkid.packer_or_protector": "apkid",
+    "apk.apkid.repackaged_compiler": "apkid",
+    "apk.apkid.anti_analysis": "apkid",
+    "content.magika.executable_masquerade": "magika",
+    "oci.config.root_user": "oci",
+    "oci.layer.suid_binary": "oci",
+    "oci.layer.tmp_executable": "oci",
+    "oci.config.env_secret_or_pipe": "oci",
+    "pkg.whl.pth_code_exec": "package",
+    "pkg.ext.dangerous_permissions": "package",
+    "pkg.ext.obfuscated_js": "package",
+    "pkg.nupkg.install_script_exec": "package",
+    "sast.opengrep.code_exec": "sast",
+    "sast.opengrep.command_injection": "sast",
+    "sast.opengrep.deserialization": "sast",
+    "sast.opengrep.dynamic_class_loading": "sast",
+    "secret.gitleaks.credential_leak": "secrets",
+    "secret.gitleaks.private_key_material": "secrets",
+    "native.cfg.rwx_loader_chain": "native_cfg",
+    "native.cfg.process_injection_chain": "native_cfg",
+    "native.cfg.anti_debug_trap": "native_cfg",
+    "wasm.import.wasi_fs_or_net": "wasm",
+    "wasm.data.embedded_binary_payload": "wasm",
+    "wasm.code.obfuscated_or_miner": "wasm",
+    "fw.fs.hardcoded_shadow_or_cred": "firmware",
+    "fw.fs.backdoor_init_script": "firmware",
+    "fw.fs.embedded_elf_binary": "firmware",
+    "fw.fs.squashfs_or_uboot_image": "firmware",
+    "doc.pdf.js_or_launch_action": "document",
+    "doc.pdf.embedded_executable": "document",
+    "doc.ooxml.external_template_injection": "document",
+    "doc.ooxml.vba_macro_with_shell": "document",
+    "diff.apk.injected_native_library": "diff",
+    "diff.apk.dex_repackaged_delta": "diff",
+    "diff.binary.added_rwx_or_injection_api": "diff",
+    "apk.arm64.inline_hook_trampoline": "arm64_disasm",
+    "apk.arm64.raw_syscall_evasion": "arm64_disasm",
+    "apk.jni.dynamic_register_natives": "jni_bridge",
+    "apk.jni.hooked_native_bridge": "jni_bridge",
+    "apk.cert.debug_or_resigned": "cert_c2",
+    "apk.cert.suspicious_self_signed_repackage": "cert_c2",
+    "apk.c2.hardcoded_endpoint_or_webhook": "cert_c2",
+    "runtime.frida.rwx_mprotect_or_unpack": "runtime_frida",
+    "runtime.frida.dynamic_dex_or_so_load": "runtime_frida",
+    "runtime.frida.c2_plaintext_endpoint": "runtime_frida",
+    "runtime.unpack.inmemory_dex_carved": "runtime_unpack",
+    "runtime.unpack.inmemory_elf_carved": "runtime_unpack",
+    "native.deobf.encrypted_string_recovered": "unicorn_deobf",
+    "native.deobf.opaque_predicate_detected": "unicorn_deobf",
+    "kernel.syscall.raw_exec_or_ptrace": "kernel_pcap",
+    "network.pcap.c2_sni_or_beacon": "kernel_pcap",
+    "vm.devirt.dispatch_loop_detected": "vm_devirt",
+    "vm.devirt.symbolic_key_recovered": "vm_devirt",
+    "concolic.trigger.hidden_branch_unlocked": "concolic_c2",
+    "concolic.c2.protocol_schema_inferred": "concolic_c2",
+    "attribution.cfg.known_malware_function_reuse": "cfg_attribution",
+    "web.url.phishing_or_homograph": "web_surface",
+    "web.url.ssrf_or_internal_target": "web_surface",
+    "web.http.weak_security_headers": "web_surface",
+    "web.http.credential_harvester_or_obf_js": "web_surface",
+    "web.tls.self_signed_or_expired": "web_surface",
+    "web.crawl.hidden_js_endpoint": "web_surface",
+    "net.ip.untrusted_public_c2_endpoint": "net_recon",
+    "net.dns.tunneling_or_dga": "net_recon",
+    "net.dns.fast_flux_or_missing_auth": "net_recon",
+    "net.dns.dangling_cname_or_takeover": "net_recon",
+    "net.tls.rogue_ja3_or_mismatched_sni": "net_recon",
+    "cicd.gha.pull_request_target_injection": "iac_cicd",
+    "cicd.gha.unpinned_third_party_action": "iac_cicd",
+    "cicd.gha.broad_write_all_permissions": "iac_cicd",
+    "cicd.gha.remote_script_pipe_exec": "iac_cicd",
+    "iac.container.privileged_or_host_escape": "iac_cicd",
+    "iac.container.root_user_or_latest_tag": "iac_cicd",
+    "iac.container.remote_script_pipe_exec": "iac_cicd",
+    "iac.tf.public_wildcard_ingress_or_iam": "iac_cicd",
+    "iac.tf.unencrypted_storage_or_public_acl": "iac_cicd",
+    "ml.pickle.dangerous_global_exec": "ml_model",
+    "ml.pickle.reduce_or_build_gadget": "ml_model",
+    "ml.gguf.jinja_ssti_template": "ml_model",
+    "ml.onnx.external_data_path_traversal": "ml_model",
+    "ml.safetensors.malformed_or_polyglot_header": "ml_model",
+    "evm.sol.reentrancy_external_call_before_state": "smart_contract_evm",
+    "evm.sol.delegatecall_untrusted_target": "smart_contract_evm",
+    "evm.sol.tx_origin_auth_bypass": "smart_contract_evm",
+    "evm.sol.selfdestruct_or_arbitrary_suicide": "smart_contract_evm",
+    "evm.sol.hidden_mint_or_owner_drain": "smart_contract_evm",
+    "email.auth.spf_dkim_dmarc_fail": "email_phishing",
+    "email.header.display_name_or_replyto_spoof": "email_phishing",
+    "email.body.phishing_link_or_homograph": "email_phishing",
+    "email.attachment.executable_or_double_ext": "email_phishing",
+    "container.asar.hidden_preload_or_exec": "recursive_container",
+    "container.ipa.dangerous_entitlement_or_ats_bypass": "recursive_container",
+    "container.deb.maintainer_script_exec": "recursive_container",
+    "container.iso.executable_lure_dropper": "recursive_container",
+    "markup.svg.script_or_event_xss": "declarative_text",
+    "log.har.credential_or_bearer_leak": "declarative_text",
+    "crypto.key.private_key_material": "declarative_text",
+    "crypto.jwt.alg_none_or_weak_secret": "declarative_text",
+    "log.cloudtrail.root_or_iam_escalation": "declarative_text",
+    "log.sysmon.encoded_powershell_or_lsass": "declarative_text",
+    "ref.purl.typosquat_or_malicious_pattern": "live_ref",
+    "ref.git.untrusted_hook_or_repo_ref": "live_ref",
+    "ref.oci.unpinned_latest_or_untrusted_registry": "live_ref",
+    "forensic.sqlite.credential_or_c2_table": "forensic_binary",
+    "forensic.reg.run_key_or_ifeo_persistence": "forensic_binary",
+    "forensic.dmp.lsass_or_credential_dump": "forensic_binary",
+}
+
+
+def _active_branches_fast(rules: set[str]) -> list[str]:
+    active: set[str] = set()
+    lookup = _RULE_TO_BRANCH
+    for r in rules:
+        branch = lookup.get(r)
+        if branch is not None:
+            active.add(branch)
+        elif r.startswith(_TAMPERING_PREFIXES):
+            active.add("tampering")
+        elif r.startswith(_YARA_PREFIXES):
+            active.add("signatures")
+    return sorted(active)
 
 
 def _as_finding_dicts(source: Any) -> list[dict[str, Any]]:
@@ -96,6 +236,27 @@ def fuse_apk_branches(
     upstream = _dedup_findings(merged)
 
     rules = {str(f.get("rule") or "") for f in upstream}
+
+    # Fast-path 128-bit bitmask pre-filter: short-circuit in ~2 µs when 0 killchain rules fire.
+    _other_hm = _MAGIKA_RULE in rules and any(
+        str(f.get("severity") or "").lower() in ("high", "medium")
+        and str(f.get("rule") or "") != _MAGIKA_RULE
+        and not str(f.get("rule") or "").startswith("killchain.")
+        for f in upstream
+    )
+    _bitmask_preds = rules | {"static_native_hm"} if _other_hm else rules
+    if not evaluate_bitmask(_bitmask_preds):
+        active_branches = _active_branches_fast(rules)
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "schema": SCHEMA_VERSION,
+            "branches_active": active_branches,
+            "branch_count": len(active_branches),
+            "killchain_rules_fired": [],
+            "findings": upstream,
+            "elapsed_ms": elapsed_ms,
+        }
 
     # Exact Boolean predicates across the 5 independent Android branches (0 weights).
     manifest_risky_perm = "apk.permission.risky" in rules

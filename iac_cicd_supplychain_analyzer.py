@@ -95,13 +95,30 @@ _TF_GCP_FW_RE = re.compile(r'\bresource\s+"google_compute_firewall"\s+"[^"]*"\s*
 _TF_WILDCARD_IAM_ACTION_RE = re.compile(r"""(?:Action|actions)\s*[:=]\s*\[?\s*["']\*["']""")
 _TF_WILDCARD_IAM_RES_RE = re.compile(r"""(?:Resource|resources)\s*[:=]\s*\[?\s*["']\*["']""")
 _TF_PUBLIC_ACL_RE = re.compile(
-    r"""(?:\bacl\s*=\s*["']public-read(?:-write)?["']|\bblock_public_acls\s*=\s*false\b|\bignore_public_acls\s*=\s*false\b)""",
+    r"""(?:\bacl\s*=\s*["'](?:public-read(?:-write)?|authenticated-read)["']|"""
+    r"""\b(?:block_public_acls|ignore_public_acls|block_public_policy|restrict_public_buckets)\s*=\s*false\b|"""
+    r"""\b(?:allow_nested_items_to_be_public|allow_blob_public_access)\s*=\s*true\b|"""
+    r"""\bcontainer_access_type\s*=\s*["'](?:blob|container)["']|"""
+    r"""\b(?:member|members)\s*=\s*\[?\s*["']all(?:Authenticated)?Users["'])""",
     re.IGNORECASE,
 )
 _TF_UNENCRYPTED_RE = re.compile(
-    r"""\b(?:encrypted|storage_encrypted|enable_https_traffic_only|kms_key_id_enabled)\s*=\s*false\b""",
+    r"""\b(?:encrypted|storage_encrypted|enable_https_traffic_only|https_traffic_only_enabled|kms_key_id_enabled)\s*=\s*false\b""",
     re.IGNORECASE,
 )
+_TF_S3_BUCKET_RE = re.compile(r'\bresource\s+"aws_s3_bucket"\s+"([^"]+)"\s*\{')
+_TF_S3_SSE_RES_RE = re.compile(r'\bresource\s+"aws_s3_bucket_server_side_encryption_configuration"\s+"[^"]*"\s*\{')
+_TF_S3_INLINE_SSE_RE = re.compile(
+    r"\b(?:server_side_encryption_configuration\s*\{|encrypted\s*=\s*true\b)",
+    re.IGNORECASE,
+)
+_TF_S3_POLICY_RES_RE = re.compile(r'\bresource\s+"aws_s3_bucket_policy"\s+"[^"]*"\s*\{')
+_TF_POLICY_ALLOW_RE = re.compile(r"""["']Effect["']\s*:\s*["']Allow["']""", re.IGNORECASE)
+_TF_POLICY_PUB_PRINCIPAL_RE = re.compile(
+    r"""["']Principal["']\s*:\s*(?:["']\*["']|\{\s*["']AWS["']\s*:\s*\[?\s*["']\*["'])""",
+    re.IGNORECASE,
+)
+_TF_POLICY_CONDITION_RE = re.compile(r"""["']Condition["']\s*:""", re.IGNORECASE)
 
 
 def _strip_hash_comments(text: str, *, allow_slash_comments: bool = False) -> str:
@@ -228,6 +245,38 @@ def _has_tf_public_ingress(text: str) -> bool:
         blk = _extract_balanced_block(text, m.end() - 1)
         is_egress = re.search(r'\bdirection\s*=\s*"egress"', blk, re.IGNORECASE) is not None
         if not is_egress and _TF_WILDCARD_CIDR_RE.search(blk):
+            return True
+    return False
+
+
+def _find_tf_unencrypted_s3_buckets(text: str) -> list[str]:
+    """Return `aws_s3_bucket` resource names lacking inline or companion SSE encryption."""
+    sse_blocks = [
+        _extract_balanced_block(text, m.end() - 1)
+        for m in _TF_S3_SSE_RES_RE.finditer(text)
+    ]
+    unencrypted: list[str] = []
+    for m in _TF_S3_BUCKET_RE.finditer(text):
+        name = m.group(1)
+        blk = _extract_balanced_block(text, m.end() - 1)
+        if _TF_S3_INLINE_SSE_RE.search(blk):
+            continue
+        ref_pat = re.compile(rf"\baws_s3_bucket\.{re.escape(name)}\b")
+        if any(ref_pat.search(sse_blk) for sse_blk in sse_blocks):
+            continue
+        unencrypted.append(name)
+    return unencrypted
+
+
+def _has_tf_public_s3_policy(text: str) -> bool:
+    """Detect `aws_s3_bucket_policy` allowing wildcard Principal '*' without Condition."""
+    for m in _TF_S3_POLICY_RES_RE.finditer(text):
+        blk = _extract_balanced_block(text, m.end() - 1)
+        if (
+            _TF_POLICY_ALLOW_RE.search(blk)
+            and _TF_POLICY_PUB_PRINCIPAL_RE.search(blk)
+            and not _TF_POLICY_CONDITION_RE.search(blk)
+        ):
             return True
     return False
 
@@ -452,17 +501,24 @@ def _analyze_terraform(text: str, safe_name: str) -> list[dict[str, Any]]:
             "evidence": {"public_ingress": public_ingress, "wildcard_iam": wildcard_iam},
         })
 
-    public_acl = bool(_TF_PUBLIC_ACL_RE.search(text))
-    unencrypted = bool(_TF_UNENCRYPTED_RE.search(text))
+    public_acl = bool(_TF_PUBLIC_ACL_RE.search(text)) or _has_tf_public_s3_policy(text)
+    unencrypted_buckets = _find_tf_unencrypted_s3_buckets(text)
+    unencrypted = bool(_TF_UNENCRYPTED_RE.search(text)) or bool(unencrypted_buckets)
     if public_acl or unencrypted:
+        evidence: dict[str, Any] = {
+            "public_acl": public_acl,
+            "unencrypted_storage": unencrypted,
+        }
+        if unencrypted_buckets:
+            evidence["unencrypted_s3_buckets"] = unencrypted_buckets[:8]
         findings.append({
             "rule": "iac.tf.unencrypted_storage_or_public_acl",
             "severity": "medium",
             "mitre": ["T1530"],
             "tool": TOOL_NAME,
             "artifact": safe_name,
-            "message": "Terraform configures public storage ACL or disables storage/transport encryption.",
-            "evidence": {"public_acl": public_acl, "unencrypted_storage": unencrypted},
+            "message": "Terraform configures public storage ACL/policy or omits storage/transport encryption.",
+            "evidence": evidence,
         })
     return findings
 
@@ -715,6 +771,41 @@ def _run_self_check() -> dict[str, Any]:
         "}\n"
     )
     assert analyze_iac_text(tf_egress_only, kind="terraform", artifact_name="egress.tf")["findings"] == []
+
+    tf_s3_no_sse = (
+        'resource "aws_s3_bucket" "data" {\n'
+        '  bucket = "app-data"\n'
+        '  acl    = "private"\n'
+        "}\n"
+    )
+    r_s3_no_sse = analyze_iac_text(tf_s3_no_sse, kind="terraform", artifact_name="s3.tf")
+    assert any(
+        f["rule"] == "iac.tf.unencrypted_storage_or_public_acl"
+        and f["evidence"].get("unencrypted_s3_buckets") == ["data"]
+        for f in r_s3_no_sse["findings"]
+    ), r_s3_no_sse
+
+    tf_s3_v4_sse = (
+        'resource "aws_s3_bucket" "app" {\n'
+        '  bucket = "app-encrypted"\n'
+        "}\n"
+        'resource "aws_s3_bucket_server_side_encryption_configuration" "app" {\n'
+        "  bucket = aws_s3_bucket.app.id\n"
+        '  rule { apply_server_side_encryption_by_default { sse_algorithm = "AES256" } }\n'
+        "}\n"
+    )
+    assert analyze_iac_text(tf_s3_v4_sse, kind="terraform", artifact_name="s3_v4.tf")["findings"] == []
+
+    tf_s3_pub_policy = (
+        'resource "aws_s3_bucket_policy" "pub" {\n'
+        '  policy = "{\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"s3:GetObject\"}]}"\n'
+        "}\n"
+    )
+    r_s3_pub = analyze_iac_text(tf_s3_pub_policy, kind="terraform", artifact_name="policy.tf")
+    assert any(
+        f["rule"] == "iac.tf.unencrypted_storage_or_public_acl" and f["evidence"].get("public_acl") is True
+        for f in r_s3_pub["findings"]
+    ), r_s3_pub
 
     multistage_root = (
         "FROM python:3.12-slim@sha256:abcdef0123456789 AS builder\n"

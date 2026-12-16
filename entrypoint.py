@@ -856,6 +856,11 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(mcp_server_stdio.main(rest))
 
+    if cmd == "mcp-install":
+        import mcp_installer  # noqa: PLC0415
+
+        return int(mcp_installer.main(rest))
+
     if cmd == "synth-policy":
         import policy_z3_synthesizer  # noqa: PLC0415
 

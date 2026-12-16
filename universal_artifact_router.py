@@ -139,6 +139,7 @@ def _finding_to_dict(item: Any, target: Path) -> dict[str, Any] | None:
             "tool": raw_tool,
             "rule": dumped["rule"],
             "severity": dumped["severity"],
+            "category": models.finding_category(dumped["rule"]),
             "message": _sanitize_str(str(dumped.get("message") or ""), target) if dumped.get("message") else "",
             "evidence": _sanitize_evidence(dumped.get("evidence"), target),
             "authority": raw_auth,
@@ -164,6 +165,7 @@ def _finding_to_dict(item: Any, target: Path) -> dict[str, Any] | None:
             "tool": raw_tool,
             "rule": dumped["rule"],
             "severity": dumped["severity"],
+            "category": models.finding_category(dumped["rule"]),
             "message": _sanitize_str(raw_msg, target) if raw_msg else "",
             "evidence": _sanitize_evidence(dumped.get("evidence"), target),
             "authority": str(payload.get("authority") or "primary"),
@@ -631,16 +633,37 @@ def _fuse_findings(findings: list[dict[str, Any]], target: Path, telemetry: list
         return findings
 
 
-def _compute_verdict(findings: list[dict[str, Any]], budget_s: float) -> dict[str, Any]:
+def _normalize_profile(profile: str) -> str:
+    prof = (profile or "balanced").strip().lower()
+    if prof not in models.POLICY_PROFILES:
+        raise ValueError(
+            f"Unknown policy profile {profile!r}; expected one of {sorted(models.POLICY_PROFILES)}"
+        )
+    return prof
+
+
+def _compute_verdict(
+    findings: list[dict[str, Any]],
+    budget_s: float,
+    profile: str = "balanced",
+) -> dict[str, Any]:
+    prof = _normalize_profile(profile)
     auth_models: list[models.Finding] = []
     for item in findings:
         if str(item.get("authority") or "primary").lower() == "enrichment":
+            continue
+        rule = str(item.get("rule") or "")
+        if prof == "malware-only" and models.finding_category(rule) == "hardening_advisory":
             continue
         source_tool = str(item.get("tool") or "universal_router")
         auth_models.append(models.normalize_finding(item, source_tool, strict_internal=False))
     doc = models.FindingsDoc(findings=auth_models)
     vdoc = verdict.decide(doc, plan_status="ok", predicted_p90=0.0, budget_s=budget_s)
-    return vdoc.model_dump()
+    out = vdoc.model_dump()
+    if prof == "strict" and out.get("decision") == "allow" and (out.get("severity_counts") or {}).get("medium", 0) >= 1:
+        out["decision"] = "warn"
+    out["profile"] = prof
+    return out
 
 
 def _explain_verdict(
@@ -720,6 +743,7 @@ def _auto_deep_scan_network(
     budget_s: float,
     sign_pack: bool,
     live_network: bool,
+    profile: str = "balanced",
     t_start: float,
 ) -> dict[str, Any]:
     """Route URL, domain, IPv4, or IPv6 targets without touching the local filesystem."""
@@ -803,7 +827,7 @@ def _auto_deep_scan_network(
 
     all_findings = _dedup_findings(all_findings)
     all_findings = _fuse_findings(all_findings, san_path, telemetry)
-    verdict_dict = _compute_verdict(all_findings, budget_s)
+    verdict_dict = _compute_verdict(all_findings, budget_s, profile=profile)
     explanation = _explain_verdict(all_findings, verdict_dict, telemetry)
     evasion_k = int((explanation.get("resilience") or {}).get("evasion_k", 0))
     signed_pack = (
@@ -898,6 +922,7 @@ def _auto_deep_scan_live_ref(
     budget_s: float,
     sign_pack: bool,
     live_network: bool,
+    profile: str = "balanced",
     t_start: float,
 ) -> dict[str, Any]:
     """Primitive 3: Route git/oci/purl live references without touching local disk."""
@@ -919,7 +944,7 @@ def _auto_deep_scan_live_ref(
     )
     all_findings = _dedup_findings(ref_findings)
     all_findings = _fuse_findings(all_findings, san_path, telemetry)
-    verdict_dict = _compute_verdict(all_findings, budget_s)
+    verdict_dict = _compute_verdict(all_findings, budget_s, profile=profile)
     explanation = _explain_verdict(all_findings, verdict_dict, telemetry)
     evasion_k = int((explanation.get("resilience") or {}).get("evasion_k", 0))
     signed_pack = (
@@ -986,8 +1011,10 @@ def auto_deep_scan(
     live_network: bool = False,
     auto_setup: bool = False,
     envelope_only: bool = False,
+    profile: str = "balanced",
 ) -> dict[str, Any]:
     """Unified zero-config deep scanner routing any live ref, URL, domain, IP, file, or directory target."""
+    prof = _normalize_profile(profile)
     t_start = time.perf_counter()
     if auto_setup:
         try:
@@ -1007,6 +1034,7 @@ def auto_deep_scan(
             budget_s=budget_s,
             sign_pack=sign_pack,
             live_network=live_network,
+            profile=prof,
             t_start=t_start,
         )
         res_out = _attach_setup_metadata(ref_out, missing_tools)
@@ -1020,6 +1048,7 @@ def auto_deep_scan(
             budget_s=budget_s,
             sign_pack=sign_pack,
             live_network=live_network,
+            profile=prof,
             t_start=t_start,
         )
         res_out = _attach_setup_metadata(net_out, missing_tools)
@@ -1054,7 +1083,7 @@ def auto_deep_scan(
         all_findings.extend(ws_findings)
         all_findings = _dedup_findings(all_findings)
         all_findings = _fuse_findings(all_findings, target, telemetry)
-        verdict_dict = _compute_verdict(all_findings, budget_s)
+        verdict_dict = _compute_verdict(all_findings, budget_s, profile=prof)
         explanation = _explain_verdict(all_findings, verdict_dict, telemetry)
         evasion_k = int((explanation.get("resilience") or {}).get("evasion_k", 0))
         signed_pack = (
@@ -1348,7 +1377,7 @@ def auto_deep_scan(
 
     all_findings = _dedup_findings(all_findings)
     all_findings = _fuse_findings(all_findings, target, telemetry)
-    verdict_dict = _compute_verdict(all_findings, budget_s)
+    verdict_dict = _compute_verdict(all_findings, budget_s, profile=prof)
     explanation = _explain_verdict(all_findings, verdict_dict, telemetry)
     evasion_k = int((explanation.get("resilience") or {}).get("evasion_k", 0))
     signed_pack = (
@@ -1719,6 +1748,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Install missing optional external engines via setup-tools before scanning.",
     )
+    parser.add_argument(
+        "--profile",
+        choices=sorted(models.POLICY_PROFILES),
+        default="balanced",
+        help="Verdict policy profile: balanced (default), strict, or malware-only.",
+    )
     parser.add_argument("--compact", action="store_true", help="Emit single-line compact JSON.")
     parser.add_argument("--self-check", action="store_true", help="Run synthetic multi-domain self-check.")
     args = parser.parse_args(argv)
@@ -1737,6 +1772,7 @@ def main(argv: list[str] | None = None) -> int:
         sign_pack=args.sign_pack,
         live_network=args.live,
         auto_setup=args.auto_setup,
+        profile=args.profile,
     )
     print(json.dumps(res, indent=None if args.compact else 2, sort_keys=True))
     return 0

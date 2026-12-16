@@ -1,0 +1,118 @@
+name: "Tool-Graph Security Scan"
+description: "Run tool-graph auto-deep multi-domain static/dynamic security triage and export OASIS SARIF 2.1.0."
+author: "tiennood"
+
+branding:
+  icon: "shield"
+  color: "red"
+
+inputs:
+  target:
+    description: "File, directory, URL, domain, or IP to scan."
+    required: false
+    default: "."
+  profile:
+    description: "Verdict policy profile (balanced, strict, or malware-only)."
+    required: false
+    default: "balanced"
+  budget:
+    description: "Time budget in seconds for auto-deep analysis."
+    required: false
+    default: "15"
+  sarif-file:
+    description: "Output path for the generated OASIS SARIF 2.1.0 report."
+    required: false
+    default: "tool-graph.sarif"
+  fail-on-block:
+    description: "Fail the workflow step when the scan verdict is 'block'."
+    required: false
+    default: "true"
+  upload-sarif:
+    description: "Upload the generated SARIF 2.1.0 file to GitHub Code Scanning."
+    required: false
+    default: "true"
+
+outputs:
+  verdict:
+    description: "Final triage verdict (allow, warn, block, or inconclusive)."
+    value: ${{ steps.export-sarif.outputs.verdict }}
+  sarif-file:
+    description: "Path to the generated SARIF 2.1.0 file."
+    value: ${{ steps.export-sarif.outputs.sarif-file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install toolgraph-sec
+      shell: bash
+      run: |
+        python -m pip install --quiet --upgrade toolgraph-sec
+
+    - name: Run tool-graph auto-deep scan
+      id: scan
+      shell: bash
+      env:
+        TG_TARGET: ${{ inputs.target }}
+        TG_PROFILE: ${{ inputs.profile }}
+        TG_BUDGET: ${{ inputs.budget }}
+        TG_JSON: ${{ runner.temp }}/tool-graph-result.json
+      run: |
+        args=("$TG_TARGET" --budget-s "$TG_BUDGET" --compact)
+        if tool-graph auto-deep --help 2>&1 | grep -q -- '--profile'; then
+          args+=(--profile "$TG_PROFILE")
+        fi
+        tool-graph auto-deep "${args[@]}" > "$TG_JSON"
+
+    - name: Export SARIF 2.1.0
+      id: export-sarif
+      shell: bash
+      env:
+        TG_JSON: ${{ runner.temp }}/tool-graph-result.json
+        TG_SARIF: ${{ inputs.sarif-file }}
+        TG_TARGET: ${{ inputs.target }}
+      run: |
+        python - <<'PY'
+        import json
+        import os
+        from pathlib import Path
+        import sarif_stix_exporter
+
+        json_path = Path(os.environ["TG_JSON"])
+        sarif_path = Path(os.environ["TG_SARIF"])
+        target = os.environ["TG_TARGET"]
+
+        payload = json.loads(json_path.read_text(encoding="utf-8"))
+        sarif_text = sarif_stix_exporter.export_sarif_str(payload, target_path=target)
+        sarif_path.parent.mkdir(parents=True, exist_ok=True)
+        sarif_path.write_text(sarif_text, encoding="utf-8")
+
+        verdict_obj = payload.get("verdict")
+        verdict = verdict_obj.get("decision", "inconclusive") if isinstance(verdict_obj, dict) else "inconclusive"
+
+        gh_out = os.environ.get("GITHUB_OUTPUT")
+        if gh_out:
+            with Path(gh_out).open("a", encoding="utf-8") as fh:
+                fh.write(f"verdict={verdict}\n")
+                fh.write(f"sarif-file={sarif_path}\n")
+        print(f"tool-graph verdict={verdict} sarif={sarif_path}")
+        PY
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: ${{ inputs.upload-sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ inputs.sarif-file }}
+
+    - name: Fail on block verdict
+      if: ${{ inputs.fail-on-block == 'true' && steps.export-sarif.outputs.verdict == 'block' }}
+      shell: bash
+      env:
+        TG_TARGET: ${{ inputs.target }}
+      run: |
+        echo "::error::tool-graph verdict is 'block' for ${TG_TARGET}"
+        exit 2
