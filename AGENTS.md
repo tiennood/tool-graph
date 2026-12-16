@@ -25,6 +25,7 @@ Read this file and [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md) **before
 
 ## 4. Mandatory Verification Commands Before Commit
 ```bash
+python generate_arch_map.py --impact <module_or_symbol>  # REQUIRED before deleting/refactoring any file or symbol
 ruff check . --no-cache              # Must be 0 errors
 python benchmark_gate.py             # Must be 7/7 gates PASS
 python ci_runner.py                  # Must be 59/59 PASS (Linux + Windows)

@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -132,7 +133,29 @@ def scan_repo(root: Path = HERE) -> dict[str, Any]:
     ci_set = {Path(s).stem for s in ci_runner.CI_CHECKS}
     all_verify = {m for m in mods if m.startswith("verify_")}
     unwired_verify = sorted(all_verify - ci_set)
-    orphans = sorted(m for m in mods if not m.startswith("verify_") and in_deg[m] == 0 and m not in KNOWN_CLIS)
+
+    # Check both AST in-degree AND string/manifest/CLI/workflow references so we never false-flag real scripts
+    ref_files = [
+        p
+        for p in root.glob("*")
+        if p.is_file() and p.suffix in {".py", ".toml", ".yml", ".yaml", ".json", ".md"}
+    ]
+    wf_dir = root / ".github" / "workflows"
+    if wf_dir.is_dir():
+        ref_files.extend(p for p in wf_dir.glob("*.yml") if p.is_file())
+    ref_blobs = {f.name: f.read_text(encoding="utf-8", errors="replace") for f in ref_files}
+
+    orphans: list[str] = []
+    for m in sorted(mods):
+        if m.startswith("verify_") or in_deg[m] > 0 or m in KNOWN_CLIS:
+            continue
+        pat = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(m)}(?:\.py)?(?![A-Za-z0-9_])")
+        referenced = any(
+            fname != f"{m}.py" and fname != "ARCHITECTURE_MAP.md" and pat.search(blob)
+            for fname, blob in ref_blobs.items()
+        )
+        if not referenced:
+            orphans.append(m)
 
     layer_counts: dict[str, int] = defaultdict(int)
     layer_edges: dict[tuple[str, str], int] = defaultdict(int)
@@ -251,11 +274,63 @@ def render_markdown(scan: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def impact_analysis(target: str, root: Path = HERE) -> dict[str, Any]:
+    """Compute exact blast radius (AST importers + string/CLI/workflow refs) before editing or deleting."""
+    mod_name = Path(target).stem if target.endswith(".py") else target.strip()
+    pat = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(mod_name)}(?:\.py)?(?![A-Za-z0-9_])")
+
+    ast_importers: list[str] = []
+    text_refs: list[dict[str, Any]] = []
+    search_files = sorted(
+        p
+        for p in root.glob("*")
+        if p.is_file() and p.suffix in {".py", ".toml", ".yml", ".yaml", ".json", ".md"}
+    )
+    for sub in (root / ".github" / "workflows", root / "integrations"):
+        if sub.is_dir():
+            search_files.extend(sorted(p for p in sub.glob("*") if p.is_file()))
+
+    for f in search_files:
+        if f.name in {f"{mod_name}.py", "ARCHITECTURE_MAP.md"}:
+            continue
+        src = f.read_text(encoding="utf-8-sig", errors="replace")
+        if f.suffix == ".py":
+            try:
+                tree = ast.parse(src, filename=str(f))
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import) and any(a.name.split(".")[0] == mod_name for a in node.names):
+                        ast_importers.append(f.name)
+                        break
+                    if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] == mod_name:
+                        ast_importers.append(f.name)
+                        break
+            except SyntaxError:
+                pass
+        for lineno, line in enumerate(src.splitlines(), 1):
+            if pat.search(line):
+                text_refs.append({"file": str(f.relative_to(root)).replace("\\", "/"), "line": lineno, "snippet": line.strip()[:120]})
+                if len(text_refs) >= 50:
+                    break
+
+    return {
+        "target": target,
+        "module": mod_name,
+        "ast_importers": sorted(set(ast_importers)),
+        "text_and_workflow_refs": text_refs,
+        "total_callers": len(set(ast_importers)) + len({r["file"] for r in text_refs}),
+        "safe_to_delete": len(ast_importers) == 0 and len(text_refs) == 0,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Generate AST architecture map")
+    parser = argparse.ArgumentParser(description="Generate AST architecture map & impact analysis")
     parser.add_argument("--write", action="store_true", help="Write docs/ARCHITECTURE_MAP.md")
     parser.add_argument("--json", action="store_true", help="Print JSON summary")
+    parser.add_argument("--impact", help="Analyze blast radius of deleting/editing a module or symbol")
     args = parser.parse_args(argv)
+    if args.impact:
+        print(json.dumps(impact_analysis(args.impact, HERE), indent=2))
+        return 0
     scan = scan_repo(HERE)
     if args.write:
         OUT_PATH.parent.mkdir(parents=True, exist_ok=True)

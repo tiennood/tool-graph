@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **317** top-level `.py` modules · **1408** local import edges · **59** CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **316** top-level `.py` modules · **1408** local import edges · **59** CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Derived from Real AST Imports)
 
@@ -58,9 +58,9 @@ These cycles currently survive only via **lazy in-function imports** (`# noqa: P
 2. **Cycle (10 modules)**: `advanced_planner`, `cold_probe`, `compiled_hypergraph`, `cost_model`, `online_adaptation`, `planner_runtime`, `plugin_loader`, `retrieval_scaling`, `router`, `runtime_healing`
 3. **Cycle (11 modules)**: `benchmark_gate`, `community_health_audit`, `deep_budget_orchestrator`, `enforcement_adapters`, `entrypoint`, `mcp_server_stdio`, `streaming_pipeline`, `universal_artifact_router`, `verify_schema_contract`, `warm_daemon`, `watch_daemon`
 
-### C. Zero-Indegree Scratch / Orphan Scripts (14)
+### C. Zero-Indegree Scratch / Orphan Scripts (4)
 Unreferenced by any production module (candidates for archival/cleanup in `v8.0`):
-- `_probe`, `ban_probe`, `bench_heuristic`, `bench_limits`, `bench_tools`, `diag_androguard`, `elite_blowup`, `elite_profile`, `gen_domains`, `measure_unseen`, `memo_probe`, `mime_spine`, `scan_tools`, `timing_probe`
+- `bench_heuristic`, `diag_androguard`, `measure_unseen`, `mime_spine`
 
 ### D. Verification Coverage Split (`59` CI vs `38` Local-Only)
 - **`ci_runner.py` (`59` checks)**: Runs on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
