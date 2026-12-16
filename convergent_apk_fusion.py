@@ -193,10 +193,12 @@ def fuse_apk_branches(
     web_weak_hdr = "web.http.weak_security_headers" in rules
     web_cred_harvest = "web.http.credential_harvester_or_obf_js" in rules
     web_bad_tls = "web.tls.self_signed_or_expired" in rules
+    web_hidden_js_ep = "web.crawl.hidden_js_endpoint" in rules
     net_untrusted_ip = "net.ip.untrusted_public_c2_endpoint" in rules
     net_dns_dga = "net.dns.tunneling_or_dga" in rules
     net_dns_fastflux = "net.dns.fast_flux_or_missing_auth" in rules
     net_dns_dangling = "net.dns.dangling_cname_or_takeover" in rules
+    net_rogue_ja3 = "net.tls.rogue_ja3_or_mismatched_sni" in rules
 
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
@@ -251,9 +253,9 @@ def fuse_apk_branches(
         branches_active.append("concolic_c2")
     if cfg_reuse:
         branches_active.append("cfg_attribution")
-    if web_phish_url or web_ssrf_target or web_weak_hdr or web_cred_harvest or web_bad_tls:
+    if web_phish_url or web_ssrf_target or web_weak_hdr or web_cred_harvest or web_bad_tls or web_hidden_js_ep:
         branches_active.append("web_surface")
-    if net_untrusted_ip or net_dns_dga or net_dns_fastflux or net_dns_dangling:
+    if net_untrusted_ip or net_dns_dga or net_dns_fastflux or net_dns_dangling or net_rogue_ja3:
         branches_active.append("net_recon")
 
     corroborated: list[dict[str, Any]] = []
@@ -1125,6 +1127,55 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 35: killchain.web.hidden_js_endpoint_exfil (T1059.007, T1041)
+    if web_hidden_js_ep and (web_cred_harvest or secret_cred_leak or web_phish_url):
+        triggers = ["web.crawl.hidden_js_endpoint"]
+        branches = ["web_surface"]
+        if web_cred_harvest:
+            triggers.append("web.http.credential_harvester_or_obf_js")
+        if secret_cred_leak:
+            triggers.append("secret.gitleaks.credential_leak")
+            branches.append("secrets")
+        if web_phish_url:
+            triggers.append("web.url.phishing_or_homograph")
+        corroborated.append(
+            {
+                "rule": "killchain.web.hidden_js_endpoint_exfil",
+                "severity": "high",
+                "message": "Crawled hidden JS endpoint corroborated by credential harvester, secret leak, or phishing URL",
+                "evidence": {
+                    "mitre": ["T1059.007", "T1041"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 36: killchain.net.rogue_tls_ja3_c2_channel (T1573.002, T1071)
+    if net_rogue_ja3 and (web_bad_tls or net_untrusted_ip or pcap_c2):
+        triggers = ["net.tls.rogue_ja3_or_mismatched_sni"]
+        branches = ["net_recon"]
+        if web_bad_tls:
+            triggers.append("web.tls.self_signed_or_expired")
+            branches.append("web_surface")
+        if net_untrusted_ip:
+            triggers.append("net.ip.untrusted_public_c2_endpoint")
+        if pcap_c2:
+            triggers.append("network.pcap.c2_sni_or_beacon")
+            branches.append("kernel_pcap")
+        corroborated.append(
+            {
+                "rule": "killchain.net.rogue_tls_ja3_c2_channel",
+                "severity": "high",
+                "message": "Rogue TLS JA3/mismatched SNI corroborated by bad TLS cert, untrusted C2 IP, or PCAP beacon",
+                "evidence": {
+                    "mitre": ["T1573.002", "T1071"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -1229,8 +1280,10 @@ def _self_check() -> dict[str, Any]:
             {"rule": "web.url.phishing_or_homograph", "severity": "high", "message": "web_phish"},
             {"rule": "web.http.weak_security_headers", "severity": "medium", "message": "web_hdr"},
             {"rule": "web.http.credential_harvester_or_obf_js", "severity": "high", "message": "web_cred"},
+            {"rule": "web.crawl.hidden_js_endpoint", "severity": "medium", "message": "web_js_ep"},
             {"rule": "net.dns.tunneling_or_dga", "severity": "high", "message": "net_dga"},
             {"rule": "net.dns.dangling_cname_or_takeover", "severity": "high", "message": "net_dangling"},
+            {"rule": "net.tls.rogue_ja3_or_mismatched_sni", "severity": "high", "message": "net_ja3"},
             {"rule": "net.ip.untrusted_public_c2_endpoint", "severity": "medium", "message": "net_ip"},
         ]
     )
@@ -1269,9 +1322,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.net.malicious_c2_infrastructure",
         "killchain.web.ssrf_or_open_redirect_chain",
         "killchain.net.subdomain_takeover_or_dangling_dns",
+        "killchain.web.hidden_js_endpoint_exfil",
+        "killchain.net.rogue_tls_ja3_c2_channel",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 34 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 36 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

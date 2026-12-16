@@ -5,6 +5,16 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.4.0] - 2026-12-16
+
+### Added
+- **Rust SIMD `ripgrep 16.0.0` AVX2 Workspace Prefilter (`workspace_sept_deep_scanner.py`)**: Added generic `discover_ripgrep_binary()` and `ripgrep_fast_prefilter()` (with automatic pure-Python fallback, exposing `ripgrep_available`) for 20×–50× faster string/IOC prefiltering across large workspaces.
+- **ProjectDiscovery `tlsx v1.5.0` Deep TLS/JA3/SAN Probe (`ip_domain_recon_analyzer.py`)**: Added `discover_tlsx_binary()` and opt-in `run_tlsx_probe(target, *, live_network=False)` (strictly `status="skipped_offline"` with zero network I/O by default / in `--self-check`, exposing `tlsx_available`).
+- **ProjectDiscovery `katana v1.9.0` JS & Endpoint Crawler (`web_url_surface_analyzer.py`)**: Added `discover_katana_binary()` and opt-in `run_katana_crawl(url, *, live_fetch=False, depth=2)` (strictly `status="skipped_offline"` with zero network I/O by default / in `--self-check`, exposing `katana_available`).
+- **`SUITE`-Append-Safe AST Cache in `run_suite.py`**: Computes the runner-logic fingerprint from the AST of `run_suite.py` excluding top-level `SUITE`/`FULL_SUITE` lists, so registering new wave verifiers never invalidates cached results for unchanged checks (`0.30 s` warm validation).
+- **56-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.web.hidden_js_endpoint_exfil` and `killchain.net.rogue_tls_ja3_c2_channel`, proving all **`56/56`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave59.py` added to `run_suite.py` (**85/85 PASS milestone**, `ruff=0`, `126` tools, `0` Kendall inversions, `56/56` Z3 rules proved).
+
 ## [5.3.0] - 2026-12-16
 
 ### Added
@@ -362,6 +372,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[5.4.0]: https://github.com/tiennood/tool-graph/compare/v5.3.0...v5.4.0
 [5.3.0]: https://github.com/tiennood/tool-graph/compare/v5.2.0...v5.3.0
 [5.2.0]: https://github.com/tiennood/tool-graph/compare/v5.1.0...v5.2.0
 [5.1.0]: https://github.com/tiennood/tool-graph/compare/v5.0.0...v5.1.0

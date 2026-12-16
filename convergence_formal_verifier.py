@@ -200,6 +200,9 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         # Wave 58: SSRF/open-redirect + subdomain takeover / dangling DNS rules
         "web_ssrf_target": b("web_ssrf_target"),
         "net_dns_dangling": b("net_dns_dangling"),
+        # Wave 59: Katana hidden JS endpoint + tlsx rogue JA3/SNI C2 rules
+        "web_hidden_js_ep": b("web_hidden_js_ep"),
+        "net_rogue_ja3": b("net_rogue_ja3"),
     }
 
     iv = info_vars
@@ -451,6 +454,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["net_dns_dangling"],
         z3.Or(tv["web_bad_tls"], tv["net_dns_fastflux"], tv["web_weak_hdr"]),
     )
+    web_hidden_js_endpoint_exfil = z3.And(
+        tv["web_hidden_js_ep"],
+        z3.Or(tv["web_cred_harvest"], tv["secret_cred_leak"], tv["web_phish_url"]),
+    )
+    net_rogue_tls_ja3_c2_channel = z3.And(
+        tv["net_rogue_ja3"],
+        z3.Or(tv["web_bad_tls"], tv["net_untrusted_ip"], tv["pcap_c2"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -507,6 +518,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.net.malicious_c2_infrastructure": ("convergent_apk_fusion", "high", net_malicious_c2_infrastructure),
         "killchain.web.ssrf_or_open_redirect_chain": ("convergent_apk_fusion", "high", web_ssrf_or_open_redirect_chain),
         "killchain.net.subdomain_takeover_or_dangling_dns": ("convergent_apk_fusion", "high", net_subdomain_takeover_or_dangling_dns),
+        "killchain.web.hidden_js_endpoint_exfil": ("convergent_apk_fusion", "high", web_hidden_js_endpoint_exfil),
+        "killchain.net.rogue_tls_ja3_c2_channel": ("convergent_apk_fusion", "high", net_rogue_tls_ja3_c2_channel),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

@@ -216,6 +216,8 @@ SUITE = [
     ("verify_wave57.py", []),
     # Wave 58 (v5.3.0): 26-Tool MCP v6, 30-Route OpenAPI, Explorer v7 (11 Tabs), Subfinder/Dnsx, Memoized Suite & 54/54 Z3.
     ("verify_wave58.py", []),
+    # Wave 59 (v5.4.0): 85/85 Milestone -- tlsx v1.5.0, katana v1.9.0, ripgrep 16.0.0 AVX2, SUITE-Append-Safe AST Cache & 56/56 Z3.
+    ("verify_wave59.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
@@ -403,6 +405,39 @@ def collect_local_deps(
     return sorted(root_res / rel for rel in seen)
 
 
+_RUNNER_IGNORED_ASSIGNS = frozenset({"SUITE", "FULL_SUITE"})
+
+
+def compute_runner_logic_hash(runner_path: Path | None = None) -> str:
+    """Hash run_suite.py AST excluding top-level SUITE / FULL_SUITE assignments.
+
+    Appending new verify_wave*.py checks to SUITE or FULL_SUITE leaves this
+    fingerprint unchanged so unrelated cached checks stay [CACHED].
+    """
+    p = Path(runner_path).resolve() if runner_path is not None else Path(__file__).resolve()
+    raw = p.read_bytes()
+    try:
+        tree = ast.parse(raw.decode("utf-8", errors="replace"), filename=str(p))
+    except SyntaxError:
+        return hashlib.sha256(raw).hexdigest()
+
+    filtered = []
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Assign) and stmt.targets and all(
+            isinstance(t, ast.Name) and t.id in _RUNNER_IGNORED_ASSIGNS for t in stmt.targets
+        ):
+            continue
+        if (
+            isinstance(stmt, ast.AnnAssign)
+            and isinstance(stmt.target, ast.Name)
+            and stmt.target.id in _RUNNER_IGNORED_ASSIGNS
+        ):
+            continue
+        filtered.append(stmt)
+    dumped = ast.dump(ast.Module(body=filtered, type_ignores=[]), include_attributes=False)
+    return hashlib.sha256(dumped.encode()).hexdigest()
+
+
 def compute_check_hash(
     name: str,
     args: list[str],
@@ -413,7 +448,7 @@ def compute_check_hash(
     _runner_digest: str | None = None,
     _ast_dirty: list[bool] | None = None,
 ) -> str:
-    """Compute SHA-256 over check script, transitive local .py closure, args, run_suite.py, and Python version."""
+    """Compute SHA-256 over check script, transitive local .py closure, args, runner AST logic, and Python version."""
     h = hashlib.sha256()
     h.update(f"py:{sys.version}\0".encode())
     root_res = root.resolve()
@@ -422,7 +457,7 @@ def compute_check_hash(
     else:
         runner_path = Path(__file__).resolve()
         if os.path.isfile(runner_path):
-            runner_digest, _ = _read_file_hash(runner_path, _run_hashes)
+            runner_digest = compute_runner_logic_hash(runner_path)
             h.update(f"runner:{runner_digest}\0".encode())
     h.update(f"check:{name}\0".encode())
     for arg in args:
@@ -613,7 +648,7 @@ def main(argv: list[str]) -> int:
     t0 = time.perf_counter()
     _file_hash_cache.clear()
     local_py = _index_local_py(HERE)
-    runner_digest, _ = _read_file_hash(Path(__file__).resolve(), _file_hash_cache)
+    runner_digest = compute_runner_logic_hash(Path(__file__).resolve())
     ast_dirty = [False]
     digests = [
         compute_check_hash(

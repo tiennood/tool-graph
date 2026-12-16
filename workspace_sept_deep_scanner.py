@@ -15,12 +15,16 @@ import argparse
 import importlib
 import json
 import os
+import re
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import time
 import zipfile
 from collections import Counter
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
@@ -28,6 +32,8 @@ from typing import Any
 __all__ = [
     "SCHEMA_VERSION",
     "SKIP_DIRS",
+    "discover_ripgrep_binary",
+    "ripgrep_fast_prefilter",
     "scan_workspace",
 ]
 
@@ -50,6 +56,162 @@ _APK_EXTS = frozenset({".apk", ".xapk"})
 _OCI_EXTS = frozenset({".tar"})
 _DECISION_RANK = {"allow": 0, "inconclusive": 1, "warn": 2, "block": 3}
 _SARIF_LEVEL = {"high": "error", "medium": "warning", "low": "note", "info": "note"}
+_PREFILTER_MAX_BYTES = 16 * 1024 * 1024
+
+
+def discover_ripgrep_binary() -> str | None:
+    """Locate `rg` (ripgrep) via REWB_RIPGREP_BIN, PATH, or %LOCALAPPDATA%/tool-graph/bin/rg.exe."""
+    env_bin = os.environ.get("REWB_RIPGREP_BIN", "").strip()
+    if env_bin:
+        p = Path(env_bin)
+        if p.is_file():
+            return str(p)
+
+    which_rg = shutil.which("rg")
+    if which_rg:
+        return which_rg
+
+    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app:
+        candidates = ("rg.exe", "rg") if os.name == "nt" else ("rg", "rg.exe")
+        for fname in candidates:
+            p = Path(local_app) / "tool-graph" / "bin" / fname
+            if p.is_file():
+                return str(p)
+    return None
+
+
+def _python_prefilter_files(
+    root: Path,
+    patterns: list[str],
+    *,
+    max_files: int,
+) -> list[str]:
+    compiled: list[re.Pattern[str]] = []
+    for pat in patterns:
+        try:
+            compiled.append(re.compile(pat))
+        except re.error:
+            compiled.append(re.compile(re.escape(pat)))
+
+    matched: list[str] = []
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        base_dir = Path(dirpath)
+        for fname in sorted(filenames):
+            fpath = base_dir / fname
+            if fpath.is_symlink() or not fpath.is_file():
+                continue
+            try:
+                if fpath.stat().st_size > _PREFILTER_MAX_BYTES:
+                    continue
+                text = fpath.read_bytes().decode("utf-8", errors="replace")
+            except OSError:
+                continue
+            if any(rx.search(text) for rx in compiled):
+                matched.append(fpath.relative_to(root).as_posix())
+                if len(matched) >= max_files:
+                    return sorted(matched)
+    return sorted(matched)
+
+
+def ripgrep_fast_prefilter(
+    root_dir: str | Path,
+    patterns: Sequence[str],
+    *,
+    max_files: int = 500,
+    timeout_s: float = 10.0,
+    force_fallback: bool = False,
+) -> dict[str, Any]:
+    """Fast AVX2+PCRE2 ripgrep file prefilter with automatic pure-Python fallback.
+
+    Returns relative POSIX paths only (zero host path PII).
+    """
+    started = time.perf_counter()
+    root = Path(root_dir).resolve()
+    if not root.is_dir():
+        raise FileNotFoundError(f"workspace directory not found: {root.name}")
+    if isinstance(max_files, bool) or not isinstance(max_files, int) or max_files < 1:
+        raise ValueError(f"max_files must be an int >= 1, got {max_files!r}")
+
+    clean_patterns = [str(p) for p in patterns if str(p)]
+    rg_bin = discover_ripgrep_binary()
+    rg_available = rg_bin is not None
+
+    if not clean_patterns:
+        return {
+            "engine": "ripgrep" if (rg_available and not force_fallback) else "python_fallback",
+            "ripgrep_available": rg_available,
+            "matched_files": [],
+            "match_count": 0,
+            "patterns_count": 0,
+            "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+        }
+
+    if rg_bin is not None and not force_fallback:
+        cmd: list[str] = [
+            rg_bin,
+            "--files-with-matches",
+            "--no-messages",
+            "--hidden",
+            "--no-ignore",
+            "--color",
+            "never",
+            "--max-filesize",
+            "16M",
+        ]
+        for skip in sorted(SKIP_DIRS):
+            cmd.extend(["--glob", f"!{skip}/**"])
+        for pat in clean_patterns:
+            cmd.extend(["-e", pat])
+        cmd.append(str(root))
+
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=max(1.0, float(timeout_s)),
+                check=False,
+            )
+            if proc.returncode in (0, 1):
+                rels: set[str] = set()
+                for line in proc.stdout.splitlines():
+                    raw_line = line.strip()
+                    if not raw_line:
+                        continue
+                    try:
+                        rel_path = Path(raw_line).resolve().relative_to(root)
+                    except (OSError, ValueError):
+                        continue
+                    if any(part in SKIP_DIRS for part in rel_path.parts):
+                        continue
+                    rels.add(rel_path.as_posix())
+                    if len(rels) >= max_files:
+                        break
+                matched_sorted = sorted(rels)
+                return {
+                    "engine": "ripgrep",
+                    "ripgrep_available": True,
+                    "matched_files": matched_sorted,
+                    "match_count": len(matched_sorted),
+                    "patterns_count": len(clean_patterns),
+                    "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+                }
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    matched_fb = _python_prefilter_files(root, clean_patterns, max_files=max_files)
+    return {
+        "engine": "python_fallback",
+        "ripgrep_available": rg_available,
+        "matched_files": matched_fb,
+        "match_count": len(matched_fb),
+        "patterns_count": len(clean_patterns),
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+    }
 
 
 def _classify_category(path: Path) -> str:
@@ -466,6 +628,7 @@ def scan_workspace(
         "schema_version": SCHEMA_VERSION,
         "workspace_name": root.name,
         "scheduler": scheduler_name,
+        "ripgrep_available": discover_ripgrep_binary() is not None,
         "budget_s": budget_s,
         "workers": used_workers,
         "files_discovered": len(discovered),
@@ -526,6 +689,17 @@ def _run_self_check() -> dict[str, Any]:
         dumped = json.dumps(rep)
         assert str(root.parent) not in dumped, "Host temp path leaked into report!"
 
+        rg_avail = discover_ripgrep_binary() is not None
+        assert rep["ripgrep_available"] is rg_avail
+        pf = ripgrep_fast_prefilter(root, [r"Hello clean workspace"])
+        pf_fb = ripgrep_fast_prefilter(root, [r"Hello clean workspace"], force_fallback=True)
+        assert pf["matched_files"] == ["docs/readme.txt"], pf
+        assert pf_fb["matched_files"] == ["docs/readme.txt"], pf_fb
+        assert pf_fb["engine"] == "python_fallback"
+        if rg_avail:
+            assert pf["engine"] == "ripgrep", pf
+        assert str(root.parent) not in json.dumps(pf), "Host temp path leaked into prefilter!"
+
         return {
             "self_check": "PASS",
             "schema": SCHEMA_VERSION,
@@ -533,6 +707,10 @@ def _run_self_check() -> dict[str, Any]:
             "decision": rep["decision"],
             "rules": sorted(rules),
             "sarif_results": len(rep["sarif"]["runs"][0]["results"]),
+            "ripgrep_available": rg_avail,
+            "prefilter_engine": pf["engine"],
+            "prefilter_ms": pf["elapsed_ms"],
+            "fallback_ok": True,
             "pii_free": True,
             "elapsed_ms": rep["elapsed_ms"],
         }

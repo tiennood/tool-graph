@@ -41,8 +41,10 @@ __all__ = [
     "classify_network_target",
     "discover_dnsx_binary",
     "discover_subfinder_binary",
+    "discover_tlsx_binary",
     "run_dnsx_probe",
     "run_subfinder_probe",
+    "run_tlsx_probe",
     "shannon_entropy_bits",
 ]
 
@@ -100,6 +102,11 @@ def discover_subfinder_binary() -> str | None:
 def discover_dnsx_binary() -> str | None:
     """Locate optional `dnsx` binary without hardcoded user paths."""
     return _discover_pd_binary("REWB_DNSX_BIN", "dnsx")
+
+
+def discover_tlsx_binary() -> str | None:
+    """Locate optional `tlsx` binary without hardcoded user paths."""
+    return _discover_pd_binary("REWB_TLSX_BIN", "tlsx")
 
 
 def run_subfinder_probe(
@@ -215,6 +222,77 @@ def run_dnsx_probe(
         "status": "ok" if proc.returncode == 0 else f"rc:{proc.returncode}",
         "available": True,
         "records": records,
+        "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
+    }
+
+
+def run_tlsx_probe(
+    target: str,
+    *,
+    live_network: bool = False,
+    timeout_s: float = 8,
+) -> dict[str, Any]:
+    """Run opt-in bounded TLS/JA3/JARM certificate inspection via `tlsx` (disabled offline)."""
+    bin_path = discover_tlsx_binary()
+    if not live_network:
+        return {"status": "skipped_offline", "available": bin_path is not None, "tls": {}}
+    if not bin_path:
+        return {"status": "skipped_missing_binary", "available": False, "tls": {}}
+    raw_target = str(target or "").strip()
+    kind = classify_network_target(raw_target)
+    if kind == "url":
+        host = (urlparse(raw_target).hostname or "").strip().lower().rstrip(".")
+        kind = classify_network_target(host)
+    else:
+        host = raw_target.lower().rstrip(".")
+    if not host or kind not in ("domain", "ipv4", "ipv6"):
+        return {"status": "skipped_invalid_target", "available": True, "tls": {}}
+    started = time.perf_counter()
+    try:
+        proc = subprocess.run(
+            [bin_path, "-u", host, "-silent", "-json", "-san", "-cn", "-jarm", "-ja3", "-tls-version", "-cipher"],
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {
+            "status": f"error:{type(exc).__name__}",
+            "available": True,
+            "tls": {},
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
+        }
+    parsed: dict[str, Any] = {}
+    for line in proc.stdout.splitlines():
+        raw = line.strip()
+        if raw.startswith("{"):
+            try:
+                obj = json.loads(raw)
+                if isinstance(obj, dict):
+                    parsed = obj
+                    break
+            except json.JSONDecodeError:
+                continue
+    tls_info: dict[str, Any] = {}
+    for key in (
+        "subject_cn",
+        "issuer_org",
+        "subject_an",
+        "tls_version",
+        "cipher",
+        "jarm_hash",
+        "ja3s",
+        "expired",
+        "self_signed",
+        "mismatched",
+    ):
+        if key in parsed and parsed[key] not in (None, "", []):
+            tls_info[key] = parsed[key]
+    return {
+        "status": "ok" if proc.returncode == 0 else f"rc:{proc.returncode}",
+        "available": True,
+        "tls": tls_info,
         "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
     }
 
@@ -340,6 +418,8 @@ def analyze_ip_target(
             socket.setdefaulttimeout(old_to)
         tls_info = _probe_tls_cert(str(ip_obj), 443, timeout_s)
 
+    tlsx_probe = run_tlsx_probe(str(ip_obj), live_network=live_probe, timeout_s=max(timeout_s, 8))
+
     return {
         "schema": SCHEMA_VERSION,
         "schema_version": SCHEMA_VERSION,
@@ -356,6 +436,9 @@ def analyze_ip_target(
             "is_global": ip_obj.is_global,
             "ptr": ptr_host,
             "tls": tls_info,
+        },
+        "external_probes": {
+            "tlsx": tlsx_probe,
         },
         "findings": findings,
         "decision": _decide(findings),
@@ -412,6 +495,7 @@ def analyze_dns_records(
     rec_map: dict[str, Any] = dict(records) if isinstance(records, Mapping) else {}
     dnsx_probe = run_dnsx_probe(host, live_network=eff_live and not rec_map, timeout_s=max(timeout_s, 5))
     subfinder_probe = run_subfinder_probe(host, live_network=eff_live, timeout_s=max(timeout_s, 5))
+    tlsx_probe = run_tlsx_probe(host, live_network=eff_live, timeout_s=max(timeout_s, 8))
     if eff_live and not rec_map and isinstance(dnsx_probe.get("records"), Mapping) and dnsx_probe["records"]:
         rec_map = dict(dnsx_probe["records"])
     if eff_live and not rec_map and host:
@@ -478,6 +562,7 @@ def analyze_dns_records(
         "external_probes": {
             "subfinder": subfinder_probe,
             "dnsx": dnsx_probe,
+            "tlsx": tlsx_probe,
         },
         "findings": findings,
         "decision": _decide(findings),
@@ -581,6 +666,8 @@ def _run_self_check() -> dict[str, Any]:
     # 5. Offline external probe safety checks (zero network I/O when live_network=False)
     assert r_clean["external_probes"]["subfinder"]["status"] == "skipped_offline"
     assert r_clean["external_probes"]["dnsx"]["status"] == "skipped_offline"
+    assert r_clean["external_probes"]["tlsx"]["status"] == "skipped_offline"
+    assert r_pub["external_probes"]["tlsx"]["status"] == "skipped_offline"
 
     return {
         "self_check": "PASS",
@@ -591,6 +678,7 @@ def _run_self_check() -> dict[str, Any]:
         "clean_findings": len(r_clean["findings"]),
         "subfinder_available": r_clean["external_probes"]["subfinder"]["available"],
         "dnsx_available": r_clean["external_probes"]["dnsx"]["available"],
+        "tlsx_available": r_clean["external_probes"]["tlsx"]["available"],
         "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
     }
 

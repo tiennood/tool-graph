@@ -34,6 +34,7 @@ import re
 import shutil
 import socket
 import ssl
+import subprocess
 import time
 import unicodedata
 from collections.abc import Mapping
@@ -400,11 +401,110 @@ def _discover_tool(name: str, env_var: str) -> dict[str, Any]:
     return {"name": name, "available": False, "path": None, "source": None}
 
 
+def discover_katana_binary() -> str | None:
+    """Discover optional ProjectDiscovery `katana` binary via env var -> %LOCALAPPDATA%/tool-graph/bin -> PATH."""
+    info = _discover_tool("katana", "REWB_KATANA_BIN")
+    return str(info["path"]) if info["available"] and info["path"] else None
+
+
 def discover_web_tools() -> dict[str, dict[str, Any]]:
-    """Gracefully discover optional external `httpx` and `nuclei` binaries."""
+    """Gracefully discover optional external `httpx`, `nuclei`, and `katana` binaries."""
     return {
         "httpx": _discover_tool("httpx", "REWB_HTTPX_BIN"),
         "nuclei": _discover_tool("nuclei", "REWB_NUCLEI_BIN"),
+        "katana": _discover_tool("katana", "REWB_KATANA_BIN"),
+    }
+
+
+def run_katana_crawl(
+    url: str,
+    *,
+    live_fetch: bool = False,
+    depth: int = 2,
+    timeout_s: float = 10.0,
+) -> dict[str, Any]:
+    """Optional bounded ProjectDiscovery `katana` endpoint/JS crawler (strictly skipped offline)."""
+    katana_bin = discover_katana_binary()
+    bound_depth = max(1, min(int(depth), 5))
+    if not live_fetch:
+        return {
+            "available": katana_bin is not None,
+            "status": "skipped_offline",
+            "url": str(url),
+            "depth": bound_depth,
+            "endpoints": [],
+            "js_endpoints": [],
+            "endpoint_count": 0,
+        }
+    if not katana_bin:
+        return {
+            "available": False,
+            "status": "katana_not_found",
+            "url": str(url),
+            "depth": bound_depth,
+            "endpoints": [],
+            "js_endpoints": [],
+            "endpoint_count": 0,
+        }
+    parsed = urlsplit(str(url).strip())
+    if (parsed.scheme or "").lower() not in ("http", "https") or not parsed.hostname:
+        return {
+            "available": True,
+            "status": "unsupported_scheme_or_host",
+            "url": str(url),
+            "depth": bound_depth,
+            "endpoints": [],
+            "js_endpoints": [],
+            "endpoint_count": 0,
+        }
+
+    bound_timeout = max(2, min(int(timeout_s), 30))
+    try:
+        proc = subprocess.run(
+            [
+                katana_bin,
+                "-u",
+                str(url).strip(),
+                "-d",
+                str(bound_depth),
+                "-silent",
+                "-jc",
+                "-timeout",
+                str(bound_timeout),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=float(bound_timeout) + 5.0,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {
+            "available": True,
+            "status": f"katana_error:{type(exc).__name__}",
+            "url": str(url),
+            "depth": bound_depth,
+            "endpoints": [],
+            "js_endpoints": [],
+            "endpoint_count": 0,
+        }
+
+    endpoints: list[str] = []
+    seen: set[str] = set()
+    for raw_line in proc.stdout.splitlines():
+        line = raw_line.strip()
+        if line and line not in seen:
+            seen.add(line)
+            endpoints.append(line)
+            if len(endpoints) >= 500:
+                break
+    js_endpoints = [u for u in endpoints if ".js" in urlsplit(u).path.lower()]
+    return {
+        "available": True,
+        "status": "ok" if proc.returncode == 0 else f"katana_rc_{proc.returncode}",
+        "url": str(url),
+        "depth": bound_depth,
+        "endpoints": endpoints,
+        "js_endpoints": js_endpoints,
+        "endpoint_count": len(endpoints),
     }
 
 
@@ -606,7 +706,9 @@ def _self_check() -> dict[str, Any]:
     rep1_cmp = {k: v for k, v in rep1.items() if k != "elapsed_ms"}
     rep2_cmp = {k: v for k, v in rep2.items() if k != "elapsed_ms"}
     deterministic = rep1_cmp == rep2_cmp
-    tools_ok = set(rep1["optional_tools"].keys()) == {"httpx", "nuclei"}
+    tools_ok = {"httpx", "nuclei", "katana"}.issubset(set(rep1["optional_tools"].keys()))
+    kat_offline = run_katana_crawl(clean_url, live_fetch=False)
+    katana_offline_ok = kat_offline["status"] == "skipped_offline" and kat_offline["endpoint_count"] == 0
 
     passed = all((
         phish_ok,
@@ -618,11 +720,13 @@ def _self_check() -> dict[str, Any]:
         http_good_ok,
         deterministic,
         tools_ok,
+        katana_offline_ok,
         not rep1["live_fetch"]["fetched"],
     ))
     return {
         "pass": passed,
         "schema_version": SCHEMA_VERSION,
+        "katana_available": bool(rep1["optional_tools"]["katana"]["available"]),
         "checks": {
             "phish_ok": phish_ok,
             "idn_ok": idn_ok,
@@ -633,6 +737,7 @@ def _self_check() -> dict[str, Any]:
             "http_good_ok": http_good_ok,
             "deterministic": deterministic,
             "tools_ok": tools_ok,
+            "katana_offline_ok": katana_offline_ok,
             "zero_network_io": not rep1["live_fetch"]["fetched"],
         },
         "optional_tools": {k: bool(v["available"]) for k, v in rep1["optional_tools"].items()},
