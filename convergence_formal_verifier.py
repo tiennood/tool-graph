@@ -197,6 +197,9 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "net_untrusted_ip": b("net_untrusted_ip"),
         "net_dns_dga": b("net_dns_dga"),
         "net_dns_fastflux": b("net_dns_fastflux"),
+        # Wave 58: SSRF/open-redirect + subdomain takeover / dangling DNS rules
+        "web_ssrf_target": b("web_ssrf_target"),
+        "net_dns_dangling": b("net_dns_dangling"),
     }
 
     iv = info_vars
@@ -440,6 +443,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         z3.Or(tv["net_dns_dga"], tv["net_dns_fastflux"]),
         z3.Or(tv["net_untrusted_ip"], tv["web_bad_tls"], tv["pcap_c2"]),
     )
+    web_ssrf_or_open_redirect_chain = z3.And(
+        z3.Or(tv["web_ssrf_target"], tv["web_phish_url"]),
+        z3.Or(tv["web_weak_hdr"], tv["web_cred_harvest"], tv["net_untrusted_ip"]),
+    )
+    net_subdomain_takeover_or_dangling_dns = z3.And(
+        tv["net_dns_dangling"],
+        z3.Or(tv["web_bad_tls"], tv["net_dns_fastflux"], tv["web_weak_hdr"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -494,6 +505,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.native.vmp_concolic_backdoor": ("convergent_apk_fusion", "high", native_vmp_concolic_backdoor),
         "killchain.web.phishing_credential_harvester": ("convergent_apk_fusion", "high", web_phishing_credential_harvester),
         "killchain.net.malicious_c2_infrastructure": ("convergent_apk_fusion", "high", net_malicious_c2_infrastructure),
+        "killchain.web.ssrf_or_open_redirect_chain": ("convergent_apk_fusion", "high", web_ssrf_or_open_redirect_chain),
+        "killchain.net.subdomain_takeover_or_dangling_dns": ("convergent_apk_fusion", "high", net_subdomain_takeover_or_dangling_dns),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

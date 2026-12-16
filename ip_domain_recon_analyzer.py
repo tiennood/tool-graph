@@ -19,13 +19,17 @@ import argparse
 import ipaddress
 import json
 import math
+import os
 import re
+import shutil
 import socket
 import ssl
+import subprocess
 import sys
 import time
 from collections import Counter
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
@@ -35,6 +39,10 @@ __all__ = [
     "analyze_ip_target",
     "analyze_network_target",
     "classify_network_target",
+    "discover_dnsx_binary",
+    "discover_subfinder_binary",
+    "run_dnsx_probe",
+    "run_subfinder_probe",
     "shannon_entropy_bits",
 ]
 
@@ -64,6 +72,151 @@ def shannon_entropy_bits(text: str) -> float:
     n = len(text)
     counts = Counter(text)
     return -sum((c / n) * math.log2(c / n) for c in counts.values())
+
+
+def _discover_pd_binary(env_var: str, base_name: str) -> str | None:
+    """Discover a ProjectDiscovery binary via env var, user local bin dir, or PATH."""
+    env_override = os.environ.get(env_var, "").strip()
+    if env_override and Path(env_override).is_file():
+        return str(Path(env_override))
+
+    candidates: list[Path] = []
+    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app:
+        candidates.append(Path(local_app) / "tool-graph" / "bin" / f"{base_name}.exe")
+        candidates.append(Path(local_app) / "tool-graph" / "bin" / base_name)
+    candidates.append(Path.home() / ".local" / "bin" / base_name)
+    for cand in candidates:
+        if cand.is_file():
+            return str(cand)
+    return shutil.which(base_name)
+
+
+def discover_subfinder_binary() -> str | None:
+    """Locate optional `subfinder` binary without hardcoded user paths."""
+    return _discover_pd_binary("REWB_SUBFINDER_BIN", "subfinder")
+
+
+def discover_dnsx_binary() -> str | None:
+    """Locate optional `dnsx` binary without hardcoded user paths."""
+    return _discover_pd_binary("REWB_DNSX_BIN", "dnsx")
+
+
+def run_subfinder_probe(
+    domain: str,
+    *,
+    live_network: bool = False,
+    timeout_s: float = 10,
+    max_subdomains: int = 50,
+) -> dict[str, Any]:
+    """Run opt-in bounded passive subdomain enumeration via `subfinder` (disabled offline)."""
+    bin_path = discover_subfinder_binary()
+    if not live_network:
+        return {"status": "skipped_offline", "available": bin_path is not None, "subdomains": []}
+    if not bin_path:
+        return {"status": "skipped_missing_binary", "available": False, "subdomains": []}
+    host = str(domain or "").strip().lower().rstrip(".")
+    if not host or classify_network_target(host) != "domain":
+        return {"status": "skipped_invalid_domain", "available": True, "subdomains": []}
+    started = time.perf_counter()
+    try:
+        proc = subprocess.run(
+            [bin_path, "-d", host, "-silent", "-json"],
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {
+            "status": f"error:{type(exc).__name__}",
+            "available": True,
+            "subdomains": [],
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
+        }
+    subs: set[str] = set()
+    for line in proc.stdout.splitlines():
+        raw = line.strip()
+        if not raw:
+            continue
+        if raw.startswith("{"):
+            try:
+                obj = json.loads(raw)
+                cand = str(obj.get("host") or "").strip().lower()
+            except json.JSONDecodeError:
+                cand = ""
+        else:
+            cand = raw.lower()
+        if cand:
+            subs.add(cand)
+            if len(subs) >= max_subdomains:
+                break
+    return {
+        "status": "ok" if proc.returncode == 0 else f"rc:{proc.returncode}",
+        "available": True,
+        "subdomains": sorted(subs),
+        "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
+    }
+
+
+def run_dnsx_probe(
+    domain: str,
+    *,
+    live_network: bool = False,
+    timeout_s: float = 10,
+) -> dict[str, Any]:
+    """Run opt-in bounded DNS record resolution via `dnsx` (disabled offline)."""
+    bin_path = discover_dnsx_binary()
+    if not live_network:
+        return {"status": "skipped_offline", "available": bin_path is not None, "records": {}}
+    if not bin_path:
+        return {"status": "skipped_missing_binary", "available": False, "records": {}}
+    host = str(domain or "").strip().lower().rstrip(".")
+    if not host or classify_network_target(host) != "domain":
+        return {"status": "skipped_invalid_domain", "available": True, "records": {}}
+    started = time.perf_counter()
+    try:
+        proc = subprocess.run(
+            [bin_path, "-silent", "-json", "-a", "-aaaa", "-cname", "-mx", "-txt", "-resp"],
+            input=host + "\n",
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {
+            "status": f"error:{type(exc).__name__}",
+            "available": True,
+            "records": {},
+            "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
+        }
+    parsed: dict[str, Any] = {}
+    for line in proc.stdout.splitlines():
+        raw = line.strip()
+        if raw.startswith("{"):
+            try:
+                obj = json.loads(raw)
+                if isinstance(obj, dict):
+                    parsed = obj
+                    break
+            except json.JSONDecodeError:
+                continue
+    records: dict[str, Any] = {}
+    for src_k, dst_k in (("a", "A"), ("aaaa", "AAAA"), ("cname", "CNAME"), ("mx", "MX"), ("txt", "TXT")):
+        vals = parsed.get(src_k)
+        if isinstance(vals, list) and vals:
+            records[dst_k] = [str(v) for v in vals]
+    if isinstance(parsed.get("ttl"), int):
+        records["ttl"] = parsed["ttl"]
+    if isinstance(parsed.get("status_code"), str):
+        records["status_code"] = parsed["status_code"]
+    return {
+        "status": "ok" if proc.returncode == 0 else f"rc:{proc.returncode}",
+        "available": True,
+        "records": records,
+        "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
+    }
 
 
 def classify_network_target(target: str) -> str:
@@ -215,10 +368,12 @@ def analyze_dns_records(
     records: Mapping[str, Any] | None = None,
     *,
     live_probe: bool = False,
+    live_network: bool = False,
     timeout_s: float = 3,
 ) -> dict[str, Any]:
     """Analyze a domain name and its DNS records for tunneling/DGA, fast-flux, and auth gaps."""
     started = time.perf_counter()
+    eff_live = bool(live_probe or live_network)
     host = str(domain or "").strip().lower().rstrip(".")
     labels = [lbl for lbl in host.split(".") if lbl]
     tld = labels[-1] if labels else ""
@@ -255,7 +410,11 @@ def analyze_dns_records(
         })
 
     rec_map: dict[str, Any] = dict(records) if isinstance(records, Mapping) else {}
-    if live_probe and not rec_map and host:
+    dnsx_probe = run_dnsx_probe(host, live_network=eff_live and not rec_map, timeout_s=max(timeout_s, 5))
+    subfinder_probe = run_subfinder_probe(host, live_network=eff_live, timeout_s=max(timeout_s, 5))
+    if eff_live and not rec_map and isinstance(dnsx_probe.get("records"), Mapping) and dnsx_probe["records"]:
+        rec_map = dict(dnsx_probe["records"])
+    if eff_live and not rec_map and host:
         old_to = socket.getdefaulttimeout()
         socket.setdefaulttimeout(timeout_s)
         try:
@@ -316,6 +475,10 @@ def analyze_dns_records(
             "mx_count": len(mx_records),
             "ttl": ttl_val,
         },
+        "external_probes": {
+            "subfinder": subfinder_probe,
+            "dnsx": dnsx_probe,
+        },
         "findings": findings,
         "decision": _decide(findings),
         "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
@@ -337,26 +500,28 @@ def analyze_network_target(
     *,
     records: Mapping[str, Any] | None = None,
     live_probe: bool = False,
+    live_network: bool = False,
     timeout_s: float = 3,
 ) -> dict[str, Any]:
     """Classify and analyze any URL, IPv4, IPv6, or domain target."""
+    eff_live = bool(live_probe or live_network)
     kind = classify_network_target(target)
     if kind == "url":
         parsed = urlparse(target.strip())
         host = parsed.hostname or ""
         sub_kind = classify_network_target(host)
         if sub_kind in ("ipv4", "ipv6"):
-            res = analyze_ip_target(host, live_probe=live_probe, timeout_s=timeout_s)
+            res = analyze_ip_target(host, live_probe=eff_live, timeout_s=timeout_s)
             res["target_kind"] = "url"
             return res
         if sub_kind == "domain":
-            res = analyze_dns_records(host, records=records, live_probe=live_probe, timeout_s=timeout_s)
+            res = analyze_dns_records(host, records=records, live_network=eff_live, timeout_s=timeout_s)
             res["target_kind"] = "url"
             return res
     if kind in ("ipv4", "ipv6"):
-        return analyze_ip_target(target, live_probe=live_probe, timeout_s=timeout_s)
+        return analyze_ip_target(target, live_probe=eff_live, timeout_s=timeout_s)
     if kind == "domain":
-        return analyze_dns_records(target, records=records, live_probe=live_probe, timeout_s=timeout_s)
+        return analyze_dns_records(target, records=records, live_network=eff_live, timeout_s=timeout_s)
     return {
         "schema": SCHEMA_VERSION,
         "schema_version": SCHEMA_VERSION,
@@ -413,6 +578,10 @@ def _run_self_check() -> dict[str, Any]:
     r_clean = analyze_dns_records("example.org", records=clean_records, live_probe=False)
     assert r_clean["decision"] == "allow" and r_clean["findings"] == []
 
+    # 5. Offline external probe safety checks (zero network I/O when live_network=False)
+    assert r_clean["external_probes"]["subfinder"]["status"] == "skipped_offline"
+    assert r_clean["external_probes"]["dnsx"]["status"] == "skipped_offline"
+
     return {
         "self_check": "PASS",
         "schema": SCHEMA_VERSION,
@@ -420,6 +589,8 @@ def _run_self_check() -> dict[str, Any]:
         "ip_scopes_ok": True,
         "dns_rules_fired": rules,
         "clean_findings": len(r_clean["findings"]),
+        "subfinder_available": r_clean["external_probes"]["subfinder"]["available"],
+        "dnsx_available": r_clean["external_probes"]["dnsx"]["available"],
         "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
     }
 

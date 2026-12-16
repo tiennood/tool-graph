@@ -969,6 +969,47 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if self.path == "/web-scan":
+            try:
+                import web_url_surface_analyzer  # noqa: PLC0415
+
+                raw_url = body.get("url") or body.get("target")
+                if not isinstance(raw_url, str) or not raw_url.strip():
+                    self._send_json(400, {"error": "missing required non-empty 'url' field"})
+                    return
+                out = web_url_surface_analyzer.inspect_url(
+                    raw_url.strip(),
+                    live_fetch=bool(body.get("live_fetch", False)),
+                    timeout_s=float(body.get("timeout_s", 5.0)),
+                    max_bytes=int(body.get("max_bytes", 262144)),
+                )
+                self._send_json(200, out)
+            except (TypeError, ValueError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/net-recon":
+            try:
+                import ip_domain_recon_analyzer  # noqa: PLC0415
+
+                raw_target = body.get("target") or body.get("domain") or body.get("ip")
+                if not isinstance(raw_target, str) or not raw_target.strip():
+                    self._send_json(400, {"error": "missing required non-empty 'target' field"})
+                    return
+                raw_records = body.get("records")
+                out = ip_domain_recon_analyzer.analyze_network_target(
+                    raw_target.strip(),
+                    records=raw_records if isinstance(raw_records, dict) else None,
+                    live_probe=bool(body.get("live_probe", False)),
+                    timeout_s=float(body.get("timeout_s", 3.0)),
+                )
+                self._send_json(200, out)
+            except (TypeError, ValueError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
 

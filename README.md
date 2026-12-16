@@ -18,9 +18,9 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
 | **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
-| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `52/52` rules) & Proof-Carrying Verdicts (`pcv-prove`, `23.9 ms`)**: proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), Authority Isolation, and per-verdict `evasion_k` optimality + Ed25519 signature |
+| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `54/54` rules) & Proof-Carrying Verdicts (`pcv-prove`, `23.9 ms`)**: proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), Authority Isolation, and per-verdict `evasion_k` optimality + Ed25519 signature |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v6 (`GET /ui`, 10 tabs)** + **28-Route OpenAPI 3.1.0 & Py/TS SDK v2** + **24-Tool MCP `2024-11-05`** + **Campaign Correlator (`0.50 ms`) & Evasion Audit (`130 µs`)** |
+| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v7 (`GET /ui`, 11 tabs)** + **30-Route OpenAPI 3.1.0 & Py/TS SDK v2** + **26-Tool MCP `2024-11-05`** + **Campaign Correlator (`0.50 ms`) & Evasion Audit (`130 µs`)** |
 
 ---
 
@@ -176,7 +176,7 @@ python entrypoint.py export-all ./envelope.json --out-dir ./exchange_bundle
 python entrypoint.py otel-export ./envelope.json --out ./trace.otlp.json
 python entrypoint.py sarif-diff ./baseline.sarif ./candidate.sarif --out ./sarif_diff.json
 
-# v5.2.0 Universal 16-branch / 15-layer zero-config deep router (files, dirs, URLs, domains, IPs), Web/Net surface (`httpx`/`nuclei`), Proof-Carrying Verdicts & semantic diff
+# v5.3.0 Universal 16-branch / 15-layer zero-config deep router (files, dirs, URLs, domains, IPs), Web/Net surface (`httpx`/`nuclei`/`subfinder`/`dnsx`), Proof-Carrying Verdicts & semantic diff
 python entrypoint.py auto-deep ./any_artifact_or_dir --budget-s 15 --sign-pack
 python entrypoint.py web-scan https://example.com
 python entrypoint.py net-recon example.com
@@ -288,7 +288,7 @@ assert verify_evidence_bundle(bundle)["valid"] is True
 
 ### 5. MCP Server Mode (`2024-11-05` JSON-RPC 2.0)
 
-`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 24-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `coalition_core`, `policy_equiv`, `synth_policy`, `dag_mincut`, `dag_dominators`, `scan_deep`, `apk_core_inspect`, `apkid_detect`, `magika_verify`, `scan_container_oci`, `scan_package_ecosystem`, `auto_deep_scan`, `prove_verdict_pcv`, `unpack_ram_blobs`, `deobf_unicorn_z3`, `analyze_kernel_pcap`, `devirt_vm_handlers`):
+`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 26-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `coalition_core`, `policy_equiv`, `synth_policy`, `dag_mincut`, `dag_dominators`, `scan_deep`, `apk_core_inspect`, `apkid_detect`, `magika_verify`, `scan_container_oci`, `scan_package_ecosystem`, `auto_deep_scan`, `prove_verdict_pcv`, `unpack_ram_blobs`, `deobf_unicorn_z3`, `analyze_kernel_pcap`, `devirt_vm_handlers`, `rewb_web_scan`, `rewb_net_recon`):
 
 ```bash
 python entrypoint.py mcp-stdio

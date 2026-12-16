@@ -1,8 +1,8 @@
-"""live_explorer_ui.py -- Zero-CDN interactive local web explorer for warm_daemon `/ui` (v6 / v5.1.0).
+"""live_explorer_ui.py -- Zero-CDN interactive local web explorer for warm_daemon `/ui` (v7 / v5.3.0).
 
 Provides a self-contained dark-mode HTML5/CSS/JS SPA (zero external CDNs, strict
 DOM `textContent` rendering for 0 XSS, session-memory-only Bearer token auth on
-`127.0.0.1`) exposing 10 tabs:
+`127.0.0.1`) exposing 11 tabs:
   1. Live DAG topology & empirical p90 latency table (`GET /topology`, `GET /health`)
   2. Interactive file scan + Proof-Carrying Counterfactual Verdict viewer (`POST /scan`)
   3. Interactive Supply-Chain Differential Behavioral Graph (`POST /diff`)
@@ -13,6 +13,7 @@ DOM `textContent` rendering for 0 XSS, session-memory-only Bearer token auth on
   8. Deep Layer Attribution & Evasion Resilience (`POST /explain-deep`, `POST /deep-pack`, `POST /deep-pack/verify`)
   9. External Engines & Input Surface (APKiD, Magika, Trivy, Syft, OpenGrep, Gitleaks, Quark, OCI, Pkg, WASM, CFG, Firmware, 34/34 Z3)
   10. 15-Layer Exhaustive Stack & 50/50 Z3 Matrix (L1 Magic/Magika -> L15 WL-2 CFG Attribution, `POST /pcv-prove`, `POST /evasion-audit`)
+  11. Web / URL / Domain / IP Surface & Network Kill-Chains (`POST /web-scan`, `POST /net-recon`, subfinder/dnsx, 54/54 Z3)
 """
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ __all__ = [
     "render_explorer_html",
 ]
 
-UI_VERSION = "v6"
+UI_VERSION = "v7"
 TAB_IDS: tuple[str, ...] = (
     "topology",
     "scan",
@@ -46,6 +47,7 @@ TAB_IDS: tuple[str, ...] = (
     "deep_attribution",
     "external_engines",
     "layers_15_matrix",
+    "web_network",
 )
 LAYERS_15: tuple[str, ...] = (
     "L1: Magic / Magika Content-Type",
@@ -204,6 +206,7 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
   <button data-tab="deep_attribution">8. Deep Layer Attribution &amp; Evasion Resilience</button>
   <button data-tab="external_engines">9. External Engines &amp; Input Surface</button>
   <button data-tab="layers_15_matrix">10. 15-Layer Stack &amp; 50/50 Z3 Matrix</button>
+  <button data-tab="web_network">11. Web / URL / Domain / IP &amp; Network Kill-Chains</button>
 </nav>
 
 <main>
@@ -390,6 +393,30 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
     </table>
     <div class="section-title">Proof-Carrying Verdict (/pcv-prove) &amp; Adversarial Evasion Audit (/evasion-audit)</div>
     <pre id="l15Pre">(click Prove Verdict or Adversarial Audit)</pre>
+  </section>
+
+  <section id="tab-web_network" class="tab">
+    <div class="row">
+      <input id="webNetTarget" class="grow" type="text" placeholder="Target URL, domain, IPv4, or IPv6 (e.g. xn--pple-43d.com or 198.51.100.42)">
+      <label><input id="webNetLive" type="checkbox"> live_network (DNS/TLS/subfinder/dnsx)</label>
+      <button id="btnWebScan" class="primary">Web / URL Scan (/web-scan)</button>
+      <button id="btnNetRecon">Domain / IP Recon (/net-recon)</button>
+      <span class="pill ok">Z3 Formal Proof: 54/54 Rules</span>
+    </div>
+    <div id="webNetErr" class="err"></div>
+    <div id="webNetCards" class="grid"></div>
+    <div class="section-title">Web &amp; Network Kill-Chain Matrix (54/54 Z3 Proved)</div>
+    <table>
+      <thead><tr><th>Kill-Chain / Surface</th><th>Target Scope</th><th>Mechanism</th><th>Mode</th></tr></thead>
+      <tbody id="webNetMatrixRows"></tbody>
+    </table>
+    <div class="section-title">Web / Network Findings</div>
+    <table>
+      <thead><tr><th>Severity</th><th>Rule</th><th>Message</th><th>Evidence</th></tr></thead>
+      <tbody id="webNetFindings"></tbody>
+    </table>
+    <div class="section-title">Raw Response (/web-scan | /net-recon)</div>
+    <pre id="webNetPre">(enter a URL, domain, IPv4, or IPv6 and run /web-scan or /net-recon)</pre>
   </section>
 </main>
 
@@ -1094,7 +1121,7 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
       addCard(cards, "Registered Tools", h.tools ?? 126);
       addCard(cards, "External Engines / Surfaces", SURFACE_CATALOG.length);
       addCard(cards, "Z3 Rules Proved", (f.rules_checked ?? 34) + "/34", f.all_theorems_proved ? "ok" : "warn");
-      addCard(cards, "UI Version", "v6 (10 tabs)", "info");
+      addCard(cards, "UI Version", "v7 (11 tabs)", "info");
     } catch (e) {
       err.textContent = e.message;
     }
@@ -1181,6 +1208,58 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
       err.textContent = e.message;
     }
   });
+
+  // Tab 11: Web / URL / Domain / IP Surface & Network Kill-Chains (POST /web-scan, POST /net-recon)
+  const WEB_NET_CATALOG = [
+    {id: "killchain.web.phishing_credential_harvester", scope: "URL / HTML", mech: "IDN homograph / brand spoofing + credential form exfil", mode: "offline"},
+    {id: "killchain.net.malicious_c2_infrastructure", scope: "Domain / IP", mech: "High-entropy DGA / risky TLD / raw IP C2 beacon", mode: "offline"},
+    {id: "killchain.web.ssrf_or_open_redirect_chain", scope: "URL / Redirect", mech: "Cloud metadata / loopback SSRF or open-redirect lure", mode: "offline"},
+    {id: "killchain.net.subdomain_takeover_or_dangling_dns", scope: "DNS / Subdomain", mech: "Dangling CNAME / unclaimed subdomain takeover surface", mode: "live"},
+    {id: "subfinder + dnsx", scope: "Recon Probes", mech: "Opt-in passive subdomain & DNS resolution (live_network=true)", mode: "live"}
+  ];
+
+  function renderWebNetMatrix(){
+    const tbody = document.getElementById("webNetMatrixRows");
+    clear(tbody);
+    for (const row of WEB_NET_CATALOG){
+      const tr = el("tr");
+      tr.appendChild(el("td", "", row.id));
+      tr.appendChild(el("td", "", row.scope));
+      tr.appendChild(el("td", "muted", row.mech));
+      const tdM = el("td");
+      tdM.appendChild(el("span", "pill " + (row.mode === "live" ? "warn" : "ok"), row.mode.toUpperCase()));
+      tr.appendChild(tdM);
+      tbody.appendChild(tr);
+    }
+  }
+  renderWebNetMatrix();
+
+  async function runWebNetProbe(endpoint, fieldKey){
+    const err = document.getElementById("webNetErr");
+    err.textContent = "";
+    const target = document.getElementById("webNetTarget").value.trim();
+    if (!target){ err.textContent = "Enter a URL, domain, IPv4, or IPv6 target."; return; }
+    const live = document.getElementById("webNetLive").checked;
+    const payload = {live_network: live};
+    payload[fieldKey] = target;
+    try {
+      const res = await api(endpoint, {method: "POST", body: JSON.stringify(payload)});
+      const cards = document.getElementById("webNetCards");
+      clear(cards);
+      const dec = String((res.verdict && res.verdict.decision) || res.decision || "ok");
+      addCard(cards, "Decision", dec.toUpperCase(), dec.toLowerCase());
+      addCard(cards, "Target Kind", res.target_kind || res.route_family || endpoint, "info");
+      addCard(cards, "Findings", (res.findings || []).length);
+      addCard(cards, "Network Mode", live ? "LIVE" : "OFFLINE", live ? "warn" : "ok");
+      renderFindings(document.getElementById("webNetFindings"), res.findings || []);
+      document.getElementById("webNetPre").textContent = JSON.stringify(res, null, 2);
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  }
+
+  document.getElementById("btnWebScan").addEventListener("click", () => runWebNetProbe("/web-scan", "url"));
+  document.getElementById("btnNetRecon").addEventListener("click", () => runWebNetProbe("/net-recon", "target"));
 })();
 </script>
 </body>
@@ -1189,7 +1268,7 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
 
 
 def render_explorer_html(*, title: str = "tool-graph Explorer") -> str:
-    """Render the zero-CDN, XSS-safe interactive local explorer SPA (v6, 10 pure-DOM tabs)."""
+    """Render the zero-CDN, XSS-safe interactive local explorer SPA (v7, 11 pure-DOM tabs)."""
     safe_title = html.escape(str(title), quote=True)
     return _HTML_TEMPLATE.replace("__TITLE__", safe_title)
 
@@ -1206,7 +1285,7 @@ def _run_self_check() -> int:
     for tab_id in TAB_IDS:
         assert f'data-tab="{tab_id}"' in rendered, f"missing nav tab {tab_id}"
         assert f'id="tab-{tab_id}"' in rendered, f"missing section tab-{tab_id}"
-    assert len(TAB_IDS) == 10
+    assert len(TAB_IDS) == 11
     assert len(LAYERS_15) == 15
     for forbidden in ("innerHTML", "outerHTML", "document.write", "https://", "http://"):
         assert forbidden not in rendered, f"forbidden token {forbidden!r} in rendered HTML"
@@ -1217,13 +1296,17 @@ def _run_self_check() -> int:
         "/deep-pack/verify",
         "/pcv-prove",
         "/evasion-audit",
+        "/web-scan",
+        "/net-recon",
+        "web_network",
         "evasion_k",
         "34/34",
         "50/50",
+        "54/54",
         "L15",
         *EXTERNAL_ENGINES,
     ):
-        assert tok in rendered, f"missing expected v6 token {tok!r}"
+        assert tok in rendered, f"missing expected v7 token {tok!r}"
     print(
         json.dumps({
             "self_check": "PASS",
@@ -1238,8 +1321,8 @@ def _run_self_check() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Render or self-check tool-graph Live Explorer UI v6 (10 tabs).")
-    parser.add_argument("--self-check", action="store_true", help="Run built-in 10-tab pure-DOM & CSP self-check.")
+    parser = argparse.ArgumentParser(description="Render or self-check tool-graph Live Explorer UI v7 (11 tabs).")
+    parser.add_argument("--self-check", action="store_true", help="Run built-in 11-tab pure-DOM & CSP self-check.")
     args = parser.parse_args(argv)
     if args.self_check:
         return _run_self_check()

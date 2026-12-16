@@ -14,7 +14,7 @@ import json
 from typing import Any
 
 OPENAPI_VERSION = "3.1.0"
-DEFAULT_API_VERSION = "5.1.0"
+DEFAULT_API_VERSION = "5.3.0"
 DEFAULT_SERVER_URL = "http://127.0.0.1:8765"
 
 _AUTH_REQUIRED: list[dict[str, list[str]]] = [{"bearerAuth": []}]
@@ -257,6 +257,26 @@ def _build_schemas() -> dict[str, Any]:
                 "path": {"type": "string", "description": "Optional file path if report is omitted"},
                 "block_high": {"type": ["integer", "null"]},
                 "warn_medium": {"type": ["integer", "null"]},
+            },
+        },
+        "WebScanRequest": {
+            "type": "object",
+            "required": ["url"],
+            "properties": {
+                "url": {"type": "string", "description": "Target URL to inspect lexically and optionally over HTTP/TLS"},
+                "live_fetch": {"type": "boolean", "default": False},
+                "timeout_s": {"type": "number", "default": 5.0},
+                "max_bytes": {"type": "integer", "default": 262144},
+            },
+        },
+        "NetReconRequest": {
+            "type": "object",
+            "required": ["target"],
+            "properties": {
+                "target": {"type": "string", "description": "Domain, IPv4, IPv6, or URL target"},
+                "records": _ref("GenericObject"),
+                "live_probe": {"type": "boolean", "default": False},
+                "timeout_s": {"type": "number", "default": 3.0},
             },
         },
         "GenericObject": {
@@ -581,6 +601,26 @@ def _build_paths() -> dict[str, Any]:
                 "security": _AUTH_REQUIRED,
                 "requestBody": {"required": True, "content": _json_content(_ref("EvasionAuditRequest"))},
                 "responses": _auth_responses("Adversarial evasion audit report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/web-scan": {
+            "post": {
+                "operationId": "postWebScan",
+                "summary": "Inspect URL lexical/homograph/redirect surface and optional read-only HTTP/TLS headers (offline-safe default)",
+                "tags": ["network"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("WebScanRequest"))},
+                "responses": _auth_responses("Web/URL surface inspection report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/net-recon": {
+            "post": {
+                "operationId": "postNetRecon",
+                "summary": "Audit IP/domain/DNS entropy, fast-flux, SPF/DMARC, and C2 infrastructure indicators (offline-safe default)",
+                "tags": ["network"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("NetReconRequest"))},
+                "responses": _auth_responses("IP/domain/DNS reconnaissance report", _json_content(_ref("GenericObject"))),
             }
         },
         "/shutdown": {

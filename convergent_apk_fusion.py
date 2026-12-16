@@ -189,12 +189,14 @@ def fuse_apk_branches(
     concolic_c2_schema = "concolic.c2.protocol_schema_inferred" in rules
     cfg_reuse = "attribution.cfg.known_malware_function_reuse" in rules
     web_phish_url = "web.url.phishing_or_homograph" in rules
+    web_ssrf_target = "web.url.ssrf_or_internal_target" in rules
     web_weak_hdr = "web.http.weak_security_headers" in rules
     web_cred_harvest = "web.http.credential_harvester_or_obf_js" in rules
     web_bad_tls = "web.tls.self_signed_or_expired" in rules
     net_untrusted_ip = "net.ip.untrusted_public_c2_endpoint" in rules
     net_dns_dga = "net.dns.tunneling_or_dga" in rules
     net_dns_fastflux = "net.dns.fast_flux_or_missing_auth" in rules
+    net_dns_dangling = "net.dns.dangling_cname_or_takeover" in rules
 
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
@@ -249,9 +251,9 @@ def fuse_apk_branches(
         branches_active.append("concolic_c2")
     if cfg_reuse:
         branches_active.append("cfg_attribution")
-    if web_phish_url or web_weak_hdr or web_cred_harvest or web_bad_tls:
+    if web_phish_url or web_ssrf_target or web_weak_hdr or web_cred_harvest or web_bad_tls:
         branches_active.append("web_surface")
-    if net_untrusted_ip or net_dns_dga or net_dns_fastflux:
+    if net_untrusted_ip or net_dns_dga or net_dns_fastflux or net_dns_dangling:
         branches_active.append("net_recon")
 
     corroborated: list[dict[str, Any]] = []
@@ -1069,6 +1071,60 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 33: killchain.web.ssrf_or_open_redirect_chain (T1190, T1566.002)
+    if (web_ssrf_target or web_phish_url) and (web_weak_hdr or web_cred_harvest or net_untrusted_ip):
+        triggers = []
+        branches = ["web_surface"]
+        if web_ssrf_target:
+            triggers.append("web.url.ssrf_or_internal_target")
+        if web_phish_url:
+            triggers.append("web.url.phishing_or_homograph")
+        if web_weak_hdr:
+            triggers.append("web.http.weak_security_headers")
+        if web_cred_harvest:
+            triggers.append("web.http.credential_harvester_or_obf_js")
+        if net_untrusted_ip:
+            triggers.append("net.ip.untrusted_public_c2_endpoint")
+            branches.append("net_recon")
+        corroborated.append(
+            {
+                "rule": "killchain.web.ssrf_or_open_redirect_chain",
+                "severity": "high",
+                "message": "SSRF/open-redirect or phishing URL corroborated by weak headers, harvester JS, or untrusted endpoint",
+                "evidence": {
+                    "mitre": ["T1190", "T1566.002"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 34: killchain.net.subdomain_takeover_or_dangling_dns (T1584.001)
+    if net_dns_dangling and (web_bad_tls or net_dns_fastflux or web_weak_hdr):
+        triggers = ["net.dns.dangling_cname_or_takeover"]
+        branches = ["net_recon"]
+        if web_bad_tls:
+            triggers.append("web.tls.self_signed_or_expired")
+            branches.append("web_surface")
+        if net_dns_fastflux:
+            triggers.append("net.dns.fast_flux_or_missing_auth")
+        if web_weak_hdr:
+            triggers.append("web.http.weak_security_headers")
+            if "web_surface" not in branches:
+                branches.append("web_surface")
+        corroborated.append(
+            {
+                "rule": "killchain.net.subdomain_takeover_or_dangling_dns",
+                "severity": "high",
+                "message": "Dangling CNAME / subdomain takeover corroborated by bad TLS, fast-flux DNS, or weak headers",
+                "evidence": {
+                    "mitre": ["T1584.001"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -1171,8 +1227,10 @@ def _self_check() -> dict[str, Any]:
             {"rule": "concolic.c2.protocol_schema_inferred", "severity": "medium", "message": "concolic_c2"},
             {"rule": "attribution.cfg.known_malware_function_reuse", "severity": "high", "message": "cfg_reuse"},
             {"rule": "web.url.phishing_or_homograph", "severity": "high", "message": "web_phish"},
+            {"rule": "web.http.weak_security_headers", "severity": "medium", "message": "web_hdr"},
             {"rule": "web.http.credential_harvester_or_obf_js", "severity": "high", "message": "web_cred"},
             {"rule": "net.dns.tunneling_or_dga", "severity": "high", "message": "net_dga"},
+            {"rule": "net.dns.dangling_cname_or_takeover", "severity": "high", "message": "net_dangling"},
             {"rule": "net.ip.untrusted_public_c2_endpoint", "severity": "medium", "message": "net_ip"},
         ]
     )
@@ -1209,9 +1267,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.native.vmp_concolic_backdoor",
         "killchain.web.phishing_credential_harvester",
         "killchain.net.malicious_c2_infrastructure",
+        "killchain.web.ssrf_or_open_redirect_chain",
+        "killchain.net.subdomain_takeover_or_dangling_dns",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 32 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 34 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

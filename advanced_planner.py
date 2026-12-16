@@ -265,6 +265,16 @@ def relaxed_h_max(
     def _policy_mask(sym: Sym) -> tuple[bool, ...]:
         return tuple(policy(tname, sym) for tname in tool_names)
 
+    sub_cache: dict[tuple[PortSpec, PortSpec], bool] = {}
+
+    def _is_sub(src: PortSpec, dst: PortSpec) -> bool:
+        key = (src, dst)
+        res = sub_cache.get(key)
+        if res is None:
+            res = product_is_subtype(src, dst, lattice)
+            sub_cache[key] = res
+        return res
+
     # Keyed by `(port_str, policy_mask)` so two producers yielding the same port
     # with different concrete Sym keys (e.g. seed vs derived) never mask each other
     # under a key-sensitive policy.
@@ -291,15 +301,15 @@ def relaxed_h_max(
                 for want in ins:
                     best_slot = float("inf")
                     for sym in seeds:
-                        if policy(name, sym) and product_is_subtype(sym.port, want, lattice):
+                        if _is_sub(sym.port, want) and policy(name, sym):
                             best_slot = 0.0
                             break
                     if best_slot > 0.0:
                         for port, dsym, dcost in derived.values():
                             if (
                                 dcost < best_slot
+                                and _is_sub(port, want)
                                 and policy(name, dsym)
-                                and product_is_subtype(port, want, lattice)
                             ):
                                 best_slot = dcost
                     if best_slot == float("inf"):
@@ -322,13 +332,10 @@ def relaxed_h_max(
                 for want in ins:
                     by_dom: dict[str, tuple[float, PortSpec]] = {}
                     for sym in seeds:
-                        if policy(name, sym) and product_is_subtype(sym.port, want, lattice):
+                        if _is_sub(sym.port, want) and policy(name, sym):
                             by_dom[sym.port.dom] = (0.0, sym.port)
                     for port, dsym, dcost in derived.values():
-                        if (
-                            policy(name, dsym)
-                            and product_is_subtype(port, want, lattice)
-                        ):
+                        if _is_sub(port, want) and policy(name, dsym):
                             cur = by_dom.get(port.dom)
                             if cur is None or dcost < cur[0] - _EPS:
                                 by_dom[port.dom] = (dcost, port)
@@ -486,9 +493,14 @@ def astar_plan(
                 ):
                     continue
 
-                child_h = heuristic(nxt, nxt_sig)
-                if child_h == float("inf"):
+                if _goals_satisfied(nxt, goals_t, lattice):
+                    child_h = 0.0
+                elif new_depth >= max_depth:
                     continue
+                else:
+                    child_h = heuristic(nxt, nxt_sig)
+                    if child_h == float("inf"):
+                        continue
 
                 best_seen[nxt_sig].append((new_g, new_depth))
                 counter += 1
@@ -633,9 +645,14 @@ def idastar_plan(
                 nxt_sig = _state_signature(nxt, all_tool_names, gated)
                 if nxt_sig in path_sigs:
                     continue
-                child_h = heuristic(nxt, nxt_sig)
-                if child_h == float("inf"):
+                if _goals_satisfied(nxt, goals_t, lattice):
+                    child_h = 0.0
+                elif depth + 1 >= max_depth:
                     continue
+                else:
+                    child_h = heuristic(nxt, nxt_sig)
+                    if child_h == float("inf"):
+                        continue
                 new_g = g_val + tool_cost
                 children.append((new_g + child_h, name, binds, out_key, new_g, nxt, nxt_sig, child_h))
 
@@ -1183,17 +1200,6 @@ def mcts_plan(
         prob_fn = outcome_fn
         prob_arity = _outcome_arity(outcome_fn)
 
-    h_cache: dict[frozenset[tuple[Any, int]], float] = {}
-    all_tool_names = tuple(name for name, _, _ in priced_tools)
-
-    def reachable(avail: Mapping[str, Sym]) -> bool:
-        sig = _state_signature(avail, all_tool_names, gated)
-        cached = h_cache.get(sig)
-        if cached is None:
-            cached = relaxed_h_max(avail, goals_t, registry, lattice, cost_fn, gated, blocked)
-            h_cache[sig] = cached
-        return cached != float("inf")
-
     def valid_actions(
         avail: Mapping[str, Sym],
         done: frozenset[tuple[str, tuple[str, ...]]],
@@ -1201,16 +1207,18 @@ def mcts_plan(
     ) -> list[tuple[str, tuple[str, ...], PortSpec, float]]:
         if depth >= cfg.max_depth:
             return []
+        at_leaf = depth + 1 >= cfg.max_depth
         actions: list[tuple[str, tuple[str, ...], PortSpec, float]] = []
         for name, node, tool_cost in priced_tools:
             for binds in ground_bindings(node, avail, gated, lattice):
                 if (name, binds) in done:
                     continue
                 out_port = resolve_node_output(node, tuple(avail[k].port for k in binds), lattice)
-                probe_avail = dict(avail)
-                probe_avail[f"{name}#{depth}:probe"] = Sym(f"{name}#{depth}:probe", out_port)
-                if not reachable(probe_avail):
-                    continue
+                if at_leaf:
+                    probe_avail = dict(avail)
+                    probe_avail[f"{name}#{depth}:probe"] = Sym(f"{name}#{depth}:probe", out_port)
+                    if not _goals_satisfied(probe_avail, goals_t, lattice):
+                        continue
                 actions.append((name, binds, out_port, tool_cost))
         actions.sort(key=lambda item: (item[3], item[0], item[1]))
         return actions

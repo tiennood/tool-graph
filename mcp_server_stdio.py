@@ -1,8 +1,9 @@
 """mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
-`stdin`/`stdout`, exposing 24 native `tool-graph` analysis, attribution,
-policy-SMT, formal-verification, topology, deep-core, PCV, and Layers 10-15 tools:
+`stdin`/`stdout`, exposing 26 native `tool-graph` analysis, attribution,
+policy-SMT, formal-verification, topology, deep-core, PCV, Layers 10-15,
+and Web/URL/Network reconnaissance tools:
   1. `scan_artifact`          -- `entrypoint.analyze`
   2. `shapley_verdict`        -- `shapley_rule_attribution.attribute_verdict_shapley`
   3. `banzhaf_verdict`        -- `banzhaf_power_index.compute_verdict_banzhaf`
@@ -27,6 +28,8 @@ policy-SMT, formal-verification, topology, deep-core, PCV, and Layers 10-15 tool
  22. `deobf_unicorn_z3`       -- `native_unicorn_z3_deobf.analyze_deobf_stub`
  23. `analyze_kernel_pcap`    -- `kernel_pcap_trace_analyzer.analyze_kernel_or_pcap`
  24. `devirt_vm_handlers`     -- `vm_handler_devirt_analyzer.analyze_file_vm_devirt`
+ 25. `rewb_web_scan`          -- `web_url_surface_analyzer.inspect_url`
+ 26. `rewb_net_recon`         -- `ip_domain_recon_analyzer.analyze_network_target`
 
 Pure Python standard library + lazy repo module imports only. Zero PII,
 zero hardcoded TOOL_P90 floats, zero hand-tuned weights.
@@ -54,7 +57,7 @@ __all__ = [
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "tool-graph"
-SERVER_VERSION = "5.0.0"
+SERVER_VERSION = "5.3.0"
 
 ERR_PARSE = -32700
 ERR_INVALID_REQUEST = -32600
@@ -385,6 +388,36 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "rewb_web_scan",
+        "description": "Inspect a web URL lexically (homographs, punycode, redirects, data/js URIs) with optional bounded read-only HTTP/TLS inspection.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "description": "Target HTTP/HTTPS or URI string to inspect."},
+                "live_fetch": {"type": "boolean", "default": False, "description": "Opt-in bounded read-only HTTP/TLS fetch (offline by default)."},
+                "timeout_s": {"type": "number", "minimum": 1, "default": 5},
+                "max_bytes": {"type": "integer", "minimum": 1, "default": 262144},
+            },
+            "required": ["url"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "rewb_net_recon",
+        "description": "Classify and audit an IPv4, IPv6, domain, or URL target for DNS tunneling/DGA, fast-flux, missing SPF/DMARC, and C2 scope.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "target": {"type": "string", "description": "IPv4, IPv6, domain name, or URL target."},
+                "records": {"type": "object", "description": "Optional offline DNS record fixture ({A, AAAA, MX, TXT, ttl})."},
+                "live_probe": {"type": "boolean", "default": False, "description": "Opt-in bounded live DNS/TLS probe (offline by default)."},
+                "timeout_s": {"type": "number", "minimum": 1, "default": 3},
+            },
+            "required": ["target"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOL_DEFINITIONS)
@@ -680,6 +713,35 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             max_insns=int(args.get("max_insns", 4096)),
         )
 
+    if name == "rewb_web_scan":
+        url = args.get("url")
+        if not isinstance(url, str) or not url.strip():
+            raise ValueError("rewb_web_scan requires non-empty string 'url'")
+        import web_url_surface_analyzer  # noqa: PLC0415
+
+        return web_url_surface_analyzer.inspect_url(
+            url,
+            live_fetch=bool(args.get("live_fetch", False)),
+            timeout_s=float(args.get("timeout_s", 5)),
+            max_bytes=int(args.get("max_bytes", 262144)),
+        )
+
+    if name == "rewb_net_recon":
+        target = args.get("target")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("rewb_net_recon requires non-empty string 'target'")
+        records = args.get("records")
+        if records is not None and not isinstance(records, dict):
+            raise ValueError("rewb_net_recon 'records' must be an object when provided")
+        import ip_domain_recon_analyzer  # noqa: PLC0415
+
+        return ip_domain_recon_analyzer.analyze_network_target(
+            target,
+            records=records,
+            live_probe=bool(args.get("live_probe", False)),
+            timeout_s=float(args.get("timeout_s", 3)),
+        )
+
     raise KeyError(name)
 
 
@@ -779,8 +841,8 @@ def _run_self_check() -> int:
     if not ping_resp or ping_resp.get("result") != {}:
         raise AssertionError(f"bad ping response: {ping_resp}")
     list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    if not list_resp or len(list_resp["result"]["tools"]) != 24:
-        raise AssertionError(f"expected 24 tools, got: {list_resp}")
+    if not list_resp or len(list_resp["result"]["tools"]) != 26:
+        raise AssertionError(f"expected 26 tools, got: {list_resp}")
 
     sample_env = {
         "verdict": {"decision": "block", "reasons": ["pe.injection"]},
@@ -816,6 +878,32 @@ def _run_self_check() -> int:
     )
     if not deobf_resp or deobf_resp["result"]["isError"] is not False:
         raise AssertionError(f"deobf_unicorn_z3 failed: {deobf_resp}")
+    web_resp = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 52,
+            "method": "tools/call",
+            "params": {
+                "name": "rewb_web_scan",
+                "arguments": {"url": "https://xn--pple-43d.com/login", "live_fetch": False},
+            },
+        }
+    )
+    if not web_resp or web_resp["result"]["isError"] is not False:
+        raise AssertionError(f"rewb_web_scan failed: {web_resp}")
+    net_resp = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 53,
+            "method": "tools/call",
+            "params": {
+                "name": "rewb_net_recon",
+                "arguments": {"target": "example.org", "live_probe": False},
+            },
+        }
+    )
+    if not net_resp or net_resp["result"]["isError"] is not False:
+        raise AssertionError(f"rewb_net_recon failed: {net_resp}")
 
     bad_method = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 6, "method": "unknown/method"})
     if not bad_method or bad_method["error"]["code"] != ERR_METHOD_NOT_FOUND:

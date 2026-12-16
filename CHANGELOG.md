@@ -5,6 +5,17 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.3.0] - 2026-12-16
+
+### Added
+- **26-Tool MCP `2024-11-05` Stdio Server v6 (`mcp_server_stdio.py`)**: Expanded from 24 to **26 native MCP tools** adding `rewb_web_scan` (`web_url_surface_analyzer.inspect_url`) and `rewb_net_recon` (`ip_domain_recon_analyzer.analyze_network_target`) while preserving 100% backward compatibility with all 24 prior tools and legacy `--mcp` `["scan"]`.
+- **30-Route `warm_daemon` & OpenAPI 3.1.0 Spec (`warm_daemon.py`, `openapi_spec.py`)**: Added 2 Bearer-authenticated, offline-safe routes (`POST /web-scan`, `POST /net-recon`) bringing `warm_daemon` and OpenAPI 3.1.0 to **30 routes** with zero overhead on `POST /scan`.
+- **Live Explorer UI v7 (`live_explorer_ui.py`)**: Upgraded to **11 zero-CDN pure-DOM tabs** (`0` `innerHTML`, strict CSP) adding **Tab 11: Web / URL / Domain / IP Surface & Network Kill-Chains** (`web_network`).
+- **Optional ProjectDiscovery `subfinder` & `dnsx` Probes (`ip_domain_recon_analyzer.py`)**: Generic CI-safe binary discovery (`%LOCALAPPDATA%/tool-graph/bin` / `PATH`, disabled by default in offline mode, opt-in via `live_network=True`, zero network I/O in `--self-check`).
+- **Sub-Second Memoized `run_suite.py`**: Added per-run `_file_ast_cache` & `_file_hash_cache` memoization for transitive import closure hashing, cutting warm 83+ check validation from `15.11 s` to **`< 1.0 s`**.
+- **54-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.web.ssrf_or_open_redirect_chain` and `killchain.net.subdomain_takeover_or_dangling_dns`, proving all **`54/54`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave58.py` added to `run_suite.py` (**84/84 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `54/54` Z3 rules proved).
+
 ## [5.2.0] - 2026-12-16
 
 ### Added
@@ -351,6 +362,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[5.3.0]: https://github.com/tiennood/tool-graph/compare/v5.2.0...v5.3.0
 [5.2.0]: https://github.com/tiennood/tool-graph/compare/v5.1.0...v5.2.0
 [5.1.0]: https://github.com/tiennood/tool-graph/compare/v5.0.0...v5.1.0
 [5.0.0]: https://github.com/tiennood/tool-graph/compare/v4.4.0...v5.0.0
