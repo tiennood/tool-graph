@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.4.0] - 2026-12-16
+
+### Added
+- **Kubernetes `ValidatingAdmissionPolicy` CEL v1 Compiler (`cel_policy_compiler.py`)**: Zero-dependency deterministic compiler (`rewb.cel_policy.v1`, `37.2 µs` median, `yaml.safe_load()` verified) translating `policy_engine` TOML policies into fail-closed `admissionregistration.k8s.io/v1` `ValidatingAdmissionPolicy` YAML (`failurePolicy: Fail`) with 7 CEL validations covering unconditional tamper denial, `block_decisions`, exact/prefix `block_rules` (`startsWith`), MITRE parent `block_mitre_techniques`, SLA caps, PE X.509 verification, and verified-signer allowlists via CLI `compile-cel`.
+- **Exact Edmonds-Karp Max-Flow / Min-Cut & Menger's Theorem Resilience Analyzer (`dag_min_cut_analyzer.py`)**: Zero-weight vertex-splitting Edmonds-Karp solver (`rewb.dag_mincut.v1`, `0.753 ms` solver over the 126-tool DAG) computing exact Menger vertex-connectivity, fault tolerance, minimal vertex cuts with post-removal BFS disconnect proof, and explicit vertex-disjoint tool chains (`domain:pe` connectivity=`2`, `domain:elf` connectivity=`3`, `0` SPOFs) via CLI `dag-mincut`.
+- **Official SLSA Provenance v1.0 Generator & DSSE Ed25519 Verifier (`slsa_provenance_v1.py`)**: Zero-dependency `https://slsa.dev/provenance/v1` in-toto v1 statement builder (`17.9 µs`), DSSE Ed25519 signer (`72.0 µs`), and fail-closed offline verifier (`101.8 µs`) emitting PII-free basename-only `buildDefinition` + `runDetails` (deterministic UUIDv5 `invocationId` and verdict/tool-chain byproduct SHA-256 digests) via CLI `slsa-provenance`.
+- **Verification**: `verify_wave36.py` added to `run_suite.py` (**62/62 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [2.3.0] - 2026-12-16
 
 ### Added
@@ -160,6 +168,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[2.4.0]: https://github.com/tiennood/tool-graph/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/tiennood/tool-graph/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/tiennood/tool-graph/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/tiennood/tool-graph/compare/v2.0.0...v2.1.0

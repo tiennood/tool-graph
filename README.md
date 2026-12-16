@@ -17,7 +17,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Cross-Branch Reasoning** | Isolated flat list of findings | **Stage 1 → Stage 2 → Stage 3 Convergent Kill-Chain DAG**: pure Boolean set-algebra MITRE ATT&CK corroboration across parallel branches |
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
-| **Auditability & Attestation** | Ephemeral logs | **SLSA/in-toto v1 + DSSE Ed25519 (`66.6 µs`)** + **M-of-N Ed25519 Quorum (`174.5 µs`)** + **OPA Rego v1 (`20.5 µs`) & AWS Cedar v4 (`22.8 µs`)** + **Hardened K8s Manifests (`103 µs`)** |
+| **Auditability & Attestation** | Ephemeral logs | **SLSA Provenance v1.0 + DSSE Ed25519 (`17.9 µs` / `101.8 µs`)** + **M-of-N Quorum (`174.5 µs`)** + **OPA Rego (`20.5 µs`) / AWS Cedar (`22.8 µs`) / K8s CEL (`37.2 µs`)** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
 | **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v4 (`GET /ui`, 7 tabs)** + **OpenTelemetry OTLP/JSON v1 (`otel-export`, `16.8 µs`)** + **7-Tool MCP `2024-11-05` (`mcp-stdio`)** + **Z3 Policy Synthesis & Equivalence (`synth-policy`, `5.5 ms` / `policy-equiv`, `24.3 ms`)** |
@@ -167,18 +167,21 @@ python entrypoint.py shapley-verdict ./envelope.json
 python entrypoint.py banzhaf-verdict ./envelope.json
 python entrypoint.py oci-bundle ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --artifact ./sample.exe --out ./cosign_bundle.json
 
-# Synthesize minimal Z3 TOML policy (5.5 ms), prove equivalence (24.3 ms), compile OPA Rego v1 (20.5 us) & AWS Cedar v4 (22.8 us), & export OTLP/JSON v1 (16.8 us)
+# Synthesize minimal Z3 TOML policy (5.5 ms), prove equivalence (24.3 ms), compile Rego (20.5 us) / Cedar (22.8 us) / K8s CEL (37.2 us), & export OTLP/JSON v1 (16.8 us)
 python entrypoint.py synth-policy ./examples.json --out ./synthesized_policy.toml
 python entrypoint.py policy-equiv ./policy_a.toml ./policy_b.toml
 python entrypoint.py compile-rego ./policy.toml --out ./policy.rego
 python entrypoint.py compile-cedar ./policy.toml --out ./policy.cedar
+python entrypoint.py compile-cel ./policy.toml --out ./policy_vap.yaml
 python entrypoint.py otel-export ./envelope.json --out ./trace.otlp.json
 
-# Exact Bondareva-Shapley Coalition Core & MWCs (32.9 us), M-of-N Ed25519 quorum (174.5 us), DAG critical-path (0.99 ms DP) & hardened K8s manifests (103 us)
+# SLSA Provenance v1.0 (17.9 us), Coalition Core (32.9 us), M-of-N Quorum (174.5 us), DAG critical-path (0.99 ms) & Menger min-cut (0.75 ms), K8s manifests (103 us)
+python entrypoint.py slsa-provenance ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --out ./provenance.dsse.json
 python entrypoint.py coalition-core ./envelope.json
 python entrypoint.py quorum-sign ./payload.json --key ./keys/rewb_ed25519_private.pem --threshold 2 --out ./quorum.json
 python entrypoint.py quorum-verify ./quorum.json --pub ./keys/signer1.pub --pub ./keys/signer2.pub
 python entrypoint.py critical-path --domain pe
+python entrypoint.py dag-mincut --domain pe
 python entrypoint.py generate-k8s-manifests --namespace tool-graph --out ./k8s_manifests.yaml
 
 # Schedule triage queues (SEPT/EDF), verify RFC 6962 & C2SP Ed25519 checkpoints (84.9 us / 180.4 us), K8s AdmissionReview v1 & GitHub PR gate

@@ -906,6 +906,21 @@ def main(argv: list[str]) -> int:
 
         return int(verdict_coalition_core.main(rest))
 
+    if cmd == "compile-cel":
+        import cel_policy_compiler  # noqa: PLC0415
+
+        return int(cel_policy_compiler.main(rest))
+
+    if cmd == "dag-mincut":
+        import dag_min_cut_analyzer  # noqa: PLC0415
+
+        return int(dag_min_cut_analyzer.main(rest))
+
+    if cmd == "slsa-provenance":
+        import slsa_provenance_v1  # noqa: PLC0415
+
+        return int(slsa_provenance_v1.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 
