@@ -207,13 +207,30 @@ def main() -> int:
         tmp_dir = Path(td)
         sample_file = SAMPLE_FILE
         if sample_file is None:
-            buf = bytearray(0x200)
+            import struct  # noqa: PLC0415
+
+            buf = bytearray(0x1000)
             buf[0:2] = b"MZ"
-            buf[0x3C:0x40] = (0x80).to_bytes(4, "little")
+            struct.pack_into("<I", buf, 0x3C, 0x80)
             buf[0x80:0x84] = b"PE\x00\x00"
-            buf[0x84:0x86] = (0x8664).to_bytes(2, "little")
-            buf[0x94:0x96] = (0xF0).to_bytes(2, "little")
-            buf[0x98:0x9A] = (0x020B).to_bytes(2, "little")
+            struct.pack_into("<HHIIIHH", buf, 0x84, 0x8664, 1, 0, 0, 0, 0xF0, 0x0022)
+            struct.pack_into("<H", buf, 0x98, 0x020B)
+            # NumberOfRvaAndSizes=16 at +108; Import Directory (entry 1) at +120 -> RVA 0x1000, size 40
+            struct.pack_into("<I", buf, 0x98 + 108, 16)
+            struct.pack_into("<II", buf, 0x98 + 120, 0x1000, 40)
+            # Section 0: .rdata at file offset 0x200 -> RVA 0x1000
+            sec_off = 0x80 + 4 + 20 + 0xF0
+            buf[sec_off:sec_off + 8] = b".rdata\x00\x00"
+            struct.pack_into("<IIIIIIHHI", buf, sec_off + 8, 0x400, 0x1000, 0x400, 0x200, 0, 0, 0, 0, 0x40000040)
+            # IMAGE_IMPORT_DESCRIPTOR at 0x200 (RVA 0x1000): ILT=0x1040, Name=0x1080, IAT=0x1040
+            struct.pack_into("<IIIII", buf, 0x200, 0x1040, 0, 0, 0x1080, 0x1040)
+            buf[0x280:0x280 + 13] = b"kernel32.dll\x00"
+            for idx, fn in enumerate((b"VirtualAllocEx", b"WriteProcessMemory", b"CreateRemoteThread")):
+                off = 0x2A0 + idx * 0x20
+                rva = 0x10A0 + idx * 0x20
+                struct.pack_into("<H", buf, off, 0)
+                buf[off + 2:off + 2 + len(fn) + 1] = fn + b"\x00"
+                struct.pack_into("<Q", buf, 0x240 + idx * 8, rva)
             sample_file = tmp_dir / "sample.exe"
             sample_file.write_bytes(bytes(buf))
 

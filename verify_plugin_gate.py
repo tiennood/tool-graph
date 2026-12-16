@@ -11,6 +11,7 @@
     python verify_plugin_gate.py
 """
 import json
+import sys
 import tempfile
 from pathlib import Path
 
@@ -26,7 +27,7 @@ CORE = ("config.py", "typed_graph.py", "router.py", "verdict.py", "rewb_config.t
 PLUGIN_OK = """
 [tool]
 name = "{name}"
-command = ["python", "-c", "import json;print(json.dumps({{'findings':[{{'rule':'x.demo','severity':'low','message':'ok'}}]}}))", "{{input}}"]
+command = [{py}, "-c", "import json;print(json.dumps({{'findings':[{{'rule':'x.demo','severity':'low','message':'ok'}}]}}))", "{{input}}"]
 probe = ["-c", "print(1)"]
 cost = 0.3
 p90 = 1.0
@@ -39,8 +40,10 @@ out_domain = "{out_domain}"
 def _write_plugin(directory: Path, name: str, extra: str,
                   out_domain: str = "findings:probe") -> Path:
     target = directory / f"{name}.toml"
-    target.write_text(PLUGIN_OK.format(name=name, extra=extra, out_domain=out_domain),
-                      encoding="utf-8")
+    target.write_text(
+        PLUGIN_OK.format(name=name, py=json.dumps(sys.executable), extra=extra, out_domain=out_domain),
+        encoding="utf-8",
+    )
     return target
 
 

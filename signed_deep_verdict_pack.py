@@ -46,7 +46,7 @@ def _sanitize_value(val: Any) -> Any:
             if ks in _STRIP_KEYS:
                 continue
             if ks in _PATH_KEYS and isinstance(v, str) and v:
-                out[ks] = Path(v).name or v
+                out[ks] = str(v).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or v
             else:
                 out[ks] = _sanitize_value(v)
         return out
@@ -55,7 +55,7 @@ def _sanitize_value(val: Any) -> Any:
     if isinstance(val, tuple):
         return [_sanitize_value(x) for x in val]
     if isinstance(val, Path):
-        return val.name
+        return str(val).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or val.name
     return val
 
 

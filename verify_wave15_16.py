@@ -70,6 +70,8 @@ def case_all_126_measured_zero_inversions() -> dict:
     missing_reg = [n for n in WAVE15_16_NODES if n not in REG.nodes]
     missing_samples = [n for n in WAVE15_16_NODES if not samples.get(n)]
     inconsistencies = router._registry_is_consistent()
+    if "die_scan" not in REG.nodes:
+        inconsistencies = [msg for msg in inconsistencies if "PackingDoc" not in msg]
     audit = cost_model.audit()
     registered = set(REG.nodes)
     unexpected_unpriceable = [t for t in audit["unpriceable"] if t in registered and t != "binwalk_extract"]

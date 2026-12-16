@@ -152,7 +152,11 @@ def build_audit_pack(
         "schema_version": SCHEMA_VERSION,
         "created_at": ts,
         "signed": private_key_pem is not None,
-        "artifact_basename": Path(artifact_path).name if artifact_path is not None else "",
+        "artifact_basename": (
+            str(artifact_path).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+            if artifact_path is not None
+            else ""
+        ),
         "domain": str(route_block.get("domain") or "unknown"),
         "decision": str(verdict_block.get("decision") or "inconclusive"),
         "file_count": len(files),

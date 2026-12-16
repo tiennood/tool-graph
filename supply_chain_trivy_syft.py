@@ -73,7 +73,7 @@ def find_quark_bin() -> str | None:
 
 
 def _safe_basename(path: str | Path) -> str:
-    return Path(path).name if path else ""
+    return str(path).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] if path else ""
 
 
 def parse_trivy_secrets_report(

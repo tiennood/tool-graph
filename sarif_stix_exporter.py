@@ -438,7 +438,7 @@ def to_stix(
 
     for item in items:
         pstr = item["path"]
-        fname = Path(pstr).name if pstr else "unknown"
+        fname = (str(pstr).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or "unknown") if pstr else "unknown"
         sha256 = item.get("sha256")
         file_key = sha256 or pstr or fname
         file_obj: dict[str, Any] = {
