@@ -158,6 +158,8 @@ SUITE = [
     ("verify_wave35.py", []),
     # Wave 36 (v2.4.0): K8s CEL ValidatingAdmissionPolicy Compiler, Edmonds-Karp DAG Min-Cut, Official SLSA Provenance v1.0.
     ("verify_wave36.py", []),
+    # Wave 37 (v2.5.0): Multi-Target Policy Compiler Bundle, Cooper-Harvey-Kennedy Dominators, OASIS CSAF 2.0 VEX.
+    ("verify_wave37.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

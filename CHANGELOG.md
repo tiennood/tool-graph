@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-16
+
+### Added
+- **Multi-Target Policy Compiler Bundle (`policy_multi_target_compiler.py`)**: Zero-dependency atomic compiler (`rewb.policy_bundle.v1`, `126.6 µs` median) compiling `policy_engine` TOML policies simultaneously to OPA Rego v1, AWS Cedar v4, and Kubernetes `ValidatingAdmissionPolicy` CEL v1, verifying cross-target semantic parity (identical normalized `policy_sha256` + unconditional fail-closed tamper guard across all 3 targets) and writing `policy.rego`, `policy.cedar`, `policy.cel.yaml`, and PII-free `policy_bundle_manifest.json` via CLI `compile-policy-all`.
+- **Exact Cooper-Harvey-Kennedy Dominator & Post-Dominator Tree Analyzer (`dag_dominator_tree.py`)**: Zero-weight iterative RPO CHK dominator/post-dominator and dominance-frontier analyzer (`rewb.dag_dominators.v1`, `0.443 ms` forward / `0.249 ms` post-dominators over the 126-tool DAG) identifying exact `mandatory_choke_points` with 100% agreement against 1-vertex cuts from `dag_min_cut_analyzer` (`0` SPOFs on PE & ELF DAGs) via CLI `dag-dominators`.
+- **OASIS CSAF 2.0 VEX Advisory Exporter (`csaf_vex_exporter.py`)**: Pure-stdlib deterministic exporter (`CSAF_VERSION = "2.0"`, `csaf_vex`, `15.4 µs` single / `29.8 µs` 3-file batch) emitting deduplicated basename-only `product_tree` with SHA-256 `file_hashes` (0 host-path PII) and `known_affected` / `known_not_affected` VEX `vulnerabilities` via `--format csaf` and CLI `csaf-export`.
+- **Verification**: `verify_wave37.py` added to `run_suite.py` (**63/63 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [2.4.0] - 2026-12-16
 
 ### Added
@@ -168,6 +176,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[2.5.0]: https://github.com/tiennood/tool-graph/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/tiennood/tool-graph/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/tiennood/tool-graph/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/tiennood/tool-graph/compare/v2.1.0...v2.2.0

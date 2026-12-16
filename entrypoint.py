@@ -921,6 +921,21 @@ def main(argv: list[str]) -> int:
 
         return int(slsa_provenance_v1.main(rest))
 
+    if cmd == "compile-policy-all":
+        import policy_multi_target_compiler  # noqa: PLC0415
+
+        return int(policy_multi_target_compiler.main(rest))
+
+    if cmd == "dag-dominators":
+        import dag_dominator_tree  # noqa: PLC0415
+
+        return int(dag_dominator_tree.main(rest))
+
+    if cmd == "csaf-export":
+        import csaf_vex_exporter  # noqa: PLC0415
+
+        return int(csaf_vex_exporter.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 
@@ -1421,9 +1436,9 @@ def main(argv: list[str]) -> int:
         sys.stderr.write(f"{cmd}: missing file(s)\n")
         return 64
 
-    if out_format not in ("json", "sarif", "stix", "stix2", "spdx3", "html", "bundle", "cyclonedx"):
+    if out_format not in ("json", "sarif", "stix", "stix2", "spdx3", "csaf", "html", "bundle", "cyclonedx"):
         sys.stderr.write(
-            f"{cmd}: unsupported --format {out_format!r} (expected json|sarif|stix|stix2|spdx3|html|bundle|cyclonedx)\n"
+            f"{cmd}: unsupported --format {out_format!r} (expected json|sarif|stix|stix2|spdx3|csaf|html|bundle|cyclonedx)\n"
         )
         return 64
 
@@ -1463,6 +1478,14 @@ def main(argv: list[str]) -> int:
             else:
                 spdx_doc = spdx3_sbom_exporter.export_spdx3_document(payload, artifact_path=target_path)
             sys.stdout.write(_fast_dumps(spdx_doc) + "\n")
+        elif out_format == "csaf":
+            import csaf_vex_exporter  # noqa: PLC0415
+
+            if isinstance(payload, dict) and isinstance(payload.get("results"), list):
+                csaf_doc = csaf_vex_exporter.export_csaf_batch(payload)
+            else:
+                csaf_doc = csaf_vex_exporter.export_csaf_vex(payload, artifact_path=target_path)
+            sys.stdout.write(_fast_dumps(csaf_doc) + "\n")
         else:
             import sarif_stix_exporter  # noqa: PLC0415
 
