@@ -212,6 +212,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "iac_root_latest": b("iac_root_latest"),
         "iac_pipe_exec": b("iac_pipe_exec"),
         "iac_tf_wildcard": b("iac_tf_wildcard"),
+        # Wave 61: 60/60 Z3 milestone (public cloud data exposure + supply-chain remote dropper)
+        "iac_tf_unenc_pub": b("iac_tf_unenc_pub"),
     }
 
     iv = info_vars
@@ -479,6 +481,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["iac_priv_escape"],
         z3.Or(tv["iac_root_latest"], tv["iac_pipe_exec"], tv["iac_tf_wildcard"], tv["oci_root_user"]),
     )
+    iac_public_cloud_data_exposure = z3.And(
+        tv["iac_tf_wildcard"],
+        tv["iac_tf_unenc_pub"],
+    )
+    cicd_supply_chain_remote_dropper = z3.And(
+        z3.Or(tv["cicd_pipe_exec"], tv["iac_pipe_exec"]),
+        z3.Or(tv["cicd_unpinned"], tv["iac_root_latest"], tv["secret_cred_leak"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -539,6 +549,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.net.rogue_tls_ja3_c2_channel": ("convergent_apk_fusion", "high", net_rogue_tls_ja3_c2_channel),
         "killchain.cicd.workflow_injection_secret_exfil": ("convergent_apk_fusion", "high", cicd_workflow_injection_secret_exfil),
         "killchain.iac.privileged_container_host_escape": ("convergent_apk_fusion", "high", iac_privileged_container_host_escape),
+        "killchain.iac.public_cloud_data_exposure": ("convergent_apk_fusion", "high", iac_public_cloud_data_exposure),
+        "killchain.cicd.supply_chain_remote_dropper": ("convergent_apk_fusion", "high", cicd_supply_chain_remote_dropper),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

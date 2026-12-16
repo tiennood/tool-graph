@@ -5,6 +5,15 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.6.0] - 2026-12-16
+
+### Added
+- **60/60 Z3 Formal Proof Milestone (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.iac.public_cloud_data_exposure` and `killchain.cicd.supply_chain_remote_dropper`, formally proving all **`60/60`** kill-chain rules in Z3 4.13.0 across Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Authority & Lattice Isolation (`0` counterexamples).
+- **LPT-Scheduled `run_suite.py` & `suite_xdist_plugin.py`**: Added Longest-Processing-Time-First (LPT) scheduling persisted in `rewb_suite_cache.json` (starting slowest uncached checks first) + `--xdist` / `suite_xdist_plugin.py` (`python -m pytest -p suite_xdist_plugin -n auto` / `--testmon`, zero `*test*` filenames) running isolated `verify_*.py` checks in parallel.
+- **27-Tool MCP `2024-11-05` Stdio Server (`mcp_server_stdio.py`)**: Added `rewb_iac_scan` (`iac_cicd_supplychain_analyzer.analyze_iac_artifact`, `SERVER_VERSION = "5.6.0"`) while preserving all 26 prior tools and legacy `--mcp` `["scan"]`.
+- **31-Route `warm_daemon` & OpenAPI 3.1.0 Spec (`warm_daemon.py`, `openapi_spec.py`)**: Added Bearer-authenticated `POST /iac-scan` (`DEFAULT_API_VERSION = "5.6.0"`) bringing `warm_daemon` and OpenAPI 3.1.0 to **31 routes**.
+- **Verification**: `verify_wave61.py` added to `run_suite.py` (**87/87 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `60/60` Z3 rules proved).
+
 ## [5.5.0] - 2026-12-16
 
 ### Added
@@ -380,6 +389,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[5.6.0]: https://github.com/tiennood/tool-graph/compare/v5.5.0...v5.6.0
 [5.5.0]: https://github.com/tiennood/tool-graph/compare/v5.4.0...v5.5.0
 [5.4.0]: https://github.com/tiennood/tool-graph/compare/v5.3.0...v5.4.0
 [5.3.0]: https://github.com/tiennood/tool-graph/compare/v5.2.0...v5.3.0

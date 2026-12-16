@@ -220,6 +220,8 @@ SUITE = [
     ("verify_wave59.py", []),
     # Wave 60 (v5.5.0): IaC/CI-CD Supply-Chain Surface, Rust fd Walker, 58/58 Z3 & 86/86 Fast-Cached Suite.
     ("verify_wave60.py", []),
+    # Wave 61 (v5.6.0): 60/60 Z3 Milestone, suite_xdist_plugin + LPT Scheduling, 27-Tool MCP & 31-Route OpenAPI.
+    ("verify_wave61.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
@@ -567,6 +569,7 @@ def _run_one(
             state_tmp = Path(sub_tmp.name) / "state"
             state_tmp.mkdir(parents=True, exist_ok=True)
             check_env["REWB_STATE_DIR"] = str(state_tmp)
+    t_run = time.perf_counter()
     try:
         run = subprocess.run(
             [PY, str(target), *args], capture_output=True, text=True,
@@ -575,6 +578,7 @@ def _run_one(
     finally:
         if sub_tmp is not None:
             sub_tmp.cleanup()
+    run_elapsed_s = round(time.perf_counter() - t_run, 4)
     stdout = run.stdout or ""
     tail = [line for line in stdout.strip().splitlines() if line.strip()][-1:] or [""]
     ok = run.returncode == 0 and "PASS=True" in stdout
@@ -587,7 +591,21 @@ def _run_one(
         "detail": tail[0][:110] if tail else "(no output)",
         "cached": False,
         "hash": digest,
+        "elapsed_s": run_elapsed_s,
     }
+
+
+def sort_lpt(
+    items: list[tuple[int, str, list[str], str]],
+    cache_entries: dict[str, dict],
+) -> list[tuple[int, str, list[str], str]]:
+    """Order uncached checks Longest-Processing-Time-First using cached elapsed_s."""
+    def _prior_s(item: tuple[int, str, list[str], str]) -> tuple[float, int]:
+        entry = cache_entries.get(item[1])
+        prior = float(entry.get("elapsed_s", 0.0)) if isinstance(entry, dict) else 0.0
+        return (-prior, item[0])
+
+    return sorted(items, key=_prior_s)
 
 
 def _report(rows: list[dict], *, elapsed_s: float | None = None) -> int:
@@ -618,6 +636,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     ap.add_argument("--all", dest="run_all", action="store_true", help="Alias for --no-cache.")
     ap.add_argument("--only", type=str, default=None, help="Run only checks whose filename contains this substring.")
     ap.add_argument("--clear-cache", action="store_true", help="Delete the suite cache file in TMP.")
+    ap.add_argument("--xdist", action="store_true", help="Run selected checks via pytest -p suite_xdist_plugin -n auto.")
     return ap.parse_args(argv)
 
 
@@ -625,16 +644,9 @@ def main(argv: list[str]) -> int:
     opts = _parse_args(argv)
     if opts.clear_cache:
         removed = clear_cache()
-        if not (opts.only or opts.full or opts.no_cache or opts.run_all or opts.workers is not None):
+        if not (opts.only or opts.full or opts.no_cache or opts.run_all or opts.xdist or opts.workers is not None):
             print(f"cache cleared ({'removed' if removed else 'absent'}): {_resolve_cache_path()}")
             return 0
-
-    use_cache = not (opts.no_cache or opts.run_all)
-    cache_data = load_cache()
-    cache_entries: dict[str, dict] = cache_data.setdefault("entries", {})
-    persisted_ast = cache_data.get("file_ast")
-    if isinstance(persisted_ast, dict):
-        _file_ast_cache.update(persisted_ast)
 
     selected = list(SUITE)
     if opts.only:
@@ -643,6 +655,24 @@ def main(argv: list[str]) -> int:
         if not selected:
             print(f"No suite checks match --only {opts.only!r}")
             return 1
+
+    if opts.xdist:
+        n_workers = str(max(1, opts.workers)) if opts.workers is not None else "auto"
+        xdist_env = dict(os.environ)
+        xdist_env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
+        cmd = [
+            PY, "-m", "pytest", "-p", "xdist", "-p", "suite_xdist_plugin",
+            "-n", n_workers,
+            *[str(HERE / n) for n, _ in selected],
+        ]
+        return subprocess.run(cmd, cwd=HERE, env=xdist_env).returncode
+
+    use_cache = not (opts.no_cache or opts.run_all)
+    cache_data = load_cache()
+    cache_entries: dict[str, dict] = cache_data.setdefault("entries", {})
+    persisted_ast = cache_data.get("file_ast")
+    if isinstance(persisted_ast, dict):
+        _file_ast_cache.update(persisted_ast)
 
     # Pre-compute all AST-closure SHA-256 digests once on the main thread using
     # per-run _file_hash_cache + content-addressed _file_ast_cache (zero 12-thread
@@ -686,8 +716,9 @@ def main(argv: list[str]) -> int:
     # inside _run_one so parallel execution never pollutes live state or races.
     base_env = dict(os.environ)
     if to_run:
+        scheduled = sort_lpt(to_run, cache_entries)
         workers = max(1, opts.workers) if opts.workers is not None else default_workers()
-        with ThreadPoolExecutor(max_workers=min(workers, len(to_run))) as pool:
+        with ThreadPoolExecutor(max_workers=min(workers, len(scheduled))) as pool:
             ran_rows = list(
                 pool.map(
                     lambda item: _run_one(
@@ -698,10 +729,10 @@ def main(argv: list[str]) -> int:
                         use_cache=use_cache,
                         precomputed_hash=item[3],
                     ),
-                    to_run,
+                    scheduled,
                 )
             )
-        for (idx, _, _, _), row in zip(to_run, ran_rows, strict=True):
+        for (idx, _, _, _), row in zip(scheduled, ran_rows, strict=True):
             rows[idx] = row
 
     final_rows: list[dict] = [r for r in rows if r is not None]
@@ -710,7 +741,10 @@ def main(argv: list[str]) -> int:
         name = row["check"]
         digest = row.get("hash")
         if row["status"] == "PASS" and digest and not row.get("cached"):
-            cache_entries[name] = {"hash": digest}
+            cache_entries[name] = {
+                "hash": digest,
+                "elapsed_s": round(float(row.get("elapsed_s", 0.0)), 4),
+            }
             cache_dirty = True
         elif row["status"] != "PASS" and name in cache_entries:
             del cache_entries[name]

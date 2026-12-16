@@ -82,3 +82,4 @@ timing_probe.py
 Thumbs.db
 .vscode/
 .idea/
+.pytest_cache/

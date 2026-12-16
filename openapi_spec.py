@@ -14,7 +14,7 @@ import json
 from typing import Any
 
 OPENAPI_VERSION = "3.1.0"
-DEFAULT_API_VERSION = "5.3.0"
+DEFAULT_API_VERSION = "5.6.0"
 DEFAULT_SERVER_URL = "http://127.0.0.1:8765"
 
 _AUTH_REQUIRED: list[dict[str, list[str]]] = [{"bearerAuth": []}]
@@ -277,6 +277,15 @@ def _build_schemas() -> dict[str, Any]:
                 "records": _ref("GenericObject"),
                 "live_probe": {"type": "boolean", "default": False},
                 "timeout_s": {"type": "number", "default": 3.0},
+            },
+        },
+        "IacScanRequest": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {
+                "path": {"type": "string", "description": "Path to Dockerfile, Terraform, Kubernetes YAML, or GitHub Actions workflow"},
+                "use_trivy": {"type": "boolean", "default": False},
+                "timeout_s": {"type": "number", "default": 15.0},
             },
         },
         "GenericObject": {
@@ -621,6 +630,16 @@ def _build_paths() -> dict[str, Any]:
                 "security": _AUTH_REQUIRED,
                 "requestBody": {"required": True, "content": _json_content(_ref("NetReconRequest"))},
                 "responses": _auth_responses("IP/domain/DNS reconnaissance report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/iac-scan": {
+            "post": {
+                "operationId": "postIacScan",
+                "summary": "Audit Dockerfile, Terraform, Kubernetes manifests, and GitHub Actions CI/CD workflows (offline-safe default)",
+                "tags": ["supply-chain"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("IacScanRequest"))},
+                "responses": _auth_responses("IaC/CI-CD supply-chain audit report", _json_content(_ref("GenericObject"))),
             }
         },
         "/shutdown": {

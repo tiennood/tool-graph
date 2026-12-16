@@ -207,6 +207,7 @@ def fuse_apk_branches(
     iac_root_latest = "iac.container.root_user_or_latest_tag" in rules
     iac_pipe_exec = "iac.container.remote_script_pipe_exec" in rules
     iac_tf_wildcard = "iac.tf.public_wildcard_ingress_or_iam" in rules
+    iac_tf_unenc_pub = "iac.tf.unencrypted_storage_or_public_acl" in rules
 
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
@@ -274,6 +275,7 @@ def fuse_apk_branches(
         or iac_root_latest
         or iac_pipe_exec
         or iac_tf_wildcard
+        or iac_tf_unenc_pub
     ):
         branches_active.append("iac_cicd")
 
@@ -1249,6 +1251,52 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 39: killchain.iac.public_cloud_data_exposure (T1530)
+    if iac_tf_wildcard and iac_tf_unenc_pub:
+        corroborated.append(
+            {
+                "rule": "killchain.iac.public_cloud_data_exposure",
+                "severity": "high",
+                "message": "Terraform public wildcard ingress/IAM corroborated by unencrypted storage or public ACL",
+                "evidence": {
+                    "mitre": ["T1530"],
+                    "corroborated_branches": ["iac_cicd"],
+                    "trigger_rules": [
+                        "iac.tf.public_wildcard_ingress_or_iam",
+                        "iac.tf.unencrypted_storage_or_public_acl",
+                    ],
+                },
+            }
+        )
+
+    # Rule 40: killchain.cicd.supply_chain_remote_dropper (T1195.002, T1059)
+    if (cicd_pipe_exec or iac_pipe_exec) and (cicd_unpinned or iac_root_latest or secret_cred_leak):
+        triggers = []
+        branches = ["iac_cicd"]
+        if cicd_pipe_exec:
+            triggers.append("cicd.gha.remote_script_pipe_exec")
+        if iac_pipe_exec:
+            triggers.append("iac.container.remote_script_pipe_exec")
+        if cicd_unpinned:
+            triggers.append("cicd.gha.unpinned_third_party_action")
+        if iac_root_latest:
+            triggers.append("iac.container.root_user_or_latest_tag")
+        if secret_cred_leak:
+            triggers.append("secret.gitleaks.credential_leak")
+            branches.append("secrets")
+        corroborated.append(
+            {
+                "rule": "killchain.cicd.supply_chain_remote_dropper",
+                "severity": "high",
+                "message": "CI/CD or container remote script pipe-exec corroborated by unpinned action, root/latest image, or secret leak",
+                "evidence": {
+                    "mitre": ["T1195.002", "T1059"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -1360,8 +1408,11 @@ def _self_check() -> dict[str, Any]:
             {"rule": "net.ip.untrusted_public_c2_endpoint", "severity": "medium", "message": "net_ip"},
             {"rule": "cicd.gha.pull_request_target_injection", "severity": "high", "message": "gha_pr"},
             {"rule": "cicd.gha.broad_write_all_permissions", "severity": "medium", "message": "gha_perm"},
+            {"rule": "cicd.gha.remote_script_pipe_exec", "severity": "high", "message": "gha_pipe"},
             {"rule": "iac.container.privileged_or_host_escape", "severity": "high", "message": "iac_priv"},
             {"rule": "iac.container.root_user_or_latest_tag", "severity": "medium", "message": "iac_root"},
+            {"rule": "iac.tf.public_wildcard_ingress_or_iam", "severity": "high", "message": "tf_wild"},
+            {"rule": "iac.tf.unencrypted_storage_or_public_acl", "severity": "high", "message": "tf_unenc"},
         ]
     )
     expected = {
@@ -1403,9 +1454,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.net.rogue_tls_ja3_c2_channel",
         "killchain.cicd.workflow_injection_secret_exfil",
         "killchain.iac.privileged_container_host_escape",
+        "killchain.iac.public_cloud_data_exposure",
+        "killchain.cicd.supply_chain_remote_dropper",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 38 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 40 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

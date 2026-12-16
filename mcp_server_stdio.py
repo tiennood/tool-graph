@@ -1,9 +1,9 @@
 """mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
-`stdin`/`stdout`, exposing 26 native `tool-graph` analysis, attribution,
+`stdin`/`stdout`, exposing 27 native `tool-graph` analysis, attribution,
 policy-SMT, formal-verification, topology, deep-core, PCV, Layers 10-15,
-and Web/URL/Network reconnaissance tools:
+Web/URL/Network reconnaissance, and IaC/CI-CD supply-chain tools:
   1. `scan_artifact`          -- `entrypoint.analyze`
   2. `shapley_verdict`        -- `shapley_rule_attribution.attribute_verdict_shapley`
   3. `banzhaf_verdict`        -- `banzhaf_power_index.compute_verdict_banzhaf`
@@ -30,6 +30,7 @@ and Web/URL/Network reconnaissance tools:
  24. `devirt_vm_handlers`     -- `vm_handler_devirt_analyzer.analyze_file_vm_devirt`
  25. `rewb_web_scan`          -- `web_url_surface_analyzer.inspect_url`
  26. `rewb_net_recon`         -- `ip_domain_recon_analyzer.analyze_network_target`
+ 27. `rewb_iac_scan`          -- `iac_cicd_supplychain_analyzer.analyze_iac_artifact`
 
 Pure Python standard library + lazy repo module imports only. Zero PII,
 zero hardcoded TOOL_P90 floats, zero hand-tuned weights.
@@ -57,7 +58,7 @@ __all__ = [
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "tool-graph"
-SERVER_VERSION = "5.3.0"
+SERVER_VERSION = "5.6.0"
 
 ERR_PARSE = -32700
 ERR_INVALID_REQUEST = -32600
@@ -418,6 +419,20 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "rewb_iac_scan",
+        "description": "Audit a Dockerfile, Kubernetes manifest, Terraform HCL, or GitHub Actions workflow for IaC/CI-CD supply-chain risks.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to IaC/CI-CD file on disk."},
+                "use_trivy": {"type": "boolean", "default": False, "description": "Opt-in Trivy config misconfiguration probe (offline by default)."},
+                "timeout_s": {"type": "number", "minimum": 1, "default": 15},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOL_DEFINITIONS)
@@ -742,6 +757,18 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             timeout_s=float(args.get("timeout_s", 3)),
         )
 
+    if name == "rewb_iac_scan":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("rewb_iac_scan requires non-empty string 'path'")
+        import iac_cicd_supplychain_analyzer  # noqa: PLC0415
+
+        return iac_cicd_supplychain_analyzer.analyze_iac_artifact(
+            path,
+            use_trivy=bool(args.get("use_trivy", False)),
+            timeout_s=float(args.get("timeout_s", 15)),
+        )
+
     raise KeyError(name)
 
 
@@ -841,8 +868,8 @@ def _run_self_check() -> int:
     if not ping_resp or ping_resp.get("result") != {}:
         raise AssertionError(f"bad ping response: {ping_resp}")
     list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    if not list_resp or len(list_resp["result"]["tools"]) != 26:
-        raise AssertionError(f"expected 26 tools, got: {list_resp}")
+    if not list_resp or len(list_resp["result"]["tools"]) != 27:
+        raise AssertionError(f"expected 27 tools, got: {list_resp}")
 
     sample_env = {
         "verdict": {"decision": "block", "reasons": ["pe.injection"]},
@@ -904,6 +931,19 @@ def _run_self_check() -> int:
     )
     if not net_resp or net_resp["result"]["isError"] is not False:
         raise AssertionError(f"rewb_net_recon failed: {net_resp}")
+    iac_resp = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 54,
+            "method": "tools/call",
+            "params": {
+                "name": "rewb_iac_scan",
+                "arguments": {"path": str(Path(__file__).resolve().parent / "Dockerfile"), "use_trivy": False},
+            },
+        }
+    )
+    if not iac_resp or iac_resp["result"]["isError"] is not False:
+        raise AssertionError(f"rewb_iac_scan failed: {iac_resp}")
 
     bad_method = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 6, "method": "unknown/method"})
     if not bad_method or bad_method["error"]["code"] != ERR_METHOD_NOT_FOUND:
