@@ -34,6 +34,7 @@ _PACKAGE_EXTS = frozenset({".whl", ".nupkg", ".vsix", ".crx", ".jar"})
 _DOCUMENT_EXTS = frozenset({".pdf", ".docx", ".docm", ".xlsx", ".pptx"})
 _ML_MODEL_EXTS = frozenset({".pkl", ".pt", ".pth", ".ckpt", ".safetensors", ".gguf", ".onnx"})
 _EVM_EXTS = frozenset({".sol", ".vy", ".evm"})
+_EMAIL_EXTS = frozenset({".eml", ".mht", ".mhtml"})
 _FIRMWARE_EXTS = frozenset({".bin", ".img", ".rom", ".fw", ".squashfs"})
 _NATIVE_EXTS = frozenset({".exe", ".dll", ".so", ".sys", ".dylib", ".elf"})
 _SOURCE_EXTS = frozenset({
@@ -225,6 +226,18 @@ def _classify_evm_target(target: Path) -> str:
         return "not_evm"
 
 
+def _classify_email_target(target: Path) -> str:
+    """Classify .eml/.mht/.mhtml email artifacts."""
+    try:
+        import email_phishing_forensics
+    except Exception:
+        return "not_email"
+    try:
+        return str(email_phishing_forensics.classify_email_artifact(target))
+    except Exception:
+        return "not_email"
+
+
 def _classify_iac_target(target: Path) -> str:
     """Classify Dockerfile, Kubernetes YAML, Terraform, or GitHub Actions workflow files."""
     try:
@@ -300,6 +313,10 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
         evm_kind = _classify_evm_target(target)
         route_family = "smart_contract_evm"
         magic_tag = evm_kind if evm_kind != "not_evm" else ext.lstrip(".") or "evm"
+    elif ext in _EMAIL_EXTS:
+        email_kind = _classify_email_target(target)
+        route_family = "email_phishing"
+        magic_tag = email_kind if email_kind != "not_email" else ext.lstrip(".") or "eml"
     elif (
         ext in _FIRMWARE_EXTS
         or any(head.startswith(m) for m in _SQUASHFS_MAGICS)
@@ -864,6 +881,18 @@ def auto_deep_scan(
         )
         all_findings.extend(f_evm)
 
+    elif route_family == "email_phishing":
+        import email_phishing_forensics
+
+        scanners_invoked.append("email_phishing_forensics")
+        _, f_email = _run_branch(
+            "email_phishing_forensics",
+            lambda: email_phishing_forensics.analyze_email_artifact(target),
+            target,
+            telemetry,
+        )
+        all_findings.extend(f_email)
+
     elif route_family == "iac_cicd":
         import iac_cicd_supplychain_analyzer
 
@@ -1054,6 +1083,19 @@ def _self_check() -> dict[str, Any]:
             encoding="utf-8",
         )
 
+        # Synthetic phishing email (RFC 2606 example domains only; zero PII)
+        eml_p = root / "alert.eml"
+        eml_p.write_bytes(
+            b"From: Security Notice <security@example.com>\r\n"
+            b"To: user@example.net\r\n"
+            b"Reply-To: collect@example.org\r\n"
+            b"Subject: Urgent account verification\r\n"
+            b"Authentication-Results: mx.example.net; spf=fail; dkim=fail; dmarc=fail\r\n"
+            b"Content-Type: text/plain; charset=utf-8\r\n"
+            b"\r\n"
+            b"Verify your session at https://xn--pple-43d.com/login immediately.\r\n"
+        )
+
         r_wasm = auto_deep_scan(wasm_p, budget_s=5.0)
         r_whl = auto_deep_scan(whl_p, budget_s=5.0)
         r_pdf = auto_deep_scan(pdf_p, budget_s=5.0, sign_pack=True)
@@ -1061,6 +1103,7 @@ def _self_check() -> dict[str, Any]:
         r_iac = auto_deep_scan(gha_p, budget_s=5.0)
         r_ml = auto_deep_scan(pkl_p, budget_s=5.0)
         r_evm = auto_deep_scan(sol_p, budget_s=5.0)
+        r_email = auto_deep_scan(eml_p, budget_s=5.0)
         r_url = auto_deep_scan("https://xn--pple-43d.com/login", budget_s=5.0, live_network=False)
         r_dom = auto_deep_scan("xj9k2m8p4q7z.tk", budget_s=5.0, live_network=False)
         r_ip = auto_deep_scan("198.51.100.42", budget_s=5.0, live_network=False)
@@ -1070,7 +1113,7 @@ def _self_check() -> dict[str, Any]:
             and signed_deep_verdict_pack.verify_signed_deep_pack(r_pdf["signed_pack"]).get("valid")
         )
 
-        serialized = json.dumps([r_wasm, r_whl, r_pdf, r_dir, r_iac, r_ml, r_evm, r_url, r_dom, r_ip])
+        serialized = json.dumps([r_wasm, r_whl, r_pdf, r_dir, r_iac, r_ml, r_evm, r_email, r_url, r_dom, r_ip])
         tmp_norm = str(root).replace("\\", "/")
         pii_clean = (
             str(root) not in serialized
@@ -1083,6 +1126,7 @@ def _self_check() -> dict[str, Any]:
         iac_rules = sorted({f["rule"] for f in r_iac["findings"]["items"]})
         ml_rules = sorted({f["rule"] for f in r_ml["findings"]["items"]})
         evm_rules = sorted({f["rule"] for f in r_evm["findings"]["items"]})
+        email_rules = sorted({f["rule"] for f in r_email["findings"]["items"]})
         checks = {
             "wasm_route_ok": r_wasm["route_family"] == "wasm" and "wasm_bytecode_deep_analyzer" in r_wasm["scanners_invoked"],
             "whl_route_ok": r_whl["route_family"] == "package" and "package_ecosystem_deep_scanner" in r_whl["scanners_invoked"],
@@ -1111,6 +1155,12 @@ def _self_check() -> dict[str, Any]:
                 and "smart_contract_evm_analyzer" in r_evm["scanners_invoked"]
                 and "killchain.evm.reentrancy_or_delegatecall_drain" in evm_rules
                 and r_evm["verdict"]["decision"] == "block"
+            ),
+            "email_route_ok": (
+                r_email["route_family"] == "email_phishing"
+                and "email_phishing_forensics" in r_email["scanners_invoked"]
+                and "killchain.email.spoofed_credential_phish" in email_rules
+                and r_email["verdict"]["decision"] == "block"
             ),
             "url_route_ok": (
                 r_url["route_family"] == "web_url"
@@ -1148,6 +1198,7 @@ def _self_check() -> dict[str, Any]:
                 "iac": r_iac["route_family"],
                 "ml_model": r_ml["route_family"],
                 "evm": r_evm["route_family"],
+                "email": r_email["route_family"],
                 "url": r_url["route_family"],
                 "domain": r_dom["route_family"],
                 "ip": r_ip["route_family"],
@@ -1158,6 +1209,7 @@ def _self_check() -> dict[str, Any]:
             "iac_rules": iac_rules,
             "ml_rules": ml_rules,
             "evm_rules": evm_rules,
+            "email_rules": email_rules,
             "url_rules": url_rules,
             "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
         }

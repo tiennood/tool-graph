@@ -226,6 +226,11 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "evm_tx_origin": b("evm_tx_origin"),
         "evm_selfdestruct": b("evm_selfdestruct"),
         "evm_hidden_mint": b("evm_hidden_mint"),
+        # Wave 65: Email / Phishing forensics surface rules
+        "email_auth_fail": b("email_auth_fail"),
+        "email_spoof": b("email_spoof"),
+        "email_phish_link": b("email_phish_link"),
+        "email_exec_attach": b("email_exec_attach"),
     }
 
     iv = info_vars
@@ -525,6 +530,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         z3.Or(tv["cicd_pr_target"], tv["cicd_pipe_exec"]),
         z3.Or(tv["iac_priv_escape"], tv["evm_delegatecall"], tv["ml_pickle_reduce"]),
     )
+    email_spoofed_credential_phish = z3.And(
+        z3.Or(tv["email_auth_fail"], tv["email_spoof"]),
+        z3.Or(tv["email_phish_link"], tv["web_phish_url"]),
+    )
+    email_malicious_attachment_dropper = z3.And(
+        tv["email_exec_attach"],
+        z3.Or(tv["email_auth_fail"], tv["email_spoof"], tv["email_phish_link"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -593,6 +606,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.evm.owner_rugpull_or_tx_origin_hijack": ("convergent_apk_fusion", "high", evm_owner_rugpull_or_tx_origin_hijack),
         "killchain.omni.cross_surface_c2_exfil": ("convergent_apk_fusion", "high", omni_cross_surface_c2_exfil),
         "killchain.omni.supply_chain_backdoor_deploy": ("convergent_apk_fusion", "high", omni_supply_chain_backdoor_deploy),
+        "killchain.email.spoofed_credential_phish": ("convergent_apk_fusion", "high", email_spoofed_credential_phish),
+        "killchain.email.malicious_attachment_dropper": ("convergent_apk_fusion", "high", email_malicious_attachment_dropper),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

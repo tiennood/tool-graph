@@ -5,6 +5,13 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.1.0] - 2026-12-16
+
+### Added
+- **Email & Phishing Forensics Analyzer (`email_phishing_forensics.py`)**: Pure-stdlib `email.policy.default` offline analyzer (`rewb.email_phishing_forensics.v1`, basename-only zero-PII evidence) classifying `.eml` and `.mht`/`.mhtml` artifacts to detect `email.auth.spf_dkim_dmarc_fail`, `email.header.display_name_or_replyto_spoof`, `email.body.phishing_link_or_homograph` (via offline `web_url_surface_analyzer.inspect_url`), and `email.attachment.executable_or_double_ext` via CLI `email-scan` and `auto-deep` (`route_family="email_phishing"`).
+- **68-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.email.spoofed_credential_phish` and `killchain.email.malicious_attachment_dropper`, proving all **`68/68`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation (`0` counterexamples).
+- **Verification**: `verify_wave65.py` added to `run_suite.py` (**91/91 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `68/68` Z3 rules proved).
+
 ## [6.0.0] - 2026-12-16
 
 ### Added
@@ -415,6 +422,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[6.1.0]: https://github.com/tiennood/tool-graph/compare/v6.0.0...v6.1.0
 [6.0.0]: https://github.com/tiennood/tool-graph/compare/v5.8.0...v6.0.0
 [5.8.0]: https://github.com/tiennood/tool-graph/compare/v5.7.0...v5.8.0
 [5.7.0]: https://github.com/tiennood/tool-graph/compare/v5.6.0...v5.7.0

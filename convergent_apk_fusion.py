@@ -218,6 +218,10 @@ def fuse_apk_branches(
     evm_tx_origin = "evm.sol.tx_origin_auth_bypass" in rules
     evm_selfdestruct = "evm.sol.selfdestruct_or_arbitrary_suicide" in rules
     evm_hidden_mint = "evm.sol.hidden_mint_or_owner_drain" in rules
+    email_auth_fail = "email.auth.spf_dkim_dmarc_fail" in rules
+    email_spoof = "email.header.display_name_or_replyto_spoof" in rules
+    email_phish_link = "email.body.phishing_link_or_homograph" in rules
+    email_exec_attach = "email.attachment.executable_or_double_ext" in rules
 
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
@@ -292,6 +296,8 @@ def fuse_apk_branches(
         branches_active.append("ml_model")
     if evm_reentrancy or evm_delegatecall or evm_tx_origin or evm_selfdestruct or evm_hidden_mint:
         branches_active.append("smart_contract_evm")
+    if email_auth_fail or email_spoof or email_phish_link or email_exec_attach:
+        branches_active.append("email_phishing")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -1478,6 +1484,54 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 47: killchain.email.spoofed_credential_phish (T1566.002)
+    if (email_auth_fail or email_spoof) and (email_phish_link or web_phish_url):
+        triggers = []
+        branches = ["email_phishing"]
+        if email_auth_fail:
+            triggers.append("email.auth.spf_dkim_dmarc_fail")
+        if email_spoof:
+            triggers.append("email.header.display_name_or_replyto_spoof")
+        if email_phish_link:
+            triggers.append("email.body.phishing_link_or_homograph")
+        if web_phish_url:
+            triggers.append("web.url.phishing_or_homograph")
+            branches.append("web_surface")
+        corroborated.append(
+            {
+                "rule": "killchain.email.spoofed_credential_phish",
+                "severity": "high",
+                "message": "Spoofed/unauthenticated email corroborated by phishing or homograph link",
+                "evidence": {
+                    "mitre": ["T1566.002"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 48: killchain.email.malicious_attachment_dropper (T1566.001)
+    if email_exec_attach and (email_auth_fail or email_spoof or email_phish_link):
+        triggers = ["email.attachment.executable_or_double_ext"]
+        if email_auth_fail:
+            triggers.append("email.auth.spf_dkim_dmarc_fail")
+        if email_spoof:
+            triggers.append("email.header.display_name_or_replyto_spoof")
+        if email_phish_link:
+            triggers.append("email.body.phishing_link_or_homograph")
+        corroborated.append(
+            {
+                "rule": "killchain.email.malicious_attachment_dropper",
+                "severity": "high",
+                "message": "Executable/double-extension email attachment corroborated by auth failure, header spoof, or phishing link",
+                "evidence": {
+                    "mitre": ["T1566.001"],
+                    "corroborated_branches": ["email_phishing"],
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -1600,6 +1654,9 @@ def _self_check() -> dict[str, Any]:
             {"rule": "evm.sol.reentrancy_external_call_before_state", "severity": "high", "message": "evm_reent"},
             {"rule": "evm.sol.hidden_mint_or_owner_drain", "severity": "high", "message": "evm_drain"},
             {"rule": "evm.sol.tx_origin_auth_bypass", "severity": "medium", "message": "evm_txorig"},
+            {"rule": "email.auth.spf_dkim_dmarc_fail", "severity": "medium", "message": "email_auth"},
+            {"rule": "email.body.phishing_link_or_homograph", "severity": "high", "message": "email_link"},
+            {"rule": "email.attachment.executable_or_double_ext", "severity": "high", "message": "email_att"},
         ]
     )
     expected = {
@@ -1649,9 +1706,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.evm.owner_rugpull_or_tx_origin_hijack",
         "killchain.omni.cross_surface_c2_exfil",
         "killchain.omni.supply_chain_backdoor_deploy",
+        "killchain.email.spoofed_credential_phish",
+        "killchain.email.malicious_attachment_dropper",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 46 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 48 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

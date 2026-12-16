@@ -1176,6 +1176,11 @@ def main(argv: list[str]) -> int:
 
         return int(smart_contract_evm_analyzer.main(rest))
 
+    if cmd == "email-scan":
+        import email_phishing_forensics  # noqa: PLC0415
+
+        return int(email_phishing_forensics.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

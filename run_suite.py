@@ -228,6 +228,8 @@ SUITE = [
     ("verify_wave63.py", []),
     # Wave 64 (v6.0.0): MAJOR RELEASE -- 90/90 Milestone, 30-Tool MCP, 34-Route OpenAPI & SDK v3, 66/66 Z3 & V6 Omni Architecture.
     ("verify_wave64.py", []),
+    # Wave 65 (v6.1.0): Email/Phishing Forensics Surface, 68/68 Z3 & 91/91 Suite.
+    ("verify_wave65.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
