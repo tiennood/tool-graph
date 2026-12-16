@@ -161,6 +161,10 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "doc_pdf_exec": b("doc_pdf_exec"),
         "doc_ooxml_ext": b("doc_ooxml_ext"),
         "doc_ooxml_vba": b("doc_ooxml_vba"),
+        # Wave 51: Binary/APK trojanization diff rules
+        "diff_apk_so": b("diff_apk_so"),
+        "diff_apk_dex": b("diff_apk_dex"),
+        "diff_bin_rwx_inj": b("diff_bin_rwx_inj"),
     }
 
     iv = info_vars
@@ -340,6 +344,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["doc_pdf_js"],
         z3.Or(tv["doc_pdf_exec"], tv["magika_masquerade"]),
     )
+    diff_trojanized_apk_mod = z3.And(
+        tv["diff_apk_so"],
+        z3.Or(tv["diff_apk_dex"], tv["apk_native_hook"], tv["apk_apkid_repackaged"]),
+    )
+    diff_backdoored_binary_patch = z3.And(
+        tv["diff_bin_rwx_inj"],
+        z3.Or(tv["native_cfg_rwx"], tv["native_cfg_inj"], tv["native_cfg_antidbg"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -378,6 +390,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.native.packed_cfg_evasion": ("convergent_apk_fusion", "high", native_packed_cfg_evasion),
         "killchain.doc.macro_stage2_dropper": ("convergent_apk_fusion", "high", doc_macro_stage2_dropper),
         "killchain.doc.pdf_active_exploit_dropper": ("convergent_apk_fusion", "high", doc_pdf_active_exploit_dropper),
+        "killchain.diff.trojanized_apk_mod": ("convergent_apk_fusion", "high", diff_trojanized_apk_mod),
+        "killchain.diff.backdoored_binary_patch": ("convergent_apk_fusion", "high", diff_backdoored_binary_patch),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

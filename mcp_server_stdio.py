@@ -1,8 +1,8 @@
 """mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
-`stdin`/`stdout`, exposing 18 native `tool-graph` analysis, attribution,
-policy-SMT, formal-verification, topology, and deep-core tools:
+`stdin`/`stdout`, exposing 20 native `tool-graph` analysis, attribution,
+policy-SMT, formal-verification, topology, deep-core, and PCV tools:
   1. `scan_artifact`          -- `entrypoint.analyze`
   2. `shapley_verdict`        -- `shapley_rule_attribution.attribute_verdict_shapley`
   3. `banzhaf_verdict`        -- `banzhaf_power_index.compute_verdict_banzhaf`
@@ -21,6 +21,8 @@ policy-SMT, formal-verification, topology, and deep-core tools:
  16. `magika_verify`          -- `magika_content_verifier.verify_content_magika`
  17. `scan_container_oci`     -- `oci_container_layer_scanner.scan_oci_container`
  18. `scan_package_ecosystem` -- `package_ecosystem_deep_scanner.scan_package`
+ 19. `auto_deep_scan`         -- `universal_artifact_router.auto_deep_scan`
+ 20. `prove_verdict_pcv`      -- `policy_proof_carrying_verdict.build_pcv`
 
 Pure Python standard library + lazy repo module imports only. Zero PII,
 zero hardcoded TOOL_P90 floats, zero hand-tuned weights.
@@ -47,7 +49,7 @@ __all__ = [
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "tool-graph"
-SERVER_VERSION = "3.4.0"
+SERVER_VERSION = "4.1.0"
 
 ERR_PARSE = -32700
 ERR_INVALID_REQUEST = -32600
@@ -290,6 +292,33 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "auto_deep_scan",
+        "description": "Auto-classify any artifact (file, archive, container, or directory) and run deep triage.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the artifact or directory to deep-scan."},
+                "budget_s": {"type": "number", "default": 15.0, "description": "Wall-clock budget in seconds."},
+                "sign_pack": {"type": "boolean", "default": False, "description": "Emit signed evidence pack."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "prove_verdict_pcv",
+        "description": "Build a Proof-Carrying Verdict (PCV) combining Z3 proof, Shapley/Banzhaf, and Merkle root.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "report": {"type": "object", "description": "Deep or standard scan report/envelope object."},
+                "artifact_path": {"type": "string", "description": "Optional artifact path for basename/hash."},
+            },
+            "required": ["report"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOL_DEFINITIONS)
@@ -498,6 +527,31 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
         return package_ecosystem_deep_scanner.scan_package(path)
 
+    if name == "auto_deep_scan":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("auto_deep_scan requires non-empty string 'path'")
+        import universal_artifact_router  # noqa: PLC0415
+
+        budget = args.get("budget_s")
+        return universal_artifact_router.auto_deep_scan(
+            path,
+            budget_s=float(budget) if budget is not None else 15.0,
+            sign_pack=bool(args.get("sign_pack", False)),
+        )
+
+    if name == "prove_verdict_pcv":
+        report = args.get("report")
+        if not isinstance(report, dict):
+            raise ValueError("prove_verdict_pcv requires object 'report'")
+        import policy_proof_carrying_verdict  # noqa: PLC0415
+
+        ap = args.get("artifact_path")
+        return policy_proof_carrying_verdict.build_pcv(
+            report,
+            artifact_path=str(ap) if isinstance(ap, str) and ap.strip() else None,
+        )
+
     raise KeyError(name)
 
 
@@ -597,8 +651,8 @@ def _run_self_check() -> int:
     if not ping_resp or ping_resp.get("result") != {}:
         raise AssertionError(f"bad ping response: {ping_resp}")
     list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    if not list_resp or len(list_resp["result"]["tools"]) != 18:
-        raise AssertionError(f"expected 18 tools, got: {list_resp}")
+    if not list_resp or len(list_resp["result"]["tools"]) != 20:
+        raise AssertionError(f"expected 20 tools, got: {list_resp}")
 
     sample_env = {
         "verdict": {"decision": "block", "reasons": ["pe.injection"]},

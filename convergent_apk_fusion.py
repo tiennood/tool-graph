@@ -163,6 +163,10 @@ def fuse_apk_branches(
     doc_ooxml_ext = "doc.ooxml.external_template_injection" in rules
     doc_ooxml_vba = "doc.ooxml.vba_macro_with_shell" in rules
 
+    diff_apk_so = "diff.apk.injected_native_library" in rules
+    diff_apk_dex = "diff.apk.dex_repackaged_delta" in rules
+    diff_bin_rwx_inj = "diff.binary.added_rwx_or_injection_api" in rules
+
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
         branches_active.append("manifest")
@@ -194,6 +198,8 @@ def fuse_apk_branches(
         branches_active.append("firmware")
     if doc_pdf_js or doc_pdf_exec or doc_ooxml_ext or doc_ooxml_vba:
         branches_active.append("document")
+    if diff_apk_so or diff_apk_dex or diff_bin_rwx_inj:
+        branches_active.append("diff")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -591,6 +597,53 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 17: killchain.diff.trojanized_apk_mod (T1195.002, T1574)
+    if diff_apk_so and (diff_apk_dex or native_trampoline_or_hook or apkid_repackaged):
+        triggers = ["diff.apk.injected_native_library"]
+        branches = ["diff"]
+        if diff_apk_dex:
+            triggers.append("diff.apk.dex_repackaged_delta")
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        if apkid_repackaged:
+            triggers.append("apk.apkid.repackaged_compiler")
+            branches.append("apkid")
+        corroborated.append(
+            {
+                "rule": "killchain.diff.trojanized_apk_mod",
+                "severity": "high",
+                "message": "Injected native library in APK patch diff corroborated by DEX repackaging or hook",
+                "evidence": {
+                    "mitre": ["T1195.002", "T1574"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 18: killchain.diff.backdoored_binary_patch (T1554)
+    if diff_bin_rwx_inj and (native_cfg_rwx or native_cfg_inj or native_cfg_antidbg):
+        triggers = ["diff.binary.added_rwx_or_injection_api"]
+        if native_cfg_rwx:
+            triggers.append("native.cfg.rwx_loader_chain")
+        if native_cfg_inj:
+            triggers.append("native.cfg.process_injection_chain")
+        if native_cfg_antidbg:
+            triggers.append("native.cfg.anti_debug_trap")
+        corroborated.append(
+            {
+                "rule": "killchain.diff.backdoored_binary_patch",
+                "severity": "high",
+                "message": "Binary patch diff adding RWX/injection API corroborated by native CFG chain",
+                "evidence": {
+                    "mitre": ["T1554"],
+                    "corroborated_branches": ["diff", "native_cfg"],
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -673,6 +726,8 @@ def _self_check() -> dict[str, Any]:
             {"rule": "doc.ooxml.vba_macro_with_shell", "severity": "high", "message": "vba"},
             {"rule": "doc.pdf.js_or_launch_action", "severity": "medium", "message": "js"},
             {"rule": "doc.pdf.embedded_executable", "severity": "high", "message": "pdf_exe"},
+            {"rule": "diff.apk.injected_native_library", "severity": "high", "message": "so_diff"},
+            {"rule": "diff.binary.added_rwx_or_injection_api", "severity": "high", "message": "bin_diff"},
         ]
     )
     expected = {
@@ -692,9 +747,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.native.packed_cfg_evasion",
         "killchain.doc.macro_stage2_dropper",
         "killchain.doc.pdf_active_exploit_dropper",
+        "killchain.diff.trojanized_apk_mod",
+        "killchain.diff.backdoored_binary_patch",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 16 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 18 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

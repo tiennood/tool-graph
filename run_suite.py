@@ -186,6 +186,8 @@ SUITE = [
     ("verify_wave49.py", []),
     # Wave 50 (v4.0.0): Proof-Carrying Verdicts, Universal auto-deep Router, Community Health Auditor & V4 Architecture Guide.
     ("verify_wave50.py", []),
+    # Wave 51 (v4.1.0): Adversarial Evasion Robustness Audit, Binary/APK Trojanization Diff, 20-Tool MCP v4 & 38/38 Z3 Proof.
+    ("verify_wave51.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

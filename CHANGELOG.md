@@ -5,6 +5,15 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.1.0] - 2026-12-16
+
+### Added
+- **Adversarial Evasion Robustness Auditor (`adversarial_evasion_audit.py`)**: Zero-weight perturbation auditor (`rewb.adversarial_evasion.v1`, `129.8 µs` median) running deterministic single-layer ablation, extension-spoof masquerade resilience, and overlay-padding invariance to compute exact `fractions.Fraction` `survival_rate_exact`, `survived_count`, and `evasion_k` consistency against `deep_verdict_explainer` via CLI `evasion-audit`.
+- **Zero-Copy Semantic Binary & APK Trojanization Diff (`binary_patch_diff_analyzer.py`)**: Zero-copy differential analyzer (`rewb.binary_diff.v1`, `1.52 ms` median PE diff) comparing `orig` vs `modded` APKs (`classes*.dex` SHA-256 + injected `lib/*/*.so` ELF/hook analysis -> `diff.apk.injected_native_library`, `diff.apk.dex_repackaged_delta`) and PE/ELF binaries (`packing_ratio` vs measured threshold, RWX sections, dangerous API deltas -> `diff.binary.added_rwx_or_injection_api`, `diff.binary.packing_regression`) via CLI `diff-binary`.
+- **20-Tool MCP `2024-11-05` Stdio Server v4 (`mcp_server_stdio.py`)**: Expanded from 18 to **20 native MCP tools** (`SERVER_VERSION = "4.1.0"`) adding `auto_deep_scan` and `prove_verdict_pcv` while preserving 100% backward compatibility with all 18 prior tools.
+- **38-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.diff.trojanized_apk_mod` (`T1195.002`/`T1574`) and `killchain.diff.backdoored_binary_patch` (`T1554`), proving all **`38/38`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave51.py` added to `run_suite.py` (**77/77 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `38/38` Z3 rules proved).
+
 ## [4.0.0] - 2026-12-16
 
 ### Added
@@ -285,6 +294,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[4.1.0]: https://github.com/tiennood/tool-graph/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/tiennood/tool-graph/compare/v3.7.0...v4.0.0
 [3.7.0]: https://github.com/tiennood/tool-graph/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/tiennood/tool-graph/compare/v3.5.0...v3.6.0

@@ -1091,6 +1091,16 @@ def main(argv: list[str]) -> int:
 
         return int(community_health_audit.main(rest))
 
+    if cmd == "evasion-audit":
+        import adversarial_evasion_audit  # noqa: PLC0415
+
+        return int(adversarial_evasion_audit.main(rest))
+
+    if cmd == "diff-binary":
+        import binary_patch_diff_analyzer  # noqa: PLC0415
+
+        return int(binary_patch_diff_analyzer.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 
