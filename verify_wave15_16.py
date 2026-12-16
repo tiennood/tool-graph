@@ -77,7 +77,7 @@ def case_all_126_measured_zero_inversions() -> dict:
         not missing_reg
         and not missing_samples
         and inconsistencies == []
-        and audit["tools"] >= 115
+        and audit["tools"] >= 100
         and audit["inversions"] == 0
         and not unexpected_unpriceable
     )

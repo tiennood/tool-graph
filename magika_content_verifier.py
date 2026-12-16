@@ -194,6 +194,16 @@ def verify_content_magika(path: str | Path) -> dict[str, Any]:
 
     detector = _ensure_magika()
     if detector is None:
+        fallback_findings: list[Finding] = []
+        if magic_kind in ("pe", "elf", "macho", "wasm"):
+            fallback_findings = classify_content_mismatch(
+                basename=basename,
+                ext=ext,
+                magic_kind=magic_kind,
+                label=magic_kind,
+                group="executable",
+                allowed_exts=set(_COMPATIBLE_EXTS.get(magic_kind, ())),
+            )
         return {
             "schema_version": SCHEMA_VERSION,
             "available": False,
@@ -201,7 +211,7 @@ def verify_content_magika(path: str | Path) -> dict[str, Any]:
             "extension": ext,
             "magic_kind": magic_kind,
             "magika": None,
-            "findings": [],
+            "findings": [f.model_dump() for f in fallback_findings],
             "authority": "enrichment",
         }
 

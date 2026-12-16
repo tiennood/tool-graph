@@ -207,8 +207,15 @@ def main() -> int:
         tmp_dir = Path(td)
         sample_file = SAMPLE_FILE
         if sample_file is None:
-            sample_file = tmp_dir / "sample.py"
-            sample_file.write_text("x = 1 + 2\n", encoding="utf-8")
+            buf = bytearray(0x200)
+            buf[0:2] = b"MZ"
+            buf[0x3C:0x40] = (0x80).to_bytes(4, "little")
+            buf[0x80:0x84] = b"PE\x00\x00"
+            buf[0x84:0x86] = (0x8664).to_bytes(2, "little")
+            buf[0x94:0x96] = (0xF0).to_bytes(2, "little")
+            buf[0x98:0x9A] = (0x020B).to_bytes(2, "little")
+            sample_file = tmp_dir / "sample.exe"
+            sample_file.write_bytes(bytes(buf))
 
         iso_ledger = tmp_dir / "ledger.jsonl"
         shutil.copyfile(HERE / "latency_ledger.jsonl", iso_ledger)
