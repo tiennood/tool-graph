@@ -92,6 +92,7 @@ CORE_NAMES = frozenset({
     "policy_multi_target_compiler.py", "dag_dominator_tree.py", "csaf_vex_exporter.py",
     "ocsf_event_exporter.py", "dag_betweenness_centrality.py",
     "policy_z3_conflict_minimizer.py", "dag_tarjan_bridges.py", "github_sarif_baseline_gate.py",
+    "dag_spectral_analysis.py", "verdict_owen_coalition.py", "exchange_format_matrix.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe

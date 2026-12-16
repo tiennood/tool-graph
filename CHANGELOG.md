@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.8.0] - 2026-12-16
+
+### Added
+- **Exact Algebraic Graph Theory Spectral Analyzer (`dag_spectral_analysis.py`)**: Zero-weight symmetric Laplacian $L = D - A$ and adjacency $A$ eigensolver (`rewb.dag_spectral.v1`, `6.078 ms` `numpy.linalg.eigh` on the 126-tool DAG / `70 µs` pure-stdlib cyclic Jacobi fallback on $P_4$) computing exact Fiedler algebraic connectivity ($\lambda_2 = 0.154411$), deterministic Fiedler spectral bisection (`22 vs 101`, `cut_edge_count=12`), largest Laplacian eigenvalue ($\lambda_{\max} = 52.5157$), spectral radius ($\rho(A) = 20.7350$), and graph energy ($167.8362$) via CLI `dag-spectral`.
+- **Exact Cooperative Game Theory Owen Coalition-Union Value (`verdict_owen_coalition.py`)**: Zero-weight exact `fractions.Fraction` $O(m^2)$ capped-state DP (`rewb.owen_verdict.v1`, `95.4 µs` multi-union / `204.6 µs` compound APK+PE, `max_abs_diff = 0.0` vs brute force) computing two-level Owen values grouped by tool family, verifying exact Efficiency and Quotient-Game axioms and eliminating multi-finding attribution inflation via CLI `owen-verdict`.
+- **Atomic 6-Standard Security Exchange Bundle Exporter (`exchange_format_matrix.py`)**: Pure-stdlib orchestrator (`rewb.exchange_bundle.v1`, `546.7 µs` median) atomically generating SARIF 2.1.0, CycloneDX 1.5, OASIS STIX 2.1, Linux Foundation SPDX 3.0.1, OASIS CSAF 2.0 VEX, and OCSF v1.3.0 plus a zero-PII SHA-256 `exchange_manifest.json` via CLI `export-all`.
+- **Verification**: `verify_wave40.py` added to `run_suite.py` (**66/66 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [2.7.0] - 2026-12-16
 
 ### Added
@@ -192,6 +200,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[2.8.0]: https://github.com/tiennood/tool-graph/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/tiennood/tool-graph/compare/v2.6.0...v2.7.0
 [2.6.0]: https://github.com/tiennood/tool-graph/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/tiennood/tool-graph/compare/v2.4.0...v2.5.0

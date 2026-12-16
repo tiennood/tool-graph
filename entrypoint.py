@@ -961,6 +961,21 @@ def main(argv: list[str]) -> int:
 
         return int(github_sarif_baseline_gate.main(rest))
 
+    if cmd == "dag-spectral":
+        import dag_spectral_analysis  # noqa: PLC0415
+
+        return int(dag_spectral_analysis.main(rest))
+
+    if cmd == "owen-verdict":
+        import verdict_owen_coalition  # noqa: PLC0415
+
+        return int(verdict_owen_coalition.main(rest))
+
+    if cmd == "export-all":
+        import exchange_format_matrix  # noqa: PLC0415
+
+        return int(exchange_format_matrix.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

@@ -164,6 +164,8 @@ SUITE = [
     ("verify_wave38.py", []),
     # Wave 39 (v2.7.0): Z3 SMT Policy Minimizer, Iterative Tarjan Articulation/Bridges, SARIF 2.1.0 Fingerprint Diff Gate.
     ("verify_wave39.py", []),
+    # Wave 40 (v2.8.0): Algebraic Graph Spectral Analyzer, Exact Owen Coalition Value, 6-Standard Security Exchange Bundle.
+    ("verify_wave40.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
