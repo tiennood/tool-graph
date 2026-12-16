@@ -517,6 +517,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["evm_hidden_mint"],
         z3.Or(tv["evm_tx_origin"], tv["evm_selfdestruct"]),
     )
+    omni_cross_surface_c2_exfil = z3.And(
+        z3.Or(tv["net_untrusted_ip"], tv["web_phish_url"], tv["net_rogue_ja3"]),
+        z3.Or(tv["secret_cred_leak"], tv["ml_pickle_global"], tv["cicd_write_all"]),
+    )
+    omni_supply_chain_backdoor_deploy = z3.And(
+        z3.Or(tv["cicd_pr_target"], tv["cicd_pipe_exec"]),
+        z3.Or(tv["iac_priv_escape"], tv["evm_delegatecall"], tv["ml_pickle_reduce"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -583,6 +591,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.ml.model_template_or_path_escape": ("convergent_apk_fusion", "high", ml_model_template_or_path_escape),
         "killchain.evm.reentrancy_or_delegatecall_drain": ("convergent_apk_fusion", "high", evm_reentrancy_or_delegatecall_drain),
         "killchain.evm.owner_rugpull_or_tx_origin_hijack": ("convergent_apk_fusion", "high", evm_owner_rugpull_or_tx_origin_hijack),
+        "killchain.omni.cross_surface_c2_exfil": ("convergent_apk_fusion", "high", omni_cross_surface_c2_exfil),
+        "killchain.omni.supply_chain_backdoor_deploy": ("convergent_apk_fusion", "high", omni_supply_chain_backdoor_deploy),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

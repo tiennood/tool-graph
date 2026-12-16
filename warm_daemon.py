@@ -1044,6 +1044,42 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if self.path == "/evm-scan":
+            try:
+                import smart_contract_evm_analyzer  # noqa: PLC0415
+
+                raw_path = body.get("path") or body.get("target")
+                if not isinstance(raw_path, str) or not raw_path.strip():
+                    self._send_json(400, {"error": "missing required non-empty 'path' field"})
+                    return
+                out = smart_contract_evm_analyzer.analyze_evm_artifact(raw_path.strip())
+                self._send_json(200, out)
+            except (TypeError, ValueError, FileNotFoundError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/auto-deep":
+            try:
+                import universal_artifact_router  # noqa: PLC0415
+
+                raw_target = body.get("target") or body.get("path") or body.get("url")
+                if not isinstance(raw_target, str) or not raw_target.strip():
+                    self._send_json(400, {"error": "missing required non-empty 'target' field"})
+                    return
+                with self.server.scan_lock:
+                    out = universal_artifact_router.auto_deep_scan(
+                        raw_target.strip(),
+                        budget_s=float(body.get("budget_s", 15.0)),
+                        sign_pack=bool(body.get("sign_pack", False)),
+                        live_network=bool(body.get("live_network", False)),
+                    )
+                self._send_json(200, out)
+            except (TypeError, ValueError, FileNotFoundError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
 

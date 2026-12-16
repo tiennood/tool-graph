@@ -1411,6 +1411,73 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 45: killchain.omni.cross_surface_c2_exfil (T1041, T1071)
+    if (net_untrusted_ip or web_phish_url or net_rogue_ja3) and (
+        secret_cred_leak or ml_pickle_global or cicd_write_all
+    ):
+        triggers = []
+        branches = []
+        if net_untrusted_ip:
+            triggers.append("net.ip.untrusted_public_c2_endpoint")
+            branches.append("net_recon")
+        if web_phish_url:
+            triggers.append("web.url.phishing_or_homograph")
+            branches.append("web_surface")
+        if net_rogue_ja3:
+            triggers.append("net.tls.rogue_ja3_or_mismatched_sni")
+            if "net_recon" not in branches:
+                branches.append("net_recon")
+        if secret_cred_leak:
+            triggers.append("secret.gitleaks.credential_leak")
+            branches.append("secrets")
+        if ml_pickle_global:
+            triggers.append("ml.pickle.dangerous_global_exec")
+            branches.append("ml_model")
+        if cicd_write_all:
+            triggers.append("cicd.gha.broad_write_all_permissions")
+            branches.append("iac_cicd")
+        corroborated.append(
+            {
+                "rule": "killchain.omni.cross_surface_c2_exfil",
+                "severity": "high",
+                "message": "Cross-surface C2/phishing/rogue-TLS corroborated by secret leak, ML pickle RCE, or CI/CD write-all permissions",
+                "evidence": {
+                    "mitre": ["T1041", "T1071"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 46: killchain.omni.supply_chain_backdoor_deploy (T1195.002, T1611)
+    if (cicd_pr_target or cicd_pipe_exec) and (iac_priv_escape or evm_delegatecall or ml_pickle_reduce):
+        triggers = []
+        branches = ["iac_cicd"]
+        if cicd_pr_target:
+            triggers.append("cicd.gha.pull_request_target_injection")
+        if cicd_pipe_exec:
+            triggers.append("cicd.gha.remote_script_pipe_exec")
+        if iac_priv_escape:
+            triggers.append("iac.container.privileged_or_host_escape")
+        if evm_delegatecall:
+            triggers.append("evm.sol.delegatecall_untrusted_target")
+            branches.append("smart_contract_evm")
+        if ml_pickle_reduce:
+            triggers.append("ml.pickle.reduce_or_build_gadget")
+            branches.append("ml_model")
+        corroborated.append(
+            {
+                "rule": "killchain.omni.supply_chain_backdoor_deploy",
+                "severity": "high",
+                "message": "CI/CD supply-chain injection corroborated by privileged container escape, untrusted EVM delegatecall, or ML pickle gadget",
+                "evidence": {
+                    "mitre": ["T1195.002", "T1611"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -1580,9 +1647,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.ml.model_template_or_path_escape",
         "killchain.evm.reentrancy_or_delegatecall_drain",
         "killchain.evm.owner_rugpull_or_tx_origin_hijack",
+        "killchain.omni.cross_surface_c2_exfil",
+        "killchain.omni.supply_chain_backdoor_deploy",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 44 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 46 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

@@ -14,7 +14,7 @@ import json
 from typing import Any
 
 OPENAPI_VERSION = "3.1.0"
-DEFAULT_API_VERSION = "5.8.0"
+DEFAULT_API_VERSION = "6.0.0"
 DEFAULT_SERVER_URL = "http://127.0.0.1:8765"
 
 _AUTH_REQUIRED: list[dict[str, list[str]]] = [{"bearerAuth": []}]
@@ -293,6 +293,23 @@ def _build_schemas() -> dict[str, Any]:
             "required": ["path"],
             "properties": {
                 "path": {"type": "string", "description": "Path to PyTorch/Pickle, SafeTensors, GGUF, or ONNX model artifact"},
+            },
+        },
+        "EvmScanRequest": {
+            "type": "object",
+            "required": ["path"],
+            "properties": {
+                "path": {"type": "string", "description": "Path to Solidity (.sol), Vyper (.vy), or EVM bytecode (.evm) artifact"},
+            },
+        },
+        "AutoDeepRequest": {
+            "type": "object",
+            "required": ["target"],
+            "properties": {
+                "target": {"type": "string", "description": "Universal artifact path, URL, domain, IPv4, or IPv6 target"},
+                "budget_s": {"type": "number", "default": 15.0},
+                "sign_pack": {"type": "boolean", "default": False},
+                "live_network": {"type": "boolean", "default": False},
             },
         },
         "GenericObject": {
@@ -657,6 +674,26 @@ def _build_paths() -> dict[str, Any]:
                 "security": _AUTH_REQUIRED,
                 "requestBody": {"required": True, "content": _json_content(_ref("MlScanRequest"))},
                 "responses": _auth_responses("AI/ML model supply-chain audit report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/evm-scan": {
+            "post": {
+                "operationId": "postEvmScan",
+                "summary": "Deterministic static audit of Solidity, Vyper, and EVM smart contract artifacts",
+                "tags": ["supply-chain"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("EvmScanRequest"))},
+                "responses": _auth_responses("Smart contract/EVM audit report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/auto-deep": {
+            "post": {
+                "operationId": "postAutoDeep",
+                "summary": "Universal omni-artifact auto-deep router across binary, APK, web/URL, IP/domain, IaC, AI/ML, and EVM surfaces",
+                "tags": ["triage"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("AutoDeepRequest"))},
+                "responses": _auth_responses("Universal auto-deep analysis report", _json_content(_ref("GenericObject"))),
             }
         },
         "/shutdown": {

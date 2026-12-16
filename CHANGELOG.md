@@ -5,6 +5,15 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [6.0.0] - 2026-12-16
+
+### Added
+- **Omni-Artifact Security Engine (`v6.0.0` Major Release) & Architecture Guide (`docs/V6_OMNI_ARCHITECTURE.md`)**: Unified documentation and runtime surface spanning all 15 binary/APK layers, Web/URL/Domain/IP, IaC/CI-CD, AI/ML models, Smart Contracts/EVM, 12 external engines, and Explorer v8 (`12` pure-DOM tabs).
+- **30-Tool MCP `2024-11-05` Stdio Server (`mcp_server_stdio.py`)**: Expanded from 28 to **30 native MCP tools** (`SERVER_VERSION = "6.0.0"`) adding `rewb_evm_scan` and `rewb_auto_deep` while preserving all 28 prior tools and legacy `--mcp` `["scan"]`.
+- **34-Route `warm_daemon`, OpenAPI 3.1.0 & SDK Generator v3 (`warm_daemon.py`, `openapi_spec.py`, `sdk_client_generator.py`)**: Added Bearer-authenticated `POST /evm-scan` and `POST /auto-deep` (`DEFAULT_API_VERSION = "6.0.0"`, **34 routes**) and upgraded Python + TypeScript SDK generation to v3 with `34/34` route parity.
+- **66-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added cross-surface omni kill-chains `killchain.omni.cross_surface_c2_exfil` and `killchain.omni.supply_chain_backdoor_deploy`, proving all **`66/66`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation (`0` counterexamples).
+- **Verification**: `verify_wave64.py` added to `run_suite.py` (**90/90 PASS milestone**, `ruff=0`, `126` tools, `0` Kendall inversions, `66/66` Z3 rules proved).
+
 ## [5.8.0] - 2026-12-16
 
 ### Added
@@ -406,6 +415,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[6.0.0]: https://github.com/tiennood/tool-graph/compare/v5.8.0...v6.0.0
 [5.8.0]: https://github.com/tiennood/tool-graph/compare/v5.7.0...v5.8.0
 [5.7.0]: https://github.com/tiennood/tool-graph/compare/v5.6.0...v5.7.0
 [5.6.0]: https://github.com/tiennood/tool-graph/compare/v5.5.0...v5.6.0

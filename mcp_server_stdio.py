@@ -1,9 +1,10 @@
 """mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
-`stdin`/`stdout`, exposing 28 native `tool-graph` analysis, attribution,
+`stdin`/`stdout`, exposing 30 native `tool-graph` analysis, attribution,
 policy-SMT, formal-verification, topology, deep-core, PCV, Layers 10-15,
-Web/URL/Network reconnaissance, IaC/CI-CD, and AI/ML model supply-chain tools:
+Web/URL/Network reconnaissance, IaC/CI-CD, AI/ML model, Smart Contract/EVM,
+and Omni Auto-Deep tools:
   1. `scan_artifact`          -- `entrypoint.analyze`
   2. `shapley_verdict`        -- `shapley_rule_attribution.attribute_verdict_shapley`
   3. `banzhaf_verdict`        -- `banzhaf_power_index.compute_verdict_banzhaf`
@@ -32,6 +33,8 @@ Web/URL/Network reconnaissance, IaC/CI-CD, and AI/ML model supply-chain tools:
  26. `rewb_net_recon`         -- `ip_domain_recon_analyzer.analyze_network_target`
  27. `rewb_iac_scan`          -- `iac_cicd_supplychain_analyzer.analyze_iac_artifact`
  28. `rewb_ml_scan`           -- `ml_model_supplychain_analyzer.analyze_ml_model_artifact`
+ 29. `rewb_evm_scan`          -- `smart_contract_evm_analyzer.analyze_evm_artifact`
+ 30. `rewb_auto_deep`         -- `universal_artifact_router.auto_deep_scan`
 
 Pure Python standard library + lazy repo module imports only. Zero PII,
 zero hardcoded TOOL_P90 floats, zero hand-tuned weights.
@@ -59,7 +62,7 @@ __all__ = [
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "tool-graph"
-SERVER_VERSION = "5.8.0"
+SERVER_VERSION = "6.0.0"
 
 ERR_PARSE = -32700
 ERR_INVALID_REQUEST = -32600
@@ -446,6 +449,33 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "rewb_evm_scan",
+        "description": "Static security audit of Solidity (.sol), Vyper (.vy), and EVM bytecode (.evm) smart contracts.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to Solidity, Vyper, or EVM bytecode file on disk."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "rewb_auto_deep",
+        "description": "Omni-artifact zero-config auto-deep scanner routing any URL, domain, IP, file, or directory across all layers.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "target": {"type": "string", "description": "Target file path, directory, URL, domain, or IP."},
+                "budget_s": {"type": "number", "minimum": 1, "default": 15},
+                "sign_pack": {"type": "boolean", "default": False},
+                "live_network": {"type": "boolean", "default": False, "description": "Opt-in live network probing (offline by default)."},
+            },
+            "required": ["target"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOL_DEFINITIONS)
@@ -790,6 +820,27 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
         return ml_model_supplychain_analyzer.analyze_ml_model_artifact(path)
 
+    if name == "rewb_evm_scan":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("rewb_evm_scan requires non-empty string 'path'")
+        import smart_contract_evm_analyzer  # noqa: PLC0415
+
+        return smart_contract_evm_analyzer.analyze_evm_artifact(path)
+
+    if name == "rewb_auto_deep":
+        target = args.get("target")
+        if not isinstance(target, str) or not target.strip():
+            raise ValueError("rewb_auto_deep requires non-empty string 'target'")
+        import universal_artifact_router  # noqa: PLC0415
+
+        return universal_artifact_router.auto_deep_scan(
+            target,
+            budget_s=float(args.get("budget_s", 15)),
+            sign_pack=bool(args.get("sign_pack", False)),
+            live_network=bool(args.get("live_network", False)),
+        )
+
     raise KeyError(name)
 
 
@@ -889,8 +940,8 @@ def _run_self_check() -> int:
     if not ping_resp or ping_resp.get("result") != {}:
         raise AssertionError(f"bad ping response: {ping_resp}")
     list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    if not list_resp or len(list_resp["result"]["tools"]) != 28:
-        raise AssertionError(f"expected 28 tools, got: {list_resp}")
+    if not list_resp or len(list_resp["result"]["tools"]) != 30:
+        raise AssertionError(f"expected 30 tools, got: {list_resp}")
 
     sample_env = {
         "verdict": {"decision": "block", "reasons": ["pe.injection"]},
@@ -978,6 +1029,32 @@ def _run_self_check() -> int:
     )
     if not ml_resp or ml_resp["result"]["isError"] is not False:
         raise AssertionError(f"rewb_ml_scan failed: {ml_resp}")
+    evm_resp = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 56,
+            "method": "tools/call",
+            "params": {
+                "name": "rewb_evm_scan",
+                "arguments": {"path": str(Path(__file__).resolve().parent / "pyproject.toml")},
+            },
+        }
+    )
+    if not evm_resp or evm_resp["result"]["isError"] is not False:
+        raise AssertionError(f"rewb_evm_scan failed: {evm_resp}")
+    auto_resp = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 57,
+            "method": "tools/call",
+            "params": {
+                "name": "rewb_auto_deep",
+                "arguments": {"target": "https://xn--pple-43d.com/login", "live_network": False},
+            },
+        }
+    )
+    if not auto_resp or auto_resp["result"]["isError"] is not False:
+        raise AssertionError(f"rewb_auto_deep failed: {auto_resp}")
 
     bad_method = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 6, "method": "unknown/method"})
     if not bad_method or bad_method["error"]["code"] != ERR_METHOD_NOT_FOUND:

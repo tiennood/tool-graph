@@ -226,6 +226,8 @@ SUITE = [
     ("verify_wave62.py", []),
     # Wave 63 (v5.8.0): Smart Contract/EVM Surface, 28-Tool MCP, 32-Route OpenAPI, 64/64 Z3 & 89/89 Suite.
     ("verify_wave63.py", []),
+    # Wave 64 (v6.0.0): MAJOR RELEASE -- 90/90 Milestone, 30-Tool MCP, 34-Route OpenAPI & SDK v3, 66/66 Z3 & V6 Omni Architecture.
+    ("verify_wave64.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

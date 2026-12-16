@@ -1,19 +1,19 @@
-"""sdk_client_generator.py -- Zero-dependency Python & TypeScript SDK generator from OpenAPI 3.1.0.
+"""sdk_client_generator.py -- Zero-dependency Python & TypeScript SDK v3 generator from OpenAPI 3.1.0.
 
 Consumes `openapi_spec.build_openapi_spec()` and deterministically generates:
   * `generate_python_sdk(spec)`     -- Python 3.12+ Keep-Alive `ToolGraphClient`
     (with `RewbClient` alias) using stdlib `http.client` + `urllib.parse` + `json`
-    with context manager and typed methods for all 25 `warm_daemon` routes.
+    with context manager and typed methods for all 34 `warm_daemon` routes.
   * `generate_typescript_sdk(spec)` -- Zero-dependency TypeScript `ToolGraphClient`
     (with `RewbClient` subclass alias) using `fetch`, strict interfaces for all
-    OpenAPI component schemas, and typed async methods for all 25 routes.
+    OpenAPI component schemas, and typed async methods for all 34 routes.
   * `generate_sdk(lang, ...)`       -- Unified entrypoint + CLI (`--self-check`).
 
-Pure Python stdlib + `openapi_spec`, zero weights, deterministic sorted output.
+Pure Python stdlib + `openapi_spec`, zero weights, zero PII, deterministic sorted output.
 
 CLI:
     python sdk_client_generator.py --lang python
-    python sdk_client_generator.py --lang typescript --version 3.7.0
+    python sdk_client_generator.py --lang typescript --version 6.0.0
     python sdk_client_generator.py --self-check
 """
 import argparse
@@ -26,7 +26,7 @@ from typing import Any
 
 import openapi_spec
 
-SDK_GENERATOR_VERSION = "2.0.0"
+SDK_GENERATOR_VERSION = "3.0.0"
 
 _CAMEL_RE = re.compile(r"(?<!^)(?=[A-Z])")
 _IDENT_RE = re.compile(r"[^a-zA-Z0-9_]")
@@ -581,7 +581,7 @@ def _balanced_ts_delimiters(code: str) -> bool:
 
 
 def _self_check() -> dict[str, Any]:
-    """Validate 25-route Python & TypeScript SDK generation, AST/compile, TS balance, and determinism."""
+    """Validate 34-route Python & TypeScript SDK v3 generation, AST/compile, TS balance, and determinism."""
     spec = openapi_spec.build_openapi_spec()
     routes = sorted((spec.get("paths") or {}).keys())
     schemas = sorted(((spec.get("components") or {}).get("schemas") or {}).keys())
@@ -619,6 +619,12 @@ def _self_check() -> dict[str, Any]:
         "def explain_deep(",
         "def deep_pack(",
         "def verify_deep_pack(",
+        '"/web-scan"',
+        '"/net-recon"',
+        '"/iac-scan"',
+        '"/ml-scan"',
+        '"/evm-scan"',
+        '"/auto-deep"',
     )
     ts_required = (
         "export class ToolGraphClient {",
@@ -629,18 +635,26 @@ def _self_check() -> dict[str, Any]:
         "async explainDeep(",
         "async deepPack(",
         "async verifyDeepPack(",
+        '"/web-scan"',
+        '"/net-recon"',
+        '"/iac-scan"',
+        '"/ml-scan"',
+        '"/evm-scan"',
+        '"/auto-deep"',
     )
     missing_py_symbols = [tok for tok in py_required if tok not in py_code]
     missing_ts_symbols = [tok for tok in ts_required if tok not in ts_code]
     ts_balanced = _balanced_ts_delimiters(ts_code)
+    pii_clean = re.search(r"[A-Za-z]:[/\\]Users[/\\]", py_code + ts_code) is None
 
     passed = (
-        len(routes) >= 25
+        len(routes) >= 34
         and py_det
         and ts_det
         and py_ast_ok
         and py_compile_ok
         and ts_balanced
+        and pii_clean
         and not missing_py_routes
         and not missing_ts_routes
         and not missing_ts_schemas
@@ -652,6 +666,8 @@ def _self_check() -> dict[str, Any]:
         "generator_version": SDK_GENERATOR_VERSION,
         "api_version": (spec.get("info") or {}).get("version"),
         "route_count": len(routes),
+        "py_route_parity": f"{len(routes) - len(missing_py_routes)}/{len(routes)}",
+        "ts_route_parity": f"{len(routes) - len(missing_ts_routes)}/{len(routes)}",
         "schema_count": len(schemas),
         "py_bytes": len(py_code.encode()),
         "ts_bytes": len(ts_code.encode()),
@@ -659,6 +675,7 @@ def _self_check() -> dict[str, Any]:
         "py_ast_ok": py_ast_ok,
         "py_compile_ok": py_compile_ok,
         "ts_balanced": ts_balanced,
+        "pii_clean": pii_clean,
         "deterministic": py_det and ts_det,
         "missing_py_routes": missing_py_routes,
         "missing_ts_routes": missing_ts_routes,
@@ -674,7 +691,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", default=openapi_spec.DEFAULT_API_VERSION)
     parser.add_argument("--server-url", default=openapi_spec.DEFAULT_SERVER_URL)
     parser.add_argument("--out", type=Path, default=None, help="Optional output file path")
-    parser.add_argument("--self-check", action="store_true", help="Run built-in 25-route SDK self-check")
+    parser.add_argument("--self-check", action="store_true", help="Run built-in 34-route SDK v3 self-check")
     args = parser.parse_args(argv)
     if args.self_check:
         report = _self_check()
