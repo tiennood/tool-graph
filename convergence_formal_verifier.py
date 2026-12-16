@@ -214,6 +214,12 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "iac_tf_wildcard": b("iac_tf_wildcard"),
         # Wave 61: 60/60 Z3 milestone (public cloud data exposure + supply-chain remote dropper)
         "iac_tf_unenc_pub": b("iac_tf_unenc_pub"),
+        # Wave 62: AI/ML model supply-chain surface rules
+        "ml_pickle_global": b("ml_pickle_global"),
+        "ml_pickle_reduce": b("ml_pickle_reduce"),
+        "ml_gguf_ssti": b("ml_gguf_ssti"),
+        "ml_onnx_traversal": b("ml_onnx_traversal"),
+        "ml_safetensors_bad": b("ml_safetensors_bad"),
     }
 
     iv = info_vars
@@ -489,6 +495,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         z3.Or(tv["cicd_pipe_exec"], tv["iac_pipe_exec"]),
         z3.Or(tv["cicd_unpinned"], tv["iac_root_latest"], tv["secret_cred_leak"]),
     )
+    ml_pickle_deserialization_rce = z3.And(
+        tv["ml_pickle_global"],
+        tv["ml_pickle_reduce"],
+    )
+    ml_model_template_or_path_escape = z3.And(
+        z3.Or(tv["ml_gguf_ssti"], tv["ml_onnx_traversal"], tv["ml_safetensors_bad"]),
+        z3.Or(tv["ml_pickle_global"], tv["secret_cred_leak"], tv["web_phish_url"], tv["iac_pipe_exec"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -551,6 +565,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.iac.privileged_container_host_escape": ("convergent_apk_fusion", "high", iac_privileged_container_host_escape),
         "killchain.iac.public_cloud_data_exposure": ("convergent_apk_fusion", "high", iac_public_cloud_data_exposure),
         "killchain.cicd.supply_chain_remote_dropper": ("convergent_apk_fusion", "high", cicd_supply_chain_remote_dropper),
+        "killchain.ml.pickle_deserialization_rce": ("convergent_apk_fusion", "high", ml_pickle_deserialization_rce),
+        "killchain.ml.model_template_or_path_escape": ("convergent_apk_fusion", "high", ml_model_template_or_path_escape),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

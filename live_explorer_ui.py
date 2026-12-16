@@ -1,8 +1,8 @@
-"""live_explorer_ui.py -- Zero-CDN interactive local web explorer for warm_daemon `/ui` (v7 / v5.3.0).
+"""live_explorer_ui.py -- Zero-CDN interactive local web explorer for warm_daemon `/ui` (v8 / v5.7.0).
 
 Provides a self-contained dark-mode HTML5/CSS/JS SPA (zero external CDNs, strict
 DOM `textContent` rendering for 0 XSS, session-memory-only Bearer token auth on
-`127.0.0.1`) exposing 11 tabs:
+`127.0.0.1`) exposing 12 tabs:
   1. Live DAG topology & empirical p90 latency table (`GET /topology`, `GET /health`)
   2. Interactive file scan + Proof-Carrying Counterfactual Verdict viewer (`POST /scan`)
   3. Interactive Supply-Chain Differential Behavioral Graph (`POST /diff`)
@@ -14,6 +14,7 @@ DOM `textContent` rendering for 0 XSS, session-memory-only Bearer token auth on
   9. External Engines & Input Surface (APKiD, Magika, Trivy, Syft, OpenGrep, Gitleaks, Quark, OCI, Pkg, WASM, CFG, Firmware, 34/34 Z3)
   10. 15-Layer Exhaustive Stack & 50/50 Z3 Matrix (L1 Magic/Magika -> L15 WL-2 CFG Attribution, `POST /pcv-prove`, `POST /evasion-audit`)
   11. Web / URL / Domain / IP Surface & Network Kill-Chains (`POST /web-scan`, `POST /net-recon`, subfinder/dnsx, 54/54 Z3)
+  12. IaC / CI-CD & AI/ML Model Supply-Chain Matrix (`POST /iac-scan`, pickletools/GGUF/ONNX/SafeTensors, 62/62 Z3)
 """
 from __future__ import annotations
 
@@ -35,7 +36,7 @@ __all__ = [
     "render_explorer_html",
 ]
 
-UI_VERSION = "v7"
+UI_VERSION = "v8"
 TAB_IDS: tuple[str, ...] = (
     "topology",
     "scan",
@@ -48,6 +49,7 @@ TAB_IDS: tuple[str, ...] = (
     "external_engines",
     "layers_15_matrix",
     "web_network",
+    "iac_ml_supplychain",
 )
 LAYERS_15: tuple[str, ...] = (
     "L1: Magic / Magika Content-Type",
@@ -207,6 +209,7 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
   <button data-tab="external_engines">9. External Engines &amp; Input Surface</button>
   <button data-tab="layers_15_matrix">10. 15-Layer Stack &amp; 50/50 Z3 Matrix</button>
   <button data-tab="web_network">11. Web / URL / Domain / IP &amp; Network Kill-Chains</button>
+  <button data-tab="iac_ml_supplychain">12. IaC / CI-CD &amp; AI/ML Model Supply-Chain</button>
 </nav>
 
 <main>
@@ -417,6 +420,29 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
     </table>
     <div class="section-title">Raw Response (/web-scan | /net-recon)</div>
     <pre id="webNetPre">(enter a URL, domain, IPv4, or IPv6 and run /web-scan or /net-recon)</pre>
+  </section>
+
+  <section id="tab-iac_ml_supplychain" class="tab">
+    <div class="row">
+      <input id="iacMlPath" class="grow" type="text" placeholder="Path to Dockerfile, main.tf, k8s.yaml, workflow.yml, or AI/ML model (.pt/.gguf/.onnx/.safetensors)">
+      <label><input id="iacUseTrivy" type="checkbox"> use_trivy</label>
+      <button id="btnIacScan" class="primary">Run IaC / CI-CD Scan (/iac-scan)</button>
+      <span class="pill ok">Z3 Formal Proof: 62/62 Rules</span>
+    </div>
+    <div id="iacMlErr" class="err"></div>
+    <div id="iacMlCards" class="grid"></div>
+    <div class="section-title">IaC / CI-CD &amp; AI/ML Model Supply-Chain Kill-Chain Matrix (62/62 Z3 Proved)</div>
+    <table>
+      <thead><tr><th>Kill-Chain Rule</th><th>Surface</th><th>Mechanism</th><th>Mode</th></tr></thead>
+      <tbody id="iacMlMatrixRows"></tbody>
+    </table>
+    <div class="section-title">IaC / Supply-Chain Findings</div>
+    <table>
+      <thead><tr><th>Severity</th><th>Rule</th><th>Message</th><th>Evidence</th></tr></thead>
+      <tbody id="iacMlFindings"></tbody>
+    </table>
+    <div class="section-title">Raw Response (/iac-scan)</div>
+    <pre id="iacMlPre">(enter a Dockerfile, Terraform, K8s manifest, or GitHub Actions workflow path and click Run IaC / CI-CD Scan)</pre>
   </section>
 </main>
 
@@ -1260,6 +1286,53 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
 
   document.getElementById("btnWebScan").addEventListener("click", () => runWebNetProbe("/web-scan", "url"));
   document.getElementById("btnNetRecon").addEventListener("click", () => runWebNetProbe("/net-recon", "target"));
+
+  // Tab 12: IaC / CI-CD & AI/ML Model Supply-Chain Matrix (POST /iac-scan, 62/62 Z3)
+  const IAC_ML_CATALOG = [
+    {id: "killchain.cicd.workflow_injection_secret_exfil", surface: "GitHub Actions", mech: "Untrusted expression injection + secret exfiltration", mode: "offline"},
+    {id: "killchain.iac.privileged_container_host_escape", surface: "Docker / K8s", mech: "Privileged container + hostPath/hostPID escape", mode: "offline"},
+    {id: "killchain.iac.public_cloud_data_exposure", surface: "Terraform", mech: "Wildcard ingress/IAM + unencrypted/public bucket ACL", mode: "offline"},
+    {id: "killchain.cicd.supply_chain_remote_dropper", surface: "CI/CD / Docker", mech: "curl|sh remote dropper + unpinned action or root/latest", mode: "offline"},
+    {id: "killchain.ml.pickle_deserialization_rce", surface: "PyTorch / Pickle", mech: "pickletools GLOBAL/STACK_GLOBAL exec + REDUCE/BUILD gadget (0 execution)", mode: "offline"},
+    {id: "killchain.ml.model_template_or_path_escape", surface: "GGUF / ONNX / SafeTensors", mech: "Jinja SSTI chat_template, ONNX external_data traversal, or polyglot header", mode: "offline"}
+  ];
+
+  function renderIacMlMatrix(){
+    const tbody = document.getElementById("iacMlMatrixRows");
+    clear(tbody);
+    for (const row of IAC_ML_CATALOG){
+      const tr = el("tr");
+      tr.appendChild(el("td", "", row.id));
+      tr.appendChild(el("td", "", row.surface));
+      tr.appendChild(el("td", "muted", row.mech));
+      const tdM = el("td");
+      tdM.appendChild(el("span", "pill ok", row.mode.toUpperCase()));
+      tr.appendChild(tdM);
+      tbody.appendChild(tr);
+    }
+  }
+  renderIacMlMatrix();
+
+  document.getElementById("btnIacScan").addEventListener("click", async () => {
+    const err = document.getElementById("iacMlErr");
+    err.textContent = "";
+    const path = document.getElementById("iacMlPath").value.trim();
+    if (!path){ err.textContent = "Enter an IaC/CI-CD file path."; return; }
+    const useTrivy = document.getElementById("iacUseTrivy").checked;
+    try {
+      const res = await api("/iac-scan", {method: "POST", body: JSON.stringify({path: path, use_trivy: useTrivy})});
+      const cards = document.getElementById("iacMlCards");
+      clear(cards);
+      addCard(cards, "Artifact Kind", res.kind || res.artifact_kind || "iac", "info");
+      addCard(cards, "Findings", (res.findings || []).length, (res.findings || []).length > 0 ? "warn" : "ok");
+      addCard(cards, "Trivy Mode", useTrivy ? "ENABLED" : "OFFLINE", useTrivy ? "warn" : "ok");
+      addCard(cards, "Z3 Rules Matrix", "62/62", "ok");
+      renderFindings(document.getElementById("iacMlFindings"), res.findings || []);
+      document.getElementById("iacMlPre").textContent = JSON.stringify(res, null, 2);
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
 })();
 </script>
 </body>
@@ -1268,7 +1341,7 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
 
 
 def render_explorer_html(*, title: str = "tool-graph Explorer") -> str:
-    """Render the zero-CDN, XSS-safe interactive local explorer SPA (v7, 11 pure-DOM tabs)."""
+    """Render the zero-CDN, XSS-safe interactive local explorer SPA (v8, 12 pure-DOM tabs)."""
     safe_title = html.escape(str(title), quote=True)
     return _HTML_TEMPLATE.replace("__TITLE__", safe_title)
 
@@ -1285,7 +1358,7 @@ def _run_self_check() -> int:
     for tab_id in TAB_IDS:
         assert f'data-tab="{tab_id}"' in rendered, f"missing nav tab {tab_id}"
         assert f'id="tab-{tab_id}"' in rendered, f"missing section tab-{tab_id}"
-    assert len(TAB_IDS) == 11
+    assert len(TAB_IDS) == 12
     assert len(LAYERS_15) == 15
     for forbidden in ("innerHTML", "outerHTML", "document.write", "https://", "http://"):
         assert forbidden not in rendered, f"forbidden token {forbidden!r} in rendered HTML"
@@ -1298,15 +1371,19 @@ def _run_self_check() -> int:
         "/evasion-audit",
         "/web-scan",
         "/net-recon",
+        "/iac-scan",
         "web_network",
+        "iac_ml_supplychain",
+        "killchain.ml.pickle_deserialization_rce",
         "evasion_k",
         "34/34",
         "50/50",
         "54/54",
+        "62/62",
         "L15",
         *EXTERNAL_ENGINES,
     ):
-        assert tok in rendered, f"missing expected v7 token {tok!r}"
+        assert tok in rendered, f"missing expected v8 token {tok!r}"
     print(
         json.dumps({
             "self_check": "PASS",
@@ -1321,8 +1398,8 @@ def _run_self_check() -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Render or self-check tool-graph Live Explorer UI v7 (11 tabs).")
-    parser.add_argument("--self-check", action="store_true", help="Run built-in 11-tab pure-DOM & CSP self-check.")
+    parser = argparse.ArgumentParser(description="Render or self-check tool-graph Live Explorer UI v8 (12 tabs).")
+    parser.add_argument("--self-check", action="store_true", help="Run built-in 12-tab pure-DOM & CSP self-check.")
     args = parser.parse_args(argv)
     if args.self_check:
         return _run_self_check()

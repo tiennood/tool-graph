@@ -32,6 +32,7 @@ SCHEMA_VERSION = "rewb.universal_deep.v1"
 _OCI_EXTS = frozenset({".tar", ".tgz"})
 _PACKAGE_EXTS = frozenset({".whl", ".nupkg", ".vsix", ".crx", ".jar"})
 _DOCUMENT_EXTS = frozenset({".pdf", ".docx", ".docm", ".xlsx", ".pptx"})
+_ML_MODEL_EXTS = frozenset({".pkl", ".pt", ".pth", ".ckpt", ".safetensors", ".gguf", ".onnx"})
 _FIRMWARE_EXTS = frozenset({".bin", ".img", ".rom", ".fw", ".squashfs"})
 _NATIVE_EXTS = frozenset({".exe", ".dll", ".so", ".sys", ".dylib", ".elf"})
 _SOURCE_EXTS = frozenset({
@@ -199,6 +200,18 @@ def _classify_network_target(raw_target: str) -> str:
         return "not_network"
 
 
+def _classify_ml_model_target(target: Path) -> str:
+    """Classify PyTorch/Pickle/SafeTensors/GGUF/ONNX model artifacts without executing code."""
+    try:
+        import ml_model_supplychain_analyzer
+    except Exception:
+        return "not_ml_model"
+    try:
+        return str(ml_model_supplychain_analyzer.classify_ml_model_artifact(target))
+    except Exception:
+        return "not_ml_model"
+
+
 def _classify_iac_target(target: Path) -> str:
     """Classify Dockerfile, Kubernetes YAML, Terraform, or GitHub Actions workflow files."""
     try:
@@ -266,6 +279,10 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
     elif ext in _DOCUMENT_EXTS or head.startswith(b"%PDF-") or magika_label in {"pdf", "docx", "xlsx", "pptx"}:
         route_family = "document"
         magic_tag = "pdf" if head.startswith(b"%PDF-") or ext == ".pdf" else "ooxml"
+    elif ext in _ML_MODEL_EXTS or head.startswith(b"GGUF"):
+        ml_kind = _classify_ml_model_target(target)
+        route_family = "ml_model"
+        magic_tag = ml_kind if ml_kind != "not_ml_model" else ext.lstrip(".") or "ml_model"
     elif (
         ext in _FIRMWARE_EXTS
         or any(head.startswith(m) for m in _SQUASHFS_MAGICS)
@@ -806,6 +823,18 @@ def auto_deep_scan(
         )
         all_findings.extend(f_deep)
 
+    elif route_family == "ml_model":
+        import ml_model_supplychain_analyzer
+
+        scanners_invoked.append("ml_model_supplychain_analyzer")
+        _, f_ml = _run_branch(
+            "ml_model_supplychain_analyzer",
+            lambda: ml_model_supplychain_analyzer.analyze_ml_model_artifact(target),
+            target,
+            telemetry,
+        )
+        all_findings.extend(f_ml)
+
     elif route_family == "iac_cicd":
         import iac_cicd_supplychain_analyzer
 
@@ -971,11 +1000,16 @@ def _self_check() -> dict[str, Any]:
             encoding="utf-8",
         )
 
+        # Synthetic protocol-2 pickle payload (raw opcodes only; zero pickle import)
+        pkl_p = root / "weights.pkl"
+        pkl_p.write_bytes(b"\x80\x02cos\nsystem\nq\x00X\x02\x00\x00\x00idq\x01\x85q\x02Rq\x03.")
+
         r_wasm = auto_deep_scan(wasm_p, budget_s=5.0)
         r_whl = auto_deep_scan(whl_p, budget_s=5.0)
         r_pdf = auto_deep_scan(pdf_p, budget_s=5.0, sign_pack=True)
         r_dir = auto_deep_scan(ws_dir, budget_s=5.0)
         r_iac = auto_deep_scan(gha_p, budget_s=5.0)
+        r_ml = auto_deep_scan(pkl_p, budget_s=5.0)
         r_url = auto_deep_scan("https://xn--pple-43d.com/login", budget_s=5.0, live_network=False)
         r_dom = auto_deep_scan("xj9k2m8p4q7z.tk", budget_s=5.0, live_network=False)
         r_ip = auto_deep_scan("198.51.100.42", budget_s=5.0, live_network=False)
@@ -985,7 +1019,7 @@ def _self_check() -> dict[str, Any]:
             and signed_deep_verdict_pack.verify_signed_deep_pack(r_pdf["signed_pack"]).get("valid")
         )
 
-        serialized = json.dumps([r_wasm, r_whl, r_pdf, r_dir, r_iac, r_url, r_dom, r_ip])
+        serialized = json.dumps([r_wasm, r_whl, r_pdf, r_dir, r_iac, r_ml, r_url, r_dom, r_ip])
         tmp_norm = str(root).replace("\\", "/")
         pii_clean = (
             str(root) not in serialized
@@ -996,6 +1030,7 @@ def _self_check() -> dict[str, Any]:
         pdf_rules = sorted({f["rule"] for f in r_pdf["findings"]["items"]})
         url_rules = sorted({f["rule"] for f in r_url["findings"]["items"]})
         iac_rules = sorted({f["rule"] for f in r_iac["findings"]["items"]})
+        ml_rules = sorted({f["rule"] for f in r_ml["findings"]["items"]})
         checks = {
             "wasm_route_ok": r_wasm["route_family"] == "wasm" and "wasm_bytecode_deep_analyzer" in r_wasm["scanners_invoked"],
             "whl_route_ok": r_whl["route_family"] == "package" and "package_ecosystem_deep_scanner" in r_whl["scanners_invoked"],
@@ -1012,6 +1047,12 @@ def _self_check() -> dict[str, Any]:
                 and "iac_cicd_supplychain_analyzer" in r_iac["scanners_invoked"]
                 and "killchain.cicd.workflow_injection_secret_exfil" in iac_rules
                 and r_iac["verdict"]["decision"] == "block"
+            ),
+            "ml_route_ok": (
+                r_ml["route_family"] == "ml_model"
+                and "ml_model_supplychain_analyzer" in r_ml["scanners_invoked"]
+                and "killchain.ml.pickle_deserialization_rce" in ml_rules
+                and r_ml["verdict"]["decision"] == "block"
             ),
             "url_route_ok": (
                 r_url["route_family"] == "web_url"
@@ -1047,6 +1088,7 @@ def _self_check() -> dict[str, Any]:
                 "pdf": r_pdf["route_family"],
                 "dir": r_dir["route_family"],
                 "iac": r_iac["route_family"],
+                "ml_model": r_ml["route_family"],
                 "url": r_url["route_family"],
                 "domain": r_dom["route_family"],
                 "ip": r_ip["route_family"],
@@ -1055,6 +1097,7 @@ def _self_check() -> dict[str, Any]:
             "pdf_evasion_k": r_pdf["evasion_k"],
             "pdf_rules": pdf_rules,
             "iac_rules": iac_rules,
+            "ml_rules": ml_rules,
             "url_rules": url_rules,
             "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
         }

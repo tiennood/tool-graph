@@ -113,6 +113,7 @@ jobs:
               'verify_wave59.py',
               'verify_wave60.py',
               'verify_wave61.py',
+              'verify_wave62.py',
           ]
           with tempfile.TemporaryDirectory(prefix='tool_graph_ci_') as tmp:
               tmp_dir = Path(tmp)

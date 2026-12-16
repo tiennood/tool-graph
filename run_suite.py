@@ -222,6 +222,8 @@ SUITE = [
     ("verify_wave60.py", []),
     # Wave 61 (v5.6.0): 60/60 Z3 Milestone, suite_xdist_plugin + LPT Scheduling, 27-Tool MCP & 31-Route OpenAPI.
     ("verify_wave61.py", []),
+    # Wave 62 (v5.7.0): AI/ML Model Supply-Chain Surface, Explorer v8 (12 Tabs), 62/62 Z3 & 88/88 Suite.
+    ("verify_wave62.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

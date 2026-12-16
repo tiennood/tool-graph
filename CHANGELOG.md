@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.7.0] - 2026-12-16
+
+### Added
+- **Zero-Execution AI/ML Model Supply-Chain Analyzer (`ml_model_supplychain_analyzer.py`)**: Pure-stdlib `pickletools.genops` (never imports `pickle`, zero deserialization execution) + binary header analyzer (`rewb.ml_model_supplychain.v1`) classifying PyTorch ZIP (`.pt`/`.pth`/`.ckpt`), Pickle (`.pkl`), SafeTensors (`.safetensors`), GGUF (`.gguf`), and ONNX (`.onnx`) artifacts to detect `ml.pickle.dangerous_global_exec`, `ml.pickle.reduce_or_build_gadget`, `ml.gguf.jinja_ssti_template`, `ml.onnx.external_data_path_traversal`, and `ml.safetensors.malformed_or_polyglot_header` via CLI `ml-scan` and `auto-deep` (`route_family="ml_model"`).
+- **Live Explorer UI v8 (`live_explorer_ui.py`)**: Upgraded to **12 zero-CDN pure-DOM tabs** (`0` `innerHTML`/`outerHTML`/`document.write`, strict CSP) adding **Tab 12: IaC / CI-CD & AI/ML Model Supply-Chain Matrix** (`iac_ml_supplychain`).
+- **62-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.ml.pickle_deserialization_rce` and `killchain.ml.model_template_or_path_escape`, proving all **`62/62`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave62.py` added to `run_suite.py` (**88/88 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `62/62` Z3 rules proved).
+
 ## [5.6.0] - 2026-12-16
 
 ### Added
@@ -389,6 +397,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[5.7.0]: https://github.com/tiennood/tool-graph/compare/v5.6.0...v5.7.0
 [5.6.0]: https://github.com/tiennood/tool-graph/compare/v5.5.0...v5.6.0
 [5.5.0]: https://github.com/tiennood/tool-graph/compare/v5.4.0...v5.5.0
 [5.4.0]: https://github.com/tiennood/tool-graph/compare/v5.3.0...v5.4.0

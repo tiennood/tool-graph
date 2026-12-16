@@ -208,6 +208,11 @@ def fuse_apk_branches(
     iac_pipe_exec = "iac.container.remote_script_pipe_exec" in rules
     iac_tf_wildcard = "iac.tf.public_wildcard_ingress_or_iam" in rules
     iac_tf_unenc_pub = "iac.tf.unencrypted_storage_or_public_acl" in rules
+    ml_pickle_global = "ml.pickle.dangerous_global_exec" in rules
+    ml_pickle_reduce = "ml.pickle.reduce_or_build_gadget" in rules
+    ml_gguf_ssti = "ml.gguf.jinja_ssti_template" in rules
+    ml_onnx_traversal = "ml.onnx.external_data_path_traversal" in rules
+    ml_safetensors_bad = "ml.safetensors.malformed_or_polyglot_header" in rules
 
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
@@ -278,6 +283,8 @@ def fuse_apk_branches(
         or iac_tf_unenc_pub
     ):
         branches_active.append("iac_cicd")
+    if ml_pickle_global or ml_pickle_reduce or ml_gguf_ssti or ml_onnx_traversal or ml_safetensors_bad:
+        branches_active.append("ml_model")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -1297,6 +1304,60 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 41: killchain.ml.pickle_deserialization_rce (T1059, T1203)
+    if ml_pickle_global and ml_pickle_reduce:
+        corroborated.append(
+            {
+                "rule": "killchain.ml.pickle_deserialization_rce",
+                "severity": "high",
+                "message": "ML pickle artifact pairs dangerous global callable with REDUCE/NEWOBJ/BUILD execution gadget",
+                "evidence": {
+                    "mitre": ["T1059", "T1203"],
+                    "corroborated_branches": ["ml_model"],
+                    "trigger_rules": [
+                        "ml.pickle.dangerous_global_exec",
+                        "ml.pickle.reduce_or_build_gadget",
+                    ],
+                },
+            }
+        )
+
+    # Rule 42: killchain.ml.model_template_or_path_escape (T1195.002, T1059)
+    if (ml_gguf_ssti or ml_onnx_traversal or ml_safetensors_bad) and (
+        ml_pickle_global or secret_cred_leak or web_phish_url or iac_pipe_exec
+    ):
+        triggers = []
+        branches = ["ml_model"]
+        if ml_gguf_ssti:
+            triggers.append("ml.gguf.jinja_ssti_template")
+        if ml_onnx_traversal:
+            triggers.append("ml.onnx.external_data_path_traversal")
+        if ml_safetensors_bad:
+            triggers.append("ml.safetensors.malformed_or_polyglot_header")
+        if ml_pickle_global:
+            triggers.append("ml.pickle.dangerous_global_exec")
+        if secret_cred_leak:
+            triggers.append("secret.gitleaks.credential_leak")
+            branches.append("secrets")
+        if web_phish_url:
+            triggers.append("web.url.phishing_or_homograph")
+            branches.append("web_surface")
+        if iac_pipe_exec:
+            triggers.append("iac.container.remote_script_pipe_exec")
+            branches.append("iac_cicd")
+        corroborated.append(
+            {
+                "rule": "killchain.ml.model_template_or_path_escape",
+                "severity": "high",
+                "message": "ML model GGUF SSTI, ONNX path traversal, or safetensors polyglot corroborated by exec/secret/phishing/pipe-exec",
+                "evidence": {
+                    "mitre": ["T1195.002", "T1059"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -1413,6 +1474,9 @@ def _self_check() -> dict[str, Any]:
             {"rule": "iac.container.root_user_or_latest_tag", "severity": "medium", "message": "iac_root"},
             {"rule": "iac.tf.public_wildcard_ingress_or_iam", "severity": "high", "message": "tf_wild"},
             {"rule": "iac.tf.unencrypted_storage_or_public_acl", "severity": "high", "message": "tf_unenc"},
+            {"rule": "ml.pickle.dangerous_global_exec", "severity": "high", "message": "pkl_glob"},
+            {"rule": "ml.pickle.reduce_or_build_gadget", "severity": "high", "message": "pkl_red"},
+            {"rule": "ml.gguf.jinja_ssti_template", "severity": "high", "message": "gguf_ssti"},
         ]
     )
     expected = {
@@ -1456,9 +1520,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.iac.privileged_container_host_escape",
         "killchain.iac.public_cloud_data_exposure",
         "killchain.cicd.supply_chain_remote_dropper",
+        "killchain.ml.pickle_deserialization_rce",
+        "killchain.ml.model_template_or_path_escape",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 40 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 42 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

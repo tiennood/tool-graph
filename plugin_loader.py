@@ -109,7 +109,7 @@ CORE_NAMES = frozenset({
     "runtime_memory_unpacker.py", "native_unicorn_z3_deobf.py", "kernel_pcap_trace_analyzer.py",
     "vm_handler_devirt_analyzer.py", "concolic_c2_protocol_fuzzer.py", "cross_binary_cfg_fingerprint.py",
     "web_url_surface_analyzer.py", "ip_domain_recon_analyzer.py",
-    "iac_cicd_supplychain_analyzer.py",
+    "iac_cicd_supplychain_analyzer.py", "ml_model_supplychain_analyzer.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe

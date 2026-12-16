@@ -1166,6 +1166,11 @@ def main(argv: list[str]) -> int:
 
         return int(iac_cicd_supplychain_analyzer.main(rest))
 
+    if cmd == "ml-scan":
+        import ml_model_supplychain_analyzer  # noqa: PLC0415
+
+        return int(ml_model_supplychain_analyzer.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 
