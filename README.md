@@ -164,10 +164,13 @@ python entrypoint.py synth-sigma ./envelope.json --out ./synthesized.yml
 python entrypoint.py shapley-verdict ./envelope.json
 python entrypoint.py oci-bundle ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --artifact ./sample.exe --out ./cosign_bundle.json
 
-# Schedule triage queues via exact Smith's Rule (SEPT) or EDF & maintain a hash-chained transparency log
+# Schedule triage queues (SEPT/EDF), verify RFC 6962 transparency-log consistency (7.4 us), K8s AdmissionReview v1 & GitHub PR gate
 python entrypoint.py schedule-triage ./samples/* --policy sept --workers 4
 python entrypoint.py tlog-append ./verdict_cert.json
 python entrypoint.py tlog-verify
+python entrypoint.py tlog-consistency --first-size 5 --second-size 12
+python entrypoint.py k8s-admission ./admission_review.json --policy ./policy.toml --verify-pub ./keys/rewb_ed25519_public.pem
+python entrypoint.py pr-comment ./envelope.json --diff ./corpus_diff.json --out ./pr_comment.md
 
 # Compute exact non-dominated Budget/Coverage Pareto frontier (< 5 ms, symbolic)
 python entrypoint.py pareto ./sample.exe

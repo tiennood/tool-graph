@@ -821,6 +821,21 @@ def main(argv: list[str]) -> int:
 
         return int(oci_cosign_bundle.main(rest))
 
+    if cmd == "tlog-consistency":
+        import merkle_log_consistency  # noqa: PLC0415
+
+        return int(merkle_log_consistency.main(rest))
+
+    if cmd == "k8s-admission":
+        import k8s_admission_webhook  # noqa: PLC0415
+
+        return int(k8s_admission_webhook.main(rest))
+
+    if cmd == "pr-comment":
+        import github_sarif_pr_comment  # noqa: PLC0415
+
+        return int(github_sarif_pr_comment.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

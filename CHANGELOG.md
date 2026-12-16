@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-16
+
+### Added
+- **RFC 6962 Logarithmic Merkle Inclusion & Consistency Proofs (`merkle_log_consistency.py`)**: Pure-stdlib RFC 6962 §2.1 `O(log N)` inclusion and `SUBPROOF` consistency proof generator/verifier (`rewb.merkle_consistency.v1`, `7.4 µs` on 256-leaf trees, 153/153 inclusion + 153/153 consistency proofs verified, split-view equivocation rejected) integrated with `TransparencyLog` via CLI `tlog-consistency`.
+- **Kubernetes `admission.k8s.io/v1` Validating Admission Webhook (`k8s_admission_webhook.py`)**: Fail-closed `AdmissionReview` v1 evaluator across `Pod`/`Deployment`/`DaemonSet`/`StatefulSet`/`ReplicaSet`/`Job`/`CronJob` (`11.7 µs` verdict+policy / `101.6 µs` full Ed25519 OCI Cosign bundle + in-toto v1 verification) via CLI `k8s-admission`.
+- **GitHub Flavored Markdown PR Security Gate Renderer (`github_sarif_pr_comment.py`)**: Deterministic, PII-free, XSS/Markdown-escaped PR comment generator (`rewb.pr_report.v1`, `8.1 µs` clean / `0.55 ms` blocked PR) combining exact Shapley attribution, Counterfactual MHS remediation steps, and corpus regression diffs via CLI `pr-comment`.
+- **Verification**: `verify_wave30.py` added to `run_suite.py` (**56/56 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [1.7.0] - 2026-12-16
 
 ### Added
@@ -111,6 +119,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[1.8.0]: https://github.com/tiennood/tool-graph/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/tiennood/tool-graph/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/tiennood/tool-graph/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/tiennood/tool-graph/compare/v1.4.0...v1.5.0

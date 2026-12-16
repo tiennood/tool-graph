@@ -144,6 +144,8 @@ SUITE = [
     ("verify_wave28.py", []),
     # Wave 29 (v1.7.0): Exact Shapley Verdict Attribution, Sigstore v0.3 OCI Bundle, Daemon Admission Guard.
     ("verify_wave29.py", []),
+    # Wave 30 (v1.8.0): RFC 6962 Merkle Consistency Proofs, K8s AdmissionReview v1, GitHub PR Security Gate.
+    ("verify_wave30.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
