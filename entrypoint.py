@@ -1011,6 +1011,21 @@ def main(argv: list[str]) -> int:
 
         return int(supply_chain_trivy_syft.main(rest))
 
+    if cmd == "oci-scan":
+        import oci_container_layer_scanner  # noqa: PLC0415
+
+        return int(oci_container_layer_scanner.main(rest))
+
+    if cmd == "pkg-scan":
+        import package_ecosystem_deep_scanner  # noqa: PLC0415
+
+        return int(package_ecosystem_deep_scanner.main(rest))
+
+    if cmd == "scan-dir":
+        import workspace_sept_deep_scanner  # noqa: PLC0415
+
+        return int(workspace_sept_deep_scanner.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

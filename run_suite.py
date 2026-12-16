@@ -172,6 +172,8 @@ SUITE = [
     ("verify_wave42.py", []),
     # Wave 43 (v3.1.0): APKiD + Magika + Trivy/Syft/Quark External Deep Layers & 26/26 Z3 Proof.
     ("verify_wave43.py", []),
+    # Wave 44 (v3.2.0): OCI Container Layer Scanner, Ecosystem Package Deep Scanner, SEPT Workspace Scanner & 28/28 Z3 Proof.
+    ("verify_wave44.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

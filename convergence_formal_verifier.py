@@ -128,6 +128,15 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "apk_apkid_anti_analysis": b("apk_apkid_anti_analysis"),
         "magika_masquerade": b("magika_masquerade"),
         "static_native_hm": b("static_native_hm"),
+        # Wave 44: OCI container + package ecosystem supply-chain rules
+        "oci_root_user": b("oci_root_user"),
+        "oci_suid": b("oci_suid"),
+        "oci_tmp_exec": b("oci_tmp_exec"),
+        "oci_env_secret": b("oci_env_secret"),
+        "pkg_pth_exec": b("pkg_pth_exec"),
+        "pkg_ext_perms": b("pkg_ext_perms"),
+        "pkg_ext_obf_js": b("pkg_ext_obf_js"),
+        "pkg_nupkg_exec": b("pkg_nupkg_exec"),
     }
 
     iv = info_vars
@@ -266,6 +275,15 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["magika_masquerade"],
         tv["static_native_hm"],
     )
+    oci_privileged_secret_layer = z3.And(
+        tv["oci_root_user"],
+        z3.Or(tv["oci_suid"], tv["oci_tmp_exec"], tv["oci_env_secret"]),
+    )
+    pkg_supply_chain_backdoor = z3.Or(
+        tv["pkg_pth_exec"],
+        z3.And(tv["pkg_ext_perms"], tv["pkg_ext_obf_js"]),
+        z3.And(tv["pkg_nupkg_exec"], tv["magika_masquerade"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -294,6 +312,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.apk.rwx_native_payload": ("convergent_apk_fusion", "high", apk_rwx_native_payload),
         "killchain.apk.repackaged_hooked_mod": ("convergent_apk_fusion", "high", apk_repackaged_hooked_mod),
         "killchain.content.masqueraded_dropper": ("convergent_apk_fusion", "high", content_masqueraded_dropper),
+        "killchain.oci.privileged_secret_layer": ("convergent_apk_fusion", "high", oci_privileged_secret_layer),
+        "killchain.pkg.supply_chain_backdoor": ("convergent_apk_fusion", "high", pkg_supply_chain_backdoor),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

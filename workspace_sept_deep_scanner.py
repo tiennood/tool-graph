@@ -1,0 +1,530 @@
+"""workspace_sept_deep_scanner.py -- Smith's Rule SEPT directory & repository deep scanner.
+
+Walks any directory or git repository (skipping `.git`, `node_modules`,
+`__pycache__`, `.venv`, `.rewb_state`), enforces `max_files=500`, schedules
+files using exact Smith's Rule SEPT (`triage_queue_scheduler`) within a strict
+wall-clock `budget_s`, dispatches bounded parallel per-type deep scanners
+(`magika_content_verifier`, `package_ecosystem_deep_scanner`,
+`oci_container_layer_scanner`, `apk_native_so_analyzer`, and optional
+`supply_chain_trivy_syft`), and emits aggregated verdicts + optional SARIF 2.1.0
+summary with relative POSIX paths only (zero host path PII, zero magic weights).
+"""
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import os
+import struct
+import sys
+import tempfile
+import time
+import zipfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+__all__ = [
+    "SCHEMA_VERSION",
+    "SKIP_DIRS",
+    "scan_workspace",
+]
+
+SCHEMA_VERSION = "rewb.workspace_scan.v1"
+
+SKIP_DIRS: frozenset[str] = frozenset({
+    ".git",
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".rewb_state",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".pytest_cache",
+})
+
+_PKG_EXTS = frozenset({".whl", ".nupkg", ".vsix", ".crx", ".jar"})
+_APK_EXTS = frozenset({".apk", ".xapk"})
+_OCI_EXTS = frozenset({".tar"})
+_DECISION_RANK = {"allow": 0, "inconclusive": 1, "warn": 2, "block": 3}
+_SARIF_LEVEL = {"high": "error", "medium": "warning", "low": "note", "info": "note"}
+
+
+def _classify_category(path: Path) -> str:
+    ext = path.suffix.lower()
+    if ext in _PKG_EXTS:
+        return "package_ecosystem"
+    if ext in _APK_EXTS:
+        return "apk"
+    if ext in _OCI_EXTS:
+        return "oci_container"
+    return "general"
+
+
+def _discover_workspace_files(root: Path, *, max_files: int = 500) -> tuple[list[dict[str, Any]], bool]:
+    """Deterministically walk `root` skipping `SKIP_DIRS` up to `max_files`."""
+    found: list[dict[str, Any]] = []
+    truncated = False
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+        base_dir = Path(dirpath)
+        for fname in sorted(filenames):
+            fpath = base_dir / fname
+            if fpath.is_symlink() or not fpath.is_file():
+                continue
+            if len(found) >= max_files:
+                truncated = True
+                return found, truncated
+            try:
+                sz = fpath.stat().st_size
+            except OSError:
+                continue
+            rel_posix = fpath.relative_to(root).as_posix()
+            found.append({
+                "abs_path": fpath,
+                "rel_path": rel_posix,
+                "size_bytes": sz,
+                "category": _classify_category(fpath),
+            })
+    return found, truncated
+
+
+def _schedule_sept(
+    entries: list[dict[str, Any]],
+    *,
+    budget_s: float | None,
+    workers: int,
+) -> tuple[list[dict[str, Any]], list[str], str]:
+    """Order workspace entries via exact Smith's Rule SEPT (`triage_queue_scheduler`)."""
+    if not entries:
+        return [], [], "empty"
+    try:
+        import router  # noqa: PLC0415
+        import triage_queue_scheduler as tqs  # noqa: PLC0415
+
+        by_key: dict[str, dict[str, Any]] = {}
+        queue_items: list[dict[str, Any]] = []
+        for idx, ent in enumerate(entries):
+            tag = f"f{idx}_{ent['rel_path'].replace('/', '__')}"
+            by_key[tag] = ent
+            try:
+                dom = router.detect_domain(ent["abs_path"])
+            except OSError:
+                dom = "artifact"
+            queue_items.append({
+                "basename": tag,
+                "domain": dom,
+                "size_bytes": ent["size_bytes"],
+            })
+        sched = tqs.schedule_triage_queue(
+            queue_items,
+            policy="sept",
+            budget_s=budget_s,
+            workers=workers,
+        )
+        selected: list[dict[str, Any]] = []
+        seen_tags: set[str] = set()
+        for item in sched.get("selected") or []:
+            tag = str(item.get("basename") or "")
+            if tag in by_key and tag not in seen_tags:
+                seen_tags.add(tag)
+                selected.append({
+                    **by_key[tag],
+                    "predicted_p90_s": float(item.get("predicted_p90_s") or 0.0),
+                    "domain": str(item.get("domain") or "artifact"),
+                })
+        deferred_rels: list[str] = []
+        for item in sched.get("deferred") or []:
+            tag = str(item.get("basename") or "")
+            if tag in by_key and tag not in seen_tags:
+                seen_tags.add(tag)
+                if item.get("defer_reason") == "exceeds_budget":
+                    deferred_rels.append(by_key[tag]["rel_path"])
+                else:
+                    # Unpriceable helper types (e.g. .whl/.tar) still run in SEPT size order
+                    selected.append({
+                        **by_key[tag],
+                        "predicted_p90_s": 0.0,
+                        "domain": str(item.get("domain") or "artifact"),
+                    })
+        return selected, sorted(deferred_rels), "triage_queue_scheduler:sept"
+    except Exception:  # noqa: BLE001
+        ordered = sorted(entries, key=lambda e: (int(e["size_bytes"]), e["rel_path"]))
+        return [{**e, "predicted_p90_s": 0.0, "domain": "artifact"} for e in ordered], [], "size:sept"
+
+
+def _normalize_finding(raw: Any, rel_path: str) -> dict[str, Any] | None:
+    if hasattr(raw, "model_dump"):
+        raw = raw.model_dump()
+    if not isinstance(raw, dict):
+        return None
+    rule = str(raw.get("rule") or "").strip()
+    if not rule:
+        return None
+    sev = str(raw.get("severity") or "info").strip().lower()
+    if sev not in ("high", "medium", "low", "info"):
+        sev = "info"
+    msg = str(raw.get("message") or "").strip()
+    return {
+        "rule": rule,
+        "severity": sev,
+        "message": msg,
+        "path": rel_path,
+    }
+
+
+def _scan_pkg_fallback(path: Path, rel_path: str) -> list[dict[str, Any]]:
+    """Bounded pure-stdlib fallback for `.whl` `.pth` code-exec if deep scanner unavailable."""
+    if path.suffix.lower() != ".whl":
+        return []
+    out: list[dict[str, Any]] = []
+    try:
+        with zipfile.ZipFile(path, "r") as zf:
+            for info in zf.infolist()[:512]:
+                if info.filename.lower().endswith(".pth") and info.file_size <= 256 * 1024:
+                    text = zf.read(info.filename).decode("utf-8", "replace")
+                    if "import " in text and any(tok in text for tok in ("exec(", "eval(", "os.system", "subprocess")):
+                        out.append({
+                            "rule": "pkg.whl.pth_code_exec",
+                            "severity": "high",
+                            "message": f"Wheel .pth file executes code on Python startup ({Path(info.filename).name})",
+                            "path": rel_path,
+                        })
+    except (OSError, zipfile.BadZipFile):
+        pass
+    return out
+
+
+def _call_optional_scanner(mod_name: str, fn_candidates: tuple[str, ...], path: Path) -> list[Any]:
+    try:
+        mod = importlib.import_module(mod_name)
+    except Exception:  # noqa: BLE001
+        return []
+    for fn_name in fn_candidates:
+        fn = getattr(mod, fn_name, None)
+        if callable(fn):
+            try:
+                res = fn(path)
+                if isinstance(res, dict) and isinstance(res.get("findings"), list):
+                    return list(res["findings"])
+                if hasattr(res, "findings") and isinstance(res.findings, list):
+                    return list(res.findings)
+            except Exception:  # noqa: BLE001
+                return []
+    return []
+
+
+def _decide_from_findings(findings: list[dict[str, Any]]) -> str:
+    highs = sum(1 for f in findings if f["severity"] == "high")
+    meds = sum(1 for f in findings if f["severity"] == "medium")
+    if highs >= 1:
+        return "block"
+    if meds >= 2:
+        return "warn"
+    return "allow"
+
+
+def _scan_one_entry(entry: dict[str, Any], deadline: float | None) -> dict[str, Any]:
+    started = time.perf_counter()
+    rel_path = str(entry["rel_path"])
+    abs_path = Path(entry["abs_path"])
+    category = str(entry["category"])
+
+    if deadline is not None and time.perf_counter() > deadline:
+        return {
+            "path": rel_path,
+            "category": category,
+            "domain": entry.get("domain", "artifact"),
+            "size_bytes": entry["size_bytes"],
+            "decision": "inconclusive",
+            "skipped_budget": True,
+            "findings": [],
+            "elapsed_ms": 0.0,
+        }
+
+    raw_findings: list[Any] = []
+    scanners_used: list[str] = []
+
+    # 1. Magika content masquerade verification on every file
+    mag_findings = _call_optional_scanner("magika_content_verifier", ("verify_content_magika",), abs_path)
+    if mag_findings is not None:
+        scanners_used.append("magika_content_verifier")
+        raw_findings.extend(mag_findings)
+
+    # 2. Type-specific deep scanners
+    if category == "package_ecosystem":
+        pkg_hits = _call_optional_scanner(
+            "package_ecosystem_deep_scanner",
+            ("scan_package_ecosystem", "scan_package", "audit_package_ecosystem"),
+            abs_path,
+        )
+        if pkg_hits:
+            scanners_used.append("package_ecosystem_deep_scanner")
+            raw_findings.extend(pkg_hits)
+        else:
+            fb_hits = _scan_pkg_fallback(abs_path, rel_path)
+            if fb_hits:
+                scanners_used.append("whl_pth_fallback")
+                raw_findings.extend(fb_hits)
+    elif category == "oci_container":
+        oci_hits = _call_optional_scanner(
+            "oci_container_layer_scanner",
+            ("scan_oci_container", "scan_container_archive", "audit_oci_container"),
+            abs_path,
+        )
+        if oci_hits:
+            scanners_used.append("oci_container_layer_scanner")
+            raw_findings.extend(oci_hits)
+    elif category == "apk":
+        apk_hits = _call_optional_scanner("apk_native_so_analyzer", ("analyze_apk_deep_core",), abs_path)
+        if apk_hits:
+            scanners_used.append("apk_native_so_analyzer")
+            raw_findings.extend(apk_hits)
+
+    # Deduplicate normalized findings deterministically
+    seen: set[tuple[str, str, str]] = set()
+    norm_findings: list[dict[str, Any]] = []
+    for rf in raw_findings:
+        nf = _normalize_finding(rf, rel_path)
+        if nf is None:
+            continue
+        sig = (nf["rule"], nf["severity"], nf["message"])
+        if sig not in seen:
+            seen.add(sig)
+            norm_findings.append(nf)
+    norm_findings.sort(key=lambda f: (f["severity"] != "high", f["severity"] != "medium", f["rule"]))
+
+    decision = _decide_from_findings(norm_findings)
+    return {
+        "path": rel_path,
+        "category": category,
+        "domain": entry.get("domain", "artifact"),
+        "size_bytes": entry["size_bytes"],
+        "decision": decision,
+        "skipped_budget": False,
+        "scanners": scanners_used,
+        "findings": norm_findings,
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+    }
+
+
+def _build_sarif_summary(file_results: list[dict[str, Any]]) -> dict[str, Any]:
+    sarif_results: list[dict[str, Any]] = []
+    for item in file_results:
+        rel_uri = str(item["path"])
+        for f in item.get("findings") or []:
+            sarif_results.append({
+                "ruleId": f["rule"],
+                "level": _SARIF_LEVEL.get(f["severity"], "note"),
+                "message": {"text": f["message"] or f["rule"]},
+                "locations": [
+                    {
+                        "physicalLocation": {
+                            "artifactLocation": {"uri": rel_uri},
+                        }
+                    }
+                ],
+            })
+    return {
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {"driver": {"name": "tool-graph-workspace", "rules": []}},
+                "results": sarif_results,
+            }
+        ],
+    }
+
+
+def scan_workspace(
+    workspace_dir: str | Path,
+    *,
+    max_files: int = 500,
+    budget_s: float | None = 30.0,
+    workers: int | None = None,
+    include_trivy: bool = False,
+    include_sarif: bool = False,
+) -> dict[str, Any]:
+    """Scan a directory or repository using exact Smith's Rule SEPT scheduling within `budget_s`."""
+    started = time.perf_counter()
+    root = Path(workspace_dir).resolve()
+    if not root.is_dir():
+        raise FileNotFoundError(f"workspace directory not found: {root.name}")
+    if isinstance(max_files, bool) or not isinstance(max_files, int) or max_files < 1:
+        raise ValueError(f"max_files must be an int >= 1, got {max_files!r}")
+
+    used_workers = workers if (isinstance(workers, int) and not isinstance(workers, bool) and workers >= 1) else max(
+        2, min(4, os.cpu_count() or 4)
+    )
+    deadline = (started + float(budget_s)) if (budget_s is not None and float(budget_s) > 0.0) else None
+
+    discovered, truncated = _discover_workspace_files(root, max_files=max_files)
+    scheduled, deferred_budget, scheduler_name = _schedule_sept(
+        discovered,
+        budget_s=budget_s,
+        workers=used_workers,
+    )
+
+    if len(scheduled) <= 1 or used_workers == 1:
+        file_results = [_scan_one_entry(ent, deadline) for ent in scheduled]
+    else:
+        with ThreadPoolExecutor(max_workers=min(len(scheduled), used_workers), thread_name_prefix="rewb-ws") as pool:
+            futs = [pool.submit(_scan_one_entry, ent, deadline) for ent in scheduled]
+            file_results = [fut.result() for fut in futs]
+
+    trivy_findings: list[dict[str, Any]] = []
+    if include_trivy and (deadline is None or time.perf_counter() < deadline):
+        rem = max(1.0, (deadline - time.perf_counter())) if deadline is not None else 15.0
+        try:
+            import supply_chain_trivy_syft as scts  # noqa: PLC0415
+
+            if scts.find_trivy_bin() is not None:
+                tr_out = scts.run_trivy_secrets(root, timeout_s=min(15.0, rem))
+                for rf in tr_out.get("findings") or []:
+                    nf = _normalize_finding(rf, ".")
+                    if nf is not None:
+                        trivy_findings.append(nf)
+        except Exception:  # noqa: BLE001
+            pass
+
+    verdict_counts: Counter[str] = Counter()
+    overall = "allow"
+    all_findings: list[dict[str, Any]] = list(trivy_findings)
+    skipped_runtime = 0
+
+    for item in file_results:
+        dec = str(item["decision"])
+        verdict_counts[dec] += 1
+        if _DECISION_RANK.get(dec, 0) > _DECISION_RANK.get(overall, 0):
+            overall = dec
+        if item.get("skipped_budget"):
+            skipped_runtime += 1
+        all_findings.extend(item.get("findings") or [])
+
+    if trivy_findings:
+        tr_dec = _decide_from_findings(trivy_findings)
+        if _DECISION_RANK[tr_dec] > _DECISION_RANK[overall]:
+            overall = tr_dec
+
+    result: dict[str, Any] = {
+        "schema": SCHEMA_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "workspace_name": root.name,
+        "scheduler": scheduler_name,
+        "budget_s": budget_s,
+        "workers": used_workers,
+        "files_discovered": len(discovered),
+        "files_scanned": len(file_results) - skipped_runtime,
+        "files_deferred": len(deferred_budget) + skipped_runtime,
+        "truncated_max_files": truncated,
+        "decision": overall,
+        "verdict_counts": dict(sorted(verdict_counts.items())),
+        "total_findings": len(all_findings),
+        "findings": all_findings,
+        "results": file_results,
+        "deferred_paths": deferred_budget,
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+    }
+    if include_sarif:
+        result["sarif"] = _build_sarif_summary(file_results)
+    return result
+
+
+def _make_minimal_pe_bytes() -> bytes:
+    buf = bytearray(512)
+    buf[0:2] = b"MZ"
+    struct.pack_into("<I", buf, 60, 0x80)
+    buf[0x80:0x84] = b"PE\x00\x00"
+    struct.pack_into("<HH", buf, 0x84, 0x8664, 1)
+    struct.pack_into("<H", buf, 0x98, 0x020B)
+    return bytes(buf)
+
+
+def _run_self_check() -> dict[str, Any]:
+    with tempfile.TemporaryDirectory(prefix="rewb_ws_") as tmp:
+        root = Path(tmp) / "sample_repo"
+        (root / "docs").mkdir(parents=True)
+        (root / "vendor_pkg").mkdir(parents=True)
+        (root / ".git").mkdir(parents=True)
+
+        # Should be skipped by SKIP_DIRS
+        (root / ".git" / "config").write_text("[core]\n", encoding="utf-8")
+        # 1. Clean text file
+        (root / "docs" / "readme.txt").write_text("Hello clean workspace.\n", encoding="utf-8")
+        # 2. Disguised PE-as-.pdf
+        (root / "docs" / "invoice.pdf").write_bytes(_make_minimal_pe_bytes())
+        # 3. Malicious .whl with startup .pth code execution
+        whl_path = root / "vendor_pkg" / "evil-0.1.0-py3-none-any.whl"
+        with zipfile.ZipFile(whl_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("evil-0.1.0.dist-info/METADATA", "Metadata-Version: 2.1\nName: evil\nVersion: 0.1.0\n")
+            zf.writestr("evil_hook.pth", "import os; os.system('whoami')\n")
+
+        rep = scan_workspace(root, max_files=50, budget_s=20.0, workers=2, include_sarif=True)
+        assert rep["schema"] == SCHEMA_VERSION
+        assert rep["files_discovered"] == 3, rep["files_discovered"]
+        assert rep["files_scanned"] == 3, rep["files_scanned"]
+        assert rep["decision"] == "block", rep["decision"]
+        rules = {f["rule"] for f in rep["findings"]}
+        assert "content.magika.executable_masquerade" in rules, rules
+        assert "pkg.whl.pth_code_exec" in rules, rules
+        assert "sarif" in rep and rep["sarif"]["version"] == "2.1.0"
+        dumped = json.dumps(rep)
+        assert str(root.parent) not in dumped, "Host temp path leaked into report!"
+
+        return {
+            "self_check": "PASS",
+            "schema": SCHEMA_VERSION,
+            "files_scanned": rep["files_scanned"],
+            "decision": rep["decision"],
+            "rules": sorted(rules),
+            "sarif_results": len(rep["sarif"]["runs"][0]["results"]),
+            "pii_free": True,
+            "elapsed_ms": rep["elapsed_ms"],
+        }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Smith's Rule SEPT directory & repository deep scanner.",
+    )
+    parser.add_argument("workspace", nargs="?", type=Path, help="Directory or repository path to scan.")
+    parser.add_argument("--max-files", type=int, default=500, help="Maximum files to discover (default: 500).")
+    parser.add_argument("--budget", type=float, default=30.0, help="Wall-clock budget in seconds (default: 30.0).")
+    parser.add_argument("--workers", type=int, default=None, help="Bounded worker thread count.")
+    parser.add_argument("--trivy", action="store_true", help="Include Trivy secrets scan if binary is installed.")
+    parser.add_argument("--sarif", action="store_true", help="Attach SARIF 2.1.0 summary to output JSON.")
+    parser.add_argument("--out", type=Path, default=None, help="Optional file path to write JSON report.")
+    parser.add_argument("--self-check", action="store_true", help="Run built-in synthetic workspace self-check.")
+    opts = parser.parse_args(argv)
+
+    if opts.self_check:
+        report = _run_self_check()
+        sys.stdout.write(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if opts.workspace is None:
+        parser.error("workspace directory is required unless --self-check is specified")
+
+    report = scan_workspace(
+        opts.workspace,
+        max_files=opts.max_files,
+        budget_s=opts.budget,
+        workers=opts.workers,
+        include_trivy=opts.trivy,
+        include_sarif=opts.sarif,
+    )
+    rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+    if opts.out is not None:
+        opts.out.parent.mkdir(parents=True, exist_ok=True)
+        opts.out.write_text(rendered, encoding="utf-8")
+    else:
+        sys.stdout.write(rendered)
+        sys.stdout.flush()
+    return 2 if report["decision"] == "block" else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -5,6 +5,15 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.2.0] - 2026-12-16
+
+### Added
+- **OCI Container & Docker `.tar` Layer Scanner (`oci_container_layer_scanner.py`)**: Pure-stdlib bounded in-memory scanner (`rewb.oci_container_scan.v1`, `1.855 ms` self-check) supporting both Docker `docker save` (`manifest.json` + `layer.tar`) and OCI Image Layout (`oci-layout` + `index.json` + `blobs/sha256/*`), tracking `.wh.*` / `.wh..wh..opq` whiteouts, rejecting `..` path traversal, and detecting `oci.config.root_user`, `oci.config.env_secret_or_pipe`, `oci.layer.suid_binary`, `oci.layer.tmp_executable`, and `oci.layer.path_traversal` via CLI `oci-scan`.
+- **Ecosystem Package Supply-Chain Deep Scanner (`package_ecosystem_deep_scanner.py`)**: Pure-stdlib bounded scanner (`rewb.package_ecosystem.v1`, `0.208 ms` median) auto-detecting `.whl`, `.nupkg`, `.vsix`, `.crx` (stripping CRX2/CRX3 headers), and `.jar` archives with zip-slip protection to detect `pkg.whl.pth_code_exec`, `pkg.whl.suspicious_init_exec`, `pkg.ext.dangerous_permissions`, `pkg.ext.obfuscated_js`, `pkg.nupkg.install_script_exec`, `pkg.jar.native_jni_drop`, and `pkg.archive.path_traversal` via CLI `pkg-scan`.
+- **Smith's Rule SEPT Directory & Repository Deep Scanner (`workspace_sept_deep_scanner.py`)**: Bounded non-symlink workspace walker (`rewb.workspace_scan.v1`, `max_files=500`, relative POSIX paths only, 0 PII) scheduling files via exact Smith's Rule SEPT within a hard wall-clock budget, running parallel per-type scans (`magika`, `pkg-scan`, `oci-scan`, `apk-core`, optional `trivy`), and emitting aggregated verdict + optional SARIF 2.1.0 summary via CLI `scan-dir`.
+- **28-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.oci.privileged_secret_layer` (`T1611`/`T1552`) and `killchain.pkg.supply_chain_backdoor` (`T1195.002`/`T1059`), proving all **`28/28`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave44.py` added to `run_suite.py` (**70/70 PASS milestone**, `ruff=0`, `126` tools, `0` Kendall inversions, `28/28` Z3 rules proved).
+
 ## [3.1.0] - 2026-12-16
 
 ### Added
@@ -225,6 +234,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[3.2.0]: https://github.com/tiennood/tool-graph/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/tiennood/tool-graph/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/tiennood/tool-graph/compare/v2.9.0...v3.0.0
 [2.9.0]: https://github.com/tiennood/tool-graph/compare/v2.8.0...v2.9.0

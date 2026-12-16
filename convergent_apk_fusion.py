@@ -129,6 +129,16 @@ def fuse_apk_branches(
         for f in upstream
     )
 
+    oci_root_user = "oci.config.root_user" in rules
+    oci_suid = "oci.layer.suid_binary" in rules
+    oci_tmp_exec = "oci.layer.tmp_executable" in rules
+    oci_env_secret = "oci.config.env_secret_or_pipe" in rules
+
+    pkg_pth_exec = "pkg.whl.pth_code_exec" in rules
+    pkg_ext_perms = "pkg.ext.dangerous_permissions" in rules
+    pkg_ext_obf_js = "pkg.ext.obfuscated_js" in rules
+    pkg_nupkg_exec = "pkg.nupkg.install_script_exec" in rules
+
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
         branches_active.append("manifest")
@@ -144,6 +154,10 @@ def fuse_apk_branches(
         branches_active.append("apkid")
     if magika_masquerade:
         branches_active.append("magika")
+    if oci_root_user or oci_suid or oci_tmp_exec or oci_env_secret:
+        branches_active.append("oci")
+    if pkg_pth_exec or pkg_ext_perms or pkg_ext_obf_js or pkg_nupkg_exec:
+        branches_active.append("package")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -305,6 +319,52 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 7: killchain.oci.privileged_secret_layer (T1611, T1552)
+    if oci_root_user and (oci_suid or oci_tmp_exec or oci_env_secret):
+        triggers = ["oci.config.root_user"]
+        if oci_suid:
+            triggers.append("oci.layer.suid_binary")
+        if oci_tmp_exec:
+            triggers.append("oci.layer.tmp_executable")
+        if oci_env_secret:
+            triggers.append("oci.config.env_secret_or_pipe")
+        corroborated.append(
+            {
+                "rule": "killchain.oci.privileged_secret_layer",
+                "severity": "high",
+                "message": "Root OCI container corroborated by SUID binary, /tmp executable, or env secret/pipe",
+                "evidence": {
+                    "mitre": ["T1611", "T1552"],
+                    "corroborated_branches": ["oci"],
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 8: killchain.pkg.supply_chain_backdoor (T1195.002, T1059)
+    if pkg_pth_exec or (pkg_ext_perms and pkg_ext_obf_js) or (pkg_nupkg_exec and magika_masquerade):
+        triggers = []
+        branches = ["package"]
+        if pkg_pth_exec:
+            triggers.append("pkg.whl.pth_code_exec")
+        if pkg_ext_perms and pkg_ext_obf_js:
+            triggers.extend(["pkg.ext.dangerous_permissions", "pkg.ext.obfuscated_js"])
+        if pkg_nupkg_exec and magika_masquerade:
+            triggers.extend(["pkg.nupkg.install_script_exec", "content.magika.executable_masquerade"])
+            branches.append("magika")
+        corroborated.append(
+            {
+                "rule": "killchain.pkg.supply_chain_backdoor",
+                "severity": "high",
+                "message": "Package supply-chain backdoor via .pth auto-exec, over-privileged obfuscated extension, or masqueraded install script",
+                "evidence": {
+                    "mitre": ["T1195.002", "T1059"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(set(triggers)),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -371,6 +431,9 @@ def _self_check() -> dict[str, Any]:
             {"rule": "apk.native.yara_match", "severity": "high", "message": "yara"},
             {"rule": "apk.apkid.repackaged_compiler", "severity": "medium", "message": "apkid"},
             {"rule": "content.magika.executable_masquerade", "severity": "high", "message": "magika"},
+            {"rule": "oci.config.root_user", "severity": "medium", "message": "root"},
+            {"rule": "oci.layer.suid_binary", "severity": "high", "message": "suid"},
+            {"rule": "pkg.whl.pth_code_exec", "severity": "high", "message": "pth"},
         ]
     )
     expected = {
@@ -380,9 +443,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.apk.rwx_native_payload",
         "killchain.apk.repackaged_hooked_mod",
         "killchain.content.masqueraded_dropper",
+        "killchain.oci.privileged_secret_layer",
+        "killchain.pkg.supply_chain_backdoor",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 6 APK/content killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 8 APK/content/OCI/pkg killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,
