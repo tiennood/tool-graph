@@ -96,6 +96,8 @@ def _ask(query: str, path: Path) -> dict:
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     real_apk = len(sys.argv) > 3 and Path(sys.argv[3]).is_file()
     with tempfile.TemporaryDirectory(prefix="verify_router_") as tmp:
         clean, so, apk, pdf = _ensure_fixtures(Path(tmp), sys.argv[1:])

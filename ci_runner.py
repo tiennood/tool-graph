@@ -121,6 +121,8 @@ def run_one_check(
         sdir.mkdir(parents=True, exist_ok=True)
         env["REWB_LATENCY_LEDGER"] = str(ledger)
         env["REWB_STATE_DIR"] = str(sdir)
+        env["PYTHONUTF8"] = "1"
+        env["PYTHONIOENCODING"] = "utf-8"
         try:
             proc = subprocess.run(
                 [sys.executable, str(path)],
