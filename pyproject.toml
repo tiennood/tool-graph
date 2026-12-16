@@ -64,6 +64,7 @@ native = [
     "dnfile>=0.18.0",
     "minidump>=0.0.24",
     "pyelftools>=0.31",
+    "pefile>=2023.2.7",
     "watchdog>=4.0.0",
 ]
 crypto = [
@@ -85,6 +86,8 @@ dev = [
     "ruff>=0.9.0",
     "pytest>=8.0.0",
     "pytest-xdist>=3.6.0",
+    "pyyaml>=6.0.0",
+    "hypothesis>=6.100.0",
 ]
 all = [
     "tool-graph[native,crypto,office,mobile]",
