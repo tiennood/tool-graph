@@ -35,6 +35,7 @@ import universal_artifact_router as uar
 __all__ = [
     "SCHEMA_VERSION",
     "evaluate_capture_dir",
+    "evaluate_edr_event",
     "evaluate_inline_payload",
     "evaluate_k8s_admission_review",
     "handle_icap_request",
@@ -502,6 +503,188 @@ def _detect_capture_source(root: Path) -> str:
     return "generic_capture_dir"
 
 
+def _parse_capture_report_summary(root: Path, source_format: str) -> dict[str, Any]:
+    """Extract sanitized summary metadata from PE-sieve/HollowsHunter or CAPE report JSON."""
+    summary: dict[str, Any] = {}
+    if source_format == "pe_sieve_or_hollows_hunter":
+        for name in ("dump_report.json", "scan_report.json"):
+            rp = root / name
+            if rp.is_file():
+                try:
+                    doc = json.loads(rp.read_text(encoding="utf-8", errors="replace"))
+                    if isinstance(doc, dict):
+                        for k in ("pid", "implanted_pe", "replaced", "hooked", "dumped", "total_dumped"):
+                            if k in doc:
+                                summary[k] = doc[k]
+                        scanned = doc.get("scanned")
+                        if isinstance(scanned, dict):
+                            summary["scanned_total"] = scanned.get("total")
+                            summary["scanned_suspicious"] = scanned.get("suspicious")
+                except (OSError, ValueError):
+                    pass
+    elif source_format == "cape_or_cuckoo_sandbox":
+        rp = root / "report.json"
+        if rp.is_file():
+            try:
+                doc = json.loads(rp.read_text(encoding="utf-8", errors="replace"))
+                if isinstance(doc, dict):
+                    info = doc.get("info") if isinstance(doc.get("info"), dict) else {}
+                    if "score" in info:
+                        summary["sandbox_score"] = info["score"]
+                    sigs = doc.get("signatures")
+                    if isinstance(sigs, list):
+                        summary["signature_names"] = [
+                            str(s.get("name")) for s in sigs[:12] if isinstance(s, dict) and s.get("name")
+                        ]
+            except (OSError, ValueError):
+                pass
+    return summary
+
+
+# ---------------------------------------------------------------------------
+# 4. Pre-Exec / EDR Event Consumer (Falco / Tetragon / Wazuh)
+# ---------------------------------------------------------------------------
+
+
+def _parse_edr_event(event: dict[str, Any]) -> dict[str, Any]:
+    """Normalize Falco, Tetragon, or Wazuh process-execution JSON into a common record."""
+    if not isinstance(event, dict):
+        raise ValueError("EDR event must be a JSON object")
+
+    # Tetragon: {"process_exec": {"process": {"binary": "...", "pid": 123, ...}, "parent": {...}}}
+    if isinstance(event.get("process_exec"), dict):
+        pe = event["process_exec"]
+        proc = pe.get("process") if isinstance(pe.get("process"), dict) else {}
+        parent = pe.get("parent") if isinstance(pe.get("parent"), dict) else {}
+        return {
+            "source_engine": "tetragon",
+            "binary_path": str(proc.get("binary") or ""),
+            "pid": proc.get("pid"),
+            "parent_binary": str(parent.get("binary") or ""),
+            "rule_name": str(pe.get("policy_name") or "tetragon.process_exec"),
+        }
+
+    # Falco: {"rule": "...", "output_fields": {"proc.exepath": "...", "proc.pid": 123, "proc.pname": "..."}}
+    if isinstance(event.get("output_fields"), dict):
+        of = event["output_fields"]
+        return {
+            "source_engine": "falco",
+            "binary_path": str(of.get("proc.exepath") or of.get("fd.name") or ""),
+            "pid": of.get("proc.pid"),
+            "parent_binary": str(of.get("proc.pname") or ""),
+            "rule_name": str(event.get("rule") or "falco.event"),
+        }
+
+    # Wazuh: {"rule": {"id": "..."}, "data": {"win": {"eventdata": {"image": "..."}}}} or syscheck.path
+    if isinstance(event.get("rule"), dict) or isinstance(event.get("syscheck"), dict):
+        data = event.get("data") if isinstance(event.get("data"), dict) else {}
+        win = data.get("win") if isinstance(data.get("win"), dict) else {}
+        evd = win.get("eventdata") if isinstance(win.get("eventdata"), dict) else {}
+        sc = event.get("syscheck") if isinstance(event.get("syscheck"), dict) else {}
+        rule_obj = event.get("rule") if isinstance(event.get("rule"), dict) else {}
+        return {
+            "source_engine": "wazuh",
+            "binary_path": str(evd.get("image") or sc.get("path") or data.get("path") or ""),
+            "pid": evd.get("processId"),
+            "parent_binary": str(evd.get("parentImage") or ""),
+            "rule_name": str(rule_obj.get("description") or rule_obj.get("id") or "wazuh.alert"),
+        }
+
+    # Generic fallback: {"binary": "..." / "path": "..."}
+    return {
+        "source_engine": str(event.get("source") or "generic_edr"),
+        "binary_path": str(event.get("binary") or event.get("path") or event.get("target") or ""),
+        "pid": event.get("pid"),
+        "parent_binary": str(event.get("parent") or ""),
+        "rule_name": str(event.get("rule") or "edr.event"),
+    }
+
+
+def evaluate_edr_event(
+    event: dict[str, Any],
+    *,
+    budget_s: float = 10.0,
+    fail_closed: bool = False,
+    block_on_warn: bool = False,
+) -> dict[str, Any]:
+    """Evaluate a Falco / Tetragon / Wazuh process-exec event via toolgraph-sec."""
+    started = time.perf_counter()
+    parsed = _parse_edr_event(event)
+    raw_path = parsed["binary_path"].strip()
+    safe_bin = _safe_filename(raw_path, "unknown_binary")
+    safe_parent = _safe_filename(parsed["parent_binary"], "") if parsed["parent_binary"] else ""
+
+    path_accessible = bool(raw_path) and Path(raw_path).is_file()
+    decision = "allow"
+    reasons: list[str] = []
+    findings: list[dict[str, Any]] = []
+    errored = False
+    error_note = ""
+
+    if path_accessible:
+        try:
+            scan_out = uar.auto_deep_scan(raw_path, budget_s=float(budget_s))
+            decision, reasons = _verdict_decision(scan_out)
+            raw_findings = scan_out.get("findings")
+            if isinstance(raw_findings, dict):
+                raw_findings = raw_findings.get("items") or []
+            findings = [
+                models.normalize_finding(f, f"edr:{parsed['source_engine']}").model_dump()
+                for f in (raw_findings or [])
+                if isinstance(f, (dict, models.Finding))
+            ]
+        except Exception as exc:  # noqa: BLE001
+            errored = True
+            error_note = f"{type(exc).__name__}: {exc}"
+
+    allowed = _enforce_policy(
+        decision,
+        fail_closed=fail_closed,
+        block_on_warn=block_on_warn,
+        errored=errored,
+    )
+    recommended = "kill_and_quarantine" if not allowed else ("alert" if decision == "warn" else "allow")
+    elapsed_ms = round((time.perf_counter() - started) * 1000.0, 3)
+
+    envelope = models.normalize_verdict_envelope({
+        "route": {
+            "target": safe_bin,
+            "kind": "edr_event",
+            "source_engine": parsed["source_engine"],
+        },
+        "findings": findings,
+        "verdict": {
+            "decision": "error" if errored else decision,
+            "reasons": reasons[:16],
+            "severity_counts": {
+                "high": sum(1 for f in findings if f.get("severity") == "high"),
+                "medium": sum(1 for f in findings if f.get("severity") == "medium"),
+                "low": sum(1 for f in findings if f.get("severity") == "low"),
+                "info": sum(1 for f in findings if f.get("severity") == "info"),
+            },
+        },
+        "execution": {
+            "elapsed_s": round(elapsed_ms / 1000.0, 4),
+            "timestamp_utc": _utc_now(),
+            "path_accessible": path_accessible,
+        },
+    })
+    envelope["edr_meta"] = {
+        "schema_version": SCHEMA_VERSION,
+        "source_engine": parsed["source_engine"],
+        "rule_name": parsed["rule_name"],
+        "pid": parsed["pid"],
+        "binary": safe_bin,
+        "parent_binary": safe_parent,
+        "path_accessible": path_accessible,
+        "allowed": allowed,
+        "recommended_action": recommended,
+        "elapsed_ms": elapsed_ms,
+        **({"error": error_note} if errored else {}),
+    }
+    return envelope
+
+
 def evaluate_capture_dir(
     capture_dir: str | Path,
     *,
@@ -596,6 +779,7 @@ def evaluate_capture_dir(
     envelope["capture_meta"] = {
         "schema_version": SCHEMA_VERSION,
         "source_format": source_format,
+        "report_summary": _parse_capture_report_summary(root, source_format),
         "files_scanned": len(scanned_items),
         "unique_sha256": len(seen_sha),
         "blocked_files": blocked_files,

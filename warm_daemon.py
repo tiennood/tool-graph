@@ -1157,6 +1157,23 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if self.path == "/v1/edr/event":
+            try:
+                import enforcement_adapters  # noqa: PLC0415
+
+                with self.server.scan_lock:
+                    out = enforcement_adapters.evaluate_edr_event(
+                        body,
+                        budget_s=float(body.get("budget_s", 10.0)),
+                        fail_closed=bool(body.get("fail_closed", False)),
+                        block_on_warn=bool(body.get("block_on_warn", False)),
+                    )
+                self._send_json(200, out)
+            except (TypeError, ValueError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
 

@@ -199,12 +199,64 @@ def main() -> int:
             (cap_dir / "clean_icon.svg").write_bytes(clean_svg)
             r_cap = _post_json(f"{base}/v1/capture/triage", {"capture_dir": str(cap_dir)}, httpd.auth_token)
             assert r_cap["capture_meta"]["source_format"] == "pe_sieve_or_hollows_hunter"
+            assert r_cap["capture_meta"]["report_summary"].get("pid") == 4242
+            assert r_cap["capture_meta"]["report_summary"].get("implanted_pe") == 1
             assert r_cap["capture_meta"]["unique_sha256"] == 2
             assert r_cap["verdict"]["decision"] == "block"
             sarif = sse.to_sarif(r_cap)
             assert sarif["version"] == "2.1.0" and len(sarif["runs"][0]["results"]) >= 1
             _assert_no_pii(r_cap)
             _assert_no_pii(sarif)
+
+            # --- T1 Pre-Exec / EDR Event Consumer (Falco, Tetragon, Wazuh) over real HTTP ---
+            bad_file = cap_dir / "00007ff60000.pdf"
+            clean_file = cap_dir / "clean_icon.svg"
+
+            falco_ev = {
+                "rule": "Suspicious Process Exec",
+                "output_fields": {"proc.exepath": str(bad_file), "proc.pid": 7711, "proc.pname": "cmd.exe"},
+            }
+            r_falco = _post_json(f"{base}/v1/edr/event", falco_ev, httpd.auth_token)
+            assert r_falco["edr_meta"]["source_engine"] == "falco"
+            assert r_falco["edr_meta"]["pid"] == 7711
+            assert r_falco["edr_meta"]["allowed"] is False
+            assert r_falco["edr_meta"]["recommended_action"] == "kill_and_quarantine"
+            _assert_no_pii(r_falco)
+
+            tetra_ev = {
+                "process_exec": {
+                    "process": {"binary": str(clean_file), "pid": 8822},
+                    "parent": {"binary": "/usr/bin/bash"},
+                }
+            }
+            r_tetra = _post_json(f"{base}/v1/edr/event", tetra_ev, httpd.auth_token)
+            assert r_tetra["edr_meta"]["source_engine"] == "tetragon"
+            assert r_tetra["edr_meta"]["allowed"] is True
+            assert r_tetra["edr_meta"]["recommended_action"] == "allow"
+            _assert_no_pii(r_tetra)
+
+            wazuh_ev = {
+                "rule": {"id": "100101", "description": "Sysmon Process Create"},
+                "data": {"win": {"eventdata": {"image": str(bad_file), "processId": "9933"}}},
+            }
+            r_wazuh = _post_json(f"{base}/v1/edr/event", wazuh_ev, httpd.auth_token)
+            assert r_wazuh["edr_meta"]["source_engine"] == "wazuh"
+            assert r_wazuh["edr_meta"]["allowed"] is False
+            _assert_no_pii(r_wazuh)
+
+            # --- T3 CAPE Sandbox capture-dir report.json summary ---
+            cape_dir = cap_dir / "cape_run"
+            (cape_dir / "dropped").mkdir(parents=True)
+            (cape_dir / "report.json").write_text(
+                json.dumps({"info": {"score": 8.4}, "signatures": [{"name": "allocates_rwx"}]}),
+                encoding="utf-8",
+            )
+            (cape_dir / "dropped" / "stage2.svg").write_bytes(xss_svg)
+            r_cape = _post_json(f"{base}/v1/capture/triage", {"capture_dir": str(cape_dir)}, httpd.auth_token)
+            assert r_cape["capture_meta"]["source_format"] == "cape_or_cuckoo_sandbox"
+            assert r_cape["capture_meta"]["report_summary"].get("sandbox_score") == 8.4
+            assert r_cape["verdict"]["decision"] == "block"
+            _assert_no_pii(r_cape)
 
         # --- Fail-open vs Fail-closed policy check ---
         assert ea._enforce_policy("warn", fail_closed=False, block_on_warn=False) is True
