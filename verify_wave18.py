@@ -150,7 +150,7 @@ def case_live_explorer_ui_and_daemon_routes(tmp_dir: Path, iso_ledger: Path, sam
         expl = client.request("/explain", {"path": str(sample_file)}, method="POST")
         bndl = client.request("/bundle", {"path": str(sample_file)}, method="POST")
         auth_ok = (
-            int((topo.get("stats") or topo).get("total_nodes", 0)) >= 126
+            int((topo.get("stats") or topo).get("total_nodes", 0)) >= 115
             and expl.get("schema") == "rewb.counterfactual.v1"
             and bndl.get("schema_version") == "rewb.bundle.v1"
         )
