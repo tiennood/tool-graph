@@ -1095,6 +1095,68 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if self.path == "/v1/k8s/validate":
+            try:
+                import enforcement_adapters  # noqa: PLC0415
+
+                with self.server.scan_lock:
+                    out = enforcement_adapters.evaluate_k8s_admission_review(
+                        body,
+                        budget_s=float(body.get("budget_s", 10.0)),
+                        fail_closed=bool(body.get("fail_closed", False)),
+                        block_on_warn=bool(body.get("block_on_warn", False)),
+                    )
+                self._send_json(200, out)
+            except (TypeError, ValueError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/v1/proxy/scan":
+            try:
+                import base64 as _b64  # noqa: PLC0415
+
+                import enforcement_adapters  # noqa: PLC0415
+
+                raw_b64 = body.get("content_b64")
+                if not isinstance(raw_b64, str):
+                    self._send_json(400, {"error": "missing required 'content_b64' string"})
+                    return
+                payload = _b64.b64decode(raw_b64, validate=True)
+                with self.server.scan_lock:
+                    out = enforcement_adapters.evaluate_inline_payload(
+                        payload,
+                        filename=str(body.get("filename") or "payload.bin"),
+                        budget_s=float(body.get("budget_s", 10.0)),
+                        fail_closed=bool(body.get("fail_closed", False)),
+                        block_on_warn=bool(body.get("block_on_warn", False)),
+                    )
+                self._send_json(200, out)
+            except (TypeError, ValueError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/v1/capture/triage":
+            try:
+                import enforcement_adapters  # noqa: PLC0415
+
+                cdir = body.get("capture_dir") or body.get("path")
+                if not isinstance(cdir, str) or not cdir.strip():
+                    self._send_json(400, {"error": "missing required 'capture_dir' string"})
+                    return
+                with self.server.scan_lock:
+                    out = enforcement_adapters.evaluate_capture_dir(
+                        cdir.strip(),
+                        budget_s=float(body.get("budget_s", 15.0)),
+                        max_files=int(body.get("max_files", 32)),
+                    )
+                self._send_json(200, out)
+            except (TypeError, ValueError, FileNotFoundError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
 

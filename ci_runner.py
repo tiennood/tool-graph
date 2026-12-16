@@ -86,6 +86,7 @@ CI_CHECKS: list[str] = [
     "verify_wave66.py",
     "verify_wave67.py",
     "verify_wave68.py",
+    "verify_enforcement_adapters.py",
 ]
 
 
