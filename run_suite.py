@@ -140,6 +140,8 @@ SUITE = [
     ("verify_wave26.py", []),
     # Wave 27 (v1.5.0): YARA Rule Synthesizer, in-toto v1 + DSSE PAE, Proof-Carrying Verdict Certificate.
     ("verify_wave27.py", []),
+    # Wave 28 (v1.6.0): Sigma 2.0 Synthesizer, Exact SEPT/EDF Triage Scheduler, Cryptographic Transparency Log.
+    ("verify_wave28.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

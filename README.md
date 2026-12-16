@@ -156,8 +156,14 @@ python entrypoint.py verify-signed-bundle ./signed_bundle.json --pub ./keys/rewb
 python entrypoint.py intoto-statement ./envelope.json --artifact ./sample.exe --sign-key ./keys/rewb_ed25519_private.pem --out ./statement.dsse.json
 python entrypoint.py certify-verdict ./envelope.json --artifact ./sample.exe --out ./verdict_cert.json
 
-# Synthesize a compiled YARA-X detection rule directly from a scan envelope (33 us / 2.37 ms with yara_x.compile)
-python entrypoint.py synth-yara ./envelope.json --out ./synthesized.yar
+# Synthesize compiled YARA-X (33 us) & SigmaHQ v2.0 YAML (26.3 us) detection rules from a scan envelope
+python entrypoint.py synth-yara  ./envelope.json --out ./synthesized.yar
+python entrypoint.py synth-sigma ./envelope.json --out ./synthesized.yml
+
+# Schedule triage queues via exact Smith's Rule (SEPT) or EDF & maintain a hash-chained transparency log
+python entrypoint.py schedule-triage ./samples/* --policy sept --workers 4
+python entrypoint.py tlog-append ./verdict_cert.json
+python entrypoint.py tlog-verify
 
 # Compute exact non-dominated Budget/Coverage Pareto frontier (< 5 ms, symbolic)
 python entrypoint.py pareto ./sample.exe

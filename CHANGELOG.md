@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-16
+
+### Added
+- **Deterministic SigmaHQ v2.0 Detection Rule Synthesizer (`sigma_rule_synthesizer.py`)**: Pure-stdlib YAML 1.2 Sigma rule synthesizer (`rewb.sigma_synth.v1`, `26.3 µs` median, `yaml.safe_load()` verified) with deterministic UUIDv5 IDs, domain-to-logsource mapping, MITRE `attack.t1xxx` tags, and PII path filtering via CLI `synth-sigma`.
+- **Exact Smith's Rule SEPT & EDF Triage Queue Scheduler (`triage_queue_scheduler.py`)**: Empirical `p90`-driven multi-worker scheduler (`rewb.triage_schedule.v1`, `0.410 ms` for 5 files / `2.046 ms` for 100 items) minimizing mean flow time via Smith's Rule (`policy="sept"`) or deadlines (`policy="edf"`) with strict budget admission and unpriceable deferral via CLI `schedule-triage`.
+- **Append-Only Cryptographic Evidence Transparency Log (`evidence_transparency_log.py`)**: SQLite WAL (`PRAGMA synchronous=FULL`) hash-chained transparency ledger (`rewb.tlog.v1`, `10.45 ms` durable append / `0.88 ms` full-chain verify) with inclusion proofs and 1-byte payload/gap tamper detection via CLI `tlog-append` and `tlog-verify`.
+- **Verification**: `verify_wave28.py` added to `run_suite.py` (**54/54 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [1.5.0] - 2026-12-16
 
 ### Added
@@ -95,6 +103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[1.6.0]: https://github.com/tiennood/tool-graph/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/tiennood/tool-graph/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/tiennood/tool-graph/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/tiennood/tool-graph/compare/v1.2.0...v1.3.0

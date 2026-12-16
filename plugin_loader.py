@@ -80,6 +80,7 @@ CORE_NAMES = frozenset({
     "sdk_client_generator.py", "rule_coverage_analyzer.py", "repro_manifest.py",
     "stix2_exporter.py", "dag_dot_exporter.py", "corpus_diff_report.py",
     "yara_rule_synthesizer.py", "in_toto_statement.py", "verdict_certificate.py",
+    "sigma_rule_synthesizer.py", "triage_queue_scheduler.py", "evidence_transparency_log.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe

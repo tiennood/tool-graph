@@ -801,6 +801,71 @@ def main(argv: list[str]) -> int:
 
         return int(verdict_certificate.main(rest))
 
+    if cmd == "synth-sigma":
+        import sigma_rule_synthesizer  # noqa: PLC0415
+
+        return int(sigma_rule_synthesizer.main(rest))
+
+    if cmd == "schedule-triage":
+        import triage_queue_scheduler  # noqa: PLC0415
+
+        return int(triage_queue_scheduler.main(rest))
+
+    if cmd == "tlog-append":
+        import evidence_transparency_log  # noqa: PLC0415
+
+        tl_files: list[str] = []
+        tl_db: str | None = None
+        tl_sha = ""
+        tl_verdict = ""
+        tl_idx = 0
+        while tl_idx < len(rest):
+            tok = rest[tl_idx]
+            if tok == "--db" and tl_idx + 1 < len(rest):
+                tl_db = rest[tl_idx + 1]
+                tl_idx += 2
+            elif tok == "--sha256" and tl_idx + 1 < len(rest):
+                tl_sha = rest[tl_idx + 1]
+                tl_idx += 2
+            elif tok == "--verdict" and tl_idx + 1 < len(rest):
+                tl_verdict = rest[tl_idx + 1]
+                tl_idx += 2
+            elif not tok.startswith("-"):
+                tl_files.append(tok)
+                tl_idx += 1
+            else:
+                tl_idx += 1
+        if not tl_files:
+            sys.stderr.write("tlog-append: usage: tlog-append <json_file> [--db PATH] [--sha256 HEX] [--verdict DEC]\n")
+            return 64
+        payload = _fast_loads(Path(tl_files[0]).read_text(encoding="utf-8"))
+        out = evidence_transparency_log.TransparencyLog(tl_db).append(
+            payload, artifact_sha256=tl_sha, verdict=tl_verdict
+        )
+        sys.stdout.write(_fast_dumps(out) + "\n")
+        sys.stdout.flush()
+        return 0
+
+    if cmd == "tlog-verify":
+        import evidence_transparency_log  # noqa: PLC0415
+
+        tl_db = None
+        tl_idx = 0
+        while tl_idx < len(rest):
+            tok = rest[tl_idx]
+            if tok == "--db" and tl_idx + 1 < len(rest):
+                tl_db = rest[tl_idx + 1]
+                tl_idx += 2
+            elif not tok.startswith("-") and tl_db is None:
+                tl_db = tok
+                tl_idx += 1
+            else:
+                tl_idx += 1
+        ver = evidence_transparency_log.TransparencyLog(tl_db).verify_chain()
+        sys.stdout.write(_fast_dumps(ver) + "\n")
+        sys.stdout.flush()
+        return 0 if ver.get("valid") else 1
+
     if cmd == "rule-coverage":
         import rule_coverage_analyzer  # noqa: PLC0415
 
