@@ -5,6 +5,15 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.8.0] - 2026-12-16
+
+### Added
+- **Smart Contract & EVM Static Analyzer (`smart_contract_evm_analyzer.py`)**: Pure-stdlib static analyzer (`rewb.smart_contract_evm.v1`, zero hand-tuned weights) classifying Solidity (`.sol`), Vyper (`.vy`), and EVM bytecode (`.evm`) to detect `evm.sol.reentrancy_external_call_before_state`, `evm.sol.delegatecall_untrusted_target`, `evm.sol.tx_origin_auth_bypass`, `evm.sol.selfdestruct_or_arbitrary_suicide`, and `evm.sol.hidden_mint_or_owner_drain` via CLI `evm-scan` and `auto-deep` (`route_family="smart_contract_evm"`).
+- **28-Tool MCP `2024-11-05` Stdio Server (`mcp_server_stdio.py`)**: Added `rewb_ml_scan` (`ml_model_supplychain_analyzer.analyze_ml_model_artifact`, `SERVER_VERSION = "5.8.0"`) while preserving all 27 prior tools and legacy `--mcp` `["scan"]`.
+- **32-Route `warm_daemon` & OpenAPI 3.1.0 Spec (`warm_daemon.py`, `openapi_spec.py`)**: Added Bearer-authenticated `POST /ml-scan` (`DEFAULT_API_VERSION = "5.8.0"`) bringing `warm_daemon` and OpenAPI 3.1.0 to **32 routes**.
+- **64-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.evm.reentrancy_or_delegatecall_drain` and `killchain.evm.owner_rugpull_or_tx_origin_hijack`, proving all **`64/64`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave63.py` added to `run_suite.py` (**89/89 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `64/64` Z3 rules proved).
+
 ## [5.7.0] - 2026-12-16
 
 ### Added
@@ -397,6 +406,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[5.8.0]: https://github.com/tiennood/tool-graph/compare/v5.7.0...v5.8.0
 [5.7.0]: https://github.com/tiennood/tool-graph/compare/v5.6.0...v5.7.0
 [5.6.0]: https://github.com/tiennood/tool-graph/compare/v5.5.0...v5.6.0
 [5.5.0]: https://github.com/tiennood/tool-graph/compare/v5.4.0...v5.5.0

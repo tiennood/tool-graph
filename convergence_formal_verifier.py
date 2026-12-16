@@ -220,6 +220,12 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "ml_gguf_ssti": b("ml_gguf_ssti"),
         "ml_onnx_traversal": b("ml_onnx_traversal"),
         "ml_safetensors_bad": b("ml_safetensors_bad"),
+        # Wave 63: Smart Contract / EVM surface rules
+        "evm_reentrancy": b("evm_reentrancy"),
+        "evm_delegatecall": b("evm_delegatecall"),
+        "evm_tx_origin": b("evm_tx_origin"),
+        "evm_selfdestruct": b("evm_selfdestruct"),
+        "evm_hidden_mint": b("evm_hidden_mint"),
     }
 
     iv = info_vars
@@ -503,6 +509,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         z3.Or(tv["ml_gguf_ssti"], tv["ml_onnx_traversal"], tv["ml_safetensors_bad"]),
         z3.Or(tv["ml_pickle_global"], tv["secret_cred_leak"], tv["web_phish_url"], tv["iac_pipe_exec"]),
     )
+    evm_reentrancy_or_delegatecall_drain = z3.And(
+        z3.Or(tv["evm_reentrancy"], tv["evm_delegatecall"]),
+        z3.Or(tv["evm_selfdestruct"], tv["evm_hidden_mint"], tv["evm_tx_origin"]),
+    )
+    evm_owner_rugpull_or_tx_origin_hijack = z3.And(
+        tv["evm_hidden_mint"],
+        z3.Or(tv["evm_tx_origin"], tv["evm_selfdestruct"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -567,6 +581,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.cicd.supply_chain_remote_dropper": ("convergent_apk_fusion", "high", cicd_supply_chain_remote_dropper),
         "killchain.ml.pickle_deserialization_rce": ("convergent_apk_fusion", "high", ml_pickle_deserialization_rce),
         "killchain.ml.model_template_or_path_escape": ("convergent_apk_fusion", "high", ml_model_template_or_path_escape),
+        "killchain.evm.reentrancy_or_delegatecall_drain": ("convergent_apk_fusion", "high", evm_reentrancy_or_delegatecall_drain),
+        "killchain.evm.owner_rugpull_or_tx_origin_hijack": ("convergent_apk_fusion", "high", evm_owner_rugpull_or_tx_origin_hijack),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

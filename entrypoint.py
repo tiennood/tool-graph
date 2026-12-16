@@ -1171,6 +1171,11 @@ def main(argv: list[str]) -> int:
 
         return int(ml_model_supplychain_analyzer.main(rest))
 
+    if cmd == "evm-scan":
+        import smart_contract_evm_analyzer  # noqa: PLC0415
+
+        return int(smart_contract_evm_analyzer.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

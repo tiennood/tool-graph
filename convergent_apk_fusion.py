@@ -213,6 +213,11 @@ def fuse_apk_branches(
     ml_gguf_ssti = "ml.gguf.jinja_ssti_template" in rules
     ml_onnx_traversal = "ml.onnx.external_data_path_traversal" in rules
     ml_safetensors_bad = "ml.safetensors.malformed_or_polyglot_header" in rules
+    evm_reentrancy = "evm.sol.reentrancy_external_call_before_state" in rules
+    evm_delegatecall = "evm.sol.delegatecall_untrusted_target" in rules
+    evm_tx_origin = "evm.sol.tx_origin_auth_bypass" in rules
+    evm_selfdestruct = "evm.sol.selfdestruct_or_arbitrary_suicide" in rules
+    evm_hidden_mint = "evm.sol.hidden_mint_or_owner_drain" in rules
 
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
@@ -285,6 +290,8 @@ def fuse_apk_branches(
         branches_active.append("iac_cicd")
     if ml_pickle_global or ml_pickle_reduce or ml_gguf_ssti or ml_onnx_traversal or ml_safetensors_bad:
         branches_active.append("ml_model")
+    if evm_reentrancy or evm_delegatecall or evm_tx_origin or evm_selfdestruct or evm_hidden_mint:
+        branches_active.append("smart_contract_evm")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -1358,6 +1365,52 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 43: killchain.evm.reentrancy_or_delegatecall_drain (T1190, T1496)
+    if (evm_reentrancy or evm_delegatecall) and (evm_selfdestruct or evm_hidden_mint or evm_tx_origin):
+        triggers = []
+        if evm_reentrancy:
+            triggers.append("evm.sol.reentrancy_external_call_before_state")
+        if evm_delegatecall:
+            triggers.append("evm.sol.delegatecall_untrusted_target")
+        if evm_selfdestruct:
+            triggers.append("evm.sol.selfdestruct_or_arbitrary_suicide")
+        if evm_hidden_mint:
+            triggers.append("evm.sol.hidden_mint_or_owner_drain")
+        if evm_tx_origin:
+            triggers.append("evm.sol.tx_origin_auth_bypass")
+        corroborated.append(
+            {
+                "rule": "killchain.evm.reentrancy_or_delegatecall_drain",
+                "severity": "high",
+                "message": "EVM reentrancy/untrusted delegatecall corroborated by selfdestruct, owner drain, or tx.origin bypass",
+                "evidence": {
+                    "mitre": ["T1190", "T1496"],
+                    "corroborated_branches": ["smart_contract_evm"],
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 44: killchain.evm.owner_rugpull_or_tx_origin_hijack (T1078, T1485)
+    if evm_hidden_mint and (evm_tx_origin or evm_selfdestruct):
+        triggers = ["evm.sol.hidden_mint_or_owner_drain"]
+        if evm_tx_origin:
+            triggers.append("evm.sol.tx_origin_auth_bypass")
+        if evm_selfdestruct:
+            triggers.append("evm.sol.selfdestruct_or_arbitrary_suicide")
+        corroborated.append(
+            {
+                "rule": "killchain.evm.owner_rugpull_or_tx_origin_hijack",
+                "severity": "high",
+                "message": "EVM hidden mint/owner drain corroborated by tx.origin auth bypass or arbitrary selfdestruct",
+                "evidence": {
+                    "mitre": ["T1078", "T1485"],
+                    "corroborated_branches": ["smart_contract_evm"],
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -1477,6 +1530,9 @@ def _self_check() -> dict[str, Any]:
             {"rule": "ml.pickle.dangerous_global_exec", "severity": "high", "message": "pkl_glob"},
             {"rule": "ml.pickle.reduce_or_build_gadget", "severity": "high", "message": "pkl_red"},
             {"rule": "ml.gguf.jinja_ssti_template", "severity": "high", "message": "gguf_ssti"},
+            {"rule": "evm.sol.reentrancy_external_call_before_state", "severity": "high", "message": "evm_reent"},
+            {"rule": "evm.sol.hidden_mint_or_owner_drain", "severity": "high", "message": "evm_drain"},
+            {"rule": "evm.sol.tx_origin_auth_bypass", "severity": "medium", "message": "evm_txorig"},
         ]
     )
     expected = {
@@ -1522,9 +1578,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.cicd.supply_chain_remote_dropper",
         "killchain.ml.pickle_deserialization_rce",
         "killchain.ml.model_template_or_path_escape",
+        "killchain.evm.reentrancy_or_delegatecall_drain",
+        "killchain.evm.owner_rugpull_or_tx_origin_hijack",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 42 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 44 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

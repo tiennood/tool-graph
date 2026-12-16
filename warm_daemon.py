@@ -1029,6 +1029,21 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if self.path == "/ml-scan":
+            try:
+                import ml_model_supplychain_analyzer  # noqa: PLC0415
+
+                raw_path = body.get("path") or body.get("target")
+                if not isinstance(raw_path, str) or not raw_path.strip():
+                    self._send_json(400, {"error": "missing required non-empty 'path' field"})
+                    return
+                out = ml_model_supplychain_analyzer.analyze_ml_model_artifact(raw_path.strip())
+                self._send_json(200, out)
+            except (TypeError, ValueError, FileNotFoundError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
 

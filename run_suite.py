@@ -224,6 +224,8 @@ SUITE = [
     ("verify_wave61.py", []),
     # Wave 62 (v5.7.0): AI/ML Model Supply-Chain Surface, Explorer v8 (12 Tabs), 62/62 Z3 & 88/88 Suite.
     ("verify_wave62.py", []),
+    # Wave 63 (v5.8.0): Smart Contract/EVM Surface, 28-Tool MCP, 32-Route OpenAPI, 64/64 Z3 & 89/89 Suite.
+    ("verify_wave63.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

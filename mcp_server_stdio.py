@@ -1,9 +1,9 @@
 """mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
-`stdin`/`stdout`, exposing 27 native `tool-graph` analysis, attribution,
+`stdin`/`stdout`, exposing 28 native `tool-graph` analysis, attribution,
 policy-SMT, formal-verification, topology, deep-core, PCV, Layers 10-15,
-Web/URL/Network reconnaissance, and IaC/CI-CD supply-chain tools:
+Web/URL/Network reconnaissance, IaC/CI-CD, and AI/ML model supply-chain tools:
   1. `scan_artifact`          -- `entrypoint.analyze`
   2. `shapley_verdict`        -- `shapley_rule_attribution.attribute_verdict_shapley`
   3. `banzhaf_verdict`        -- `banzhaf_power_index.compute_verdict_banzhaf`
@@ -31,6 +31,7 @@ Web/URL/Network reconnaissance, and IaC/CI-CD supply-chain tools:
  25. `rewb_web_scan`          -- `web_url_surface_analyzer.inspect_url`
  26. `rewb_net_recon`         -- `ip_domain_recon_analyzer.analyze_network_target`
  27. `rewb_iac_scan`          -- `iac_cicd_supplychain_analyzer.analyze_iac_artifact`
+ 28. `rewb_ml_scan`           -- `ml_model_supplychain_analyzer.analyze_ml_model_artifact`
 
 Pure Python standard library + lazy repo module imports only. Zero PII,
 zero hardcoded TOOL_P90 floats, zero hand-tuned weights.
@@ -58,7 +59,7 @@ __all__ = [
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "tool-graph"
-SERVER_VERSION = "5.6.0"
+SERVER_VERSION = "5.8.0"
 
 ERR_PARSE = -32700
 ERR_INVALID_REQUEST = -32600
@@ -433,6 +434,18 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "rewb_ml_scan",
+        "description": "Zero-execution static supply-chain audit of AI/ML model artifacts (PyTorch, Pickle, GGUF, ONNX, Safetensors).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to AI/ML model artifact on disk."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOL_DEFINITIONS)
@@ -769,6 +782,14 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             timeout_s=float(args.get("timeout_s", 15)),
         )
 
+    if name == "rewb_ml_scan":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("rewb_ml_scan requires non-empty string 'path'")
+        import ml_model_supplychain_analyzer  # noqa: PLC0415
+
+        return ml_model_supplychain_analyzer.analyze_ml_model_artifact(path)
+
     raise KeyError(name)
 
 
@@ -868,8 +889,8 @@ def _run_self_check() -> int:
     if not ping_resp or ping_resp.get("result") != {}:
         raise AssertionError(f"bad ping response: {ping_resp}")
     list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    if not list_resp or len(list_resp["result"]["tools"]) != 27:
-        raise AssertionError(f"expected 27 tools, got: {list_resp}")
+    if not list_resp or len(list_resp["result"]["tools"]) != 28:
+        raise AssertionError(f"expected 28 tools, got: {list_resp}")
 
     sample_env = {
         "verdict": {"decision": "block", "reasons": ["pe.injection"]},
@@ -944,6 +965,19 @@ def _run_self_check() -> int:
     )
     if not iac_resp or iac_resp["result"]["isError"] is not False:
         raise AssertionError(f"rewb_iac_scan failed: {iac_resp}")
+    ml_resp = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 55,
+            "method": "tools/call",
+            "params": {
+                "name": "rewb_ml_scan",
+                "arguments": {"path": str(Path(__file__).resolve().parent / "pyproject.toml")},
+            },
+        }
+    )
+    if not ml_resp or ml_resp["result"]["isError"] is not False:
+        raise AssertionError(f"rewb_ml_scan failed: {ml_resp}")
 
     bad_method = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 6, "method": "unknown/method"})
     if not bad_method or bad_method["error"]["code"] != ERR_METHOD_NOT_FOUND:
