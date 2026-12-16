@@ -1061,6 +1061,11 @@ def main(argv: list[str]) -> int:
 
         return int(signed_deep_verdict_pack.main(rest))
 
+    if cmd == "fw-scan":
+        import firmware_elf_iot_analyzer  # noqa: PLC0415
+
+        return int(firmware_elf_iot_analyzer.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

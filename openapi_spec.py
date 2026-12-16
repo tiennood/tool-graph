@@ -14,7 +14,7 @@ import json
 from typing import Any
 
 OPENAPI_VERSION = "3.1.0"
-DEFAULT_API_VERSION = "1.9.0"
+DEFAULT_API_VERSION = "3.6.0"
 DEFAULT_SERVER_URL = "http://127.0.0.1:8765"
 
 _AUTH_REQUIRED: list[dict[str, list[str]]] = [{"bearerAuth": []}]
@@ -199,6 +199,35 @@ def _build_schemas() -> dict[str, Any]:
                 "path": {"type": "string", "description": "Optional file path if envelope is omitted"},
                 "block_high": {"type": ["integer", "null"]},
                 "warn_medium": {"type": ["integer", "null"]},
+            },
+        },
+        "ExplainDeepRequest": {
+            "type": "object",
+            "properties": {
+                "report": _ref("GenericObject"),
+                "envelope": _ref("ScanEnvelope"),
+                "findings": {"type": "array", "items": _ref("Finding")},
+                "path": {"type": "string", "description": "Optional file path if report is omitted"},
+                "block_high": {"type": ["integer", "null"]},
+                "warn_medium": {"type": ["integer", "null"]},
+            },
+        },
+        "DeepPackRequest": {
+            "type": "object",
+            "properties": {
+                "report": _ref("GenericObject"),
+                "envelope": _ref("ScanEnvelope"),
+                "findings": {"type": "array", "items": _ref("Finding")},
+                "path": {"type": "string", "description": "Optional file path if report is omitted"},
+                "private_key_pem": {"type": ["string", "null"]},
+                "created_at": {"type": ["string", "null"]},
+            },
+        },
+        "DeepPackVerifyRequest": {
+            "type": "object",
+            "properties": {
+                "pack": _ref("GenericObject"),
+                "public_key_pem": {"type": ["string", "null"]},
             },
         },
         "GenericObject": {
@@ -463,6 +492,36 @@ def _build_paths() -> dict[str, Any]:
                 "security": _AUTH_REQUIRED,
                 "requestBody": {"required": True, "content": _json_content(_ref("ShapleyRequest"))},
                 "responses": _auth_responses("Exact Shapley attribution report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/explain-deep": {
+            "post": {
+                "operationId": "postExplainDeep",
+                "summary": "Compute exact layer-level Shapley/Banzhaf attribution, MWCs, and evasion_k resilience",
+                "tags": ["explainability"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("ExplainDeepRequest"))},
+                "responses": _auth_responses("Layer-level deep explanation report", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/deep-pack": {
+            "post": {
+                "operationId": "postDeepPack",
+                "summary": "Build an RFC 6962 Merkle + Ed25519 cryptographically signed deep-verdict pack",
+                "tags": ["attestation"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("DeepPackRequest"))},
+                "responses": _auth_responses("Signed rewb.signed_deep_pack.v1 bundle", _json_content(_ref("GenericObject"))),
+            }
+        },
+        "/deep-pack/verify": {
+            "post": {
+                "operationId": "postDeepPackVerify",
+                "summary": "Fail-closed offline verification of a signed deep-verdict pack Merkle root and Ed25519 signature",
+                "tags": ["attestation"],
+                "security": _AUTH_REQUIRED,
+                "requestBody": {"required": True, "content": _json_content(_ref("DeepPackVerifyRequest"))},
+                "responses": _auth_responses("Signed deep-verdict pack verification report", _json_content(_ref("GenericObject"))),
             }
         },
         "/shutdown": {

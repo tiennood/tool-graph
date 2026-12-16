@@ -151,6 +151,11 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "wasm_wasi": b("wasm_wasi"),
         "wasm_payload": b("wasm_payload"),
         "wasm_obf_miner": b("wasm_obf_miner"),
+        # Wave 48: Firmware/IoT + Packed Native CFG Evasion rules
+        "fw_shadow_cred": b("fw_shadow_cred"),
+        "fw_backdoor_init": b("fw_backdoor_init"),
+        "fw_embedded_elf": b("fw_embedded_elf"),
+        "fw_container": b("fw_container"),
     }
 
     iv = info_vars
@@ -314,6 +319,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["wasm_wasi"],
         z3.Or(tv["wasm_payload"], tv["wasm_obf_miner"]),
     )
+    firmware_backdoor_root_image = z3.And(
+        z3.Or(tv["fw_shadow_cred"], tv["fw_backdoor_init"]),
+        z3.Or(tv["fw_embedded_elf"], tv["fw_container"]),
+    )
+    native_packed_cfg_evasion = z3.And(
+        tv["native_cfg_rwx"],
+        tv["magika_masquerade"],
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -348,6 +361,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.apk.decompiled_rce_hook": ("convergent_apk_fusion", "high", apk_decompiled_rce_hook),
         "killchain.native.verified_cfg_injector": ("convergent_apk_fusion", "high", native_verified_cfg_injector),
         "killchain.wasm.wasi_payload_dropper": ("convergent_apk_fusion", "high", wasm_wasi_payload_dropper),
+        "killchain.firmware.backdoor_root_image": ("convergent_apk_fusion", "high", firmware_backdoor_root_image),
+        "killchain.native.packed_cfg_evasion": ("convergent_apk_fusion", "high", native_packed_cfg_evasion),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

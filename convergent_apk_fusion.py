@@ -153,6 +153,11 @@ def fuse_apk_branches(
     wasm_payload = "wasm.data.embedded_binary_payload" in rules
     wasm_obf_miner = "wasm.code.obfuscated_or_miner" in rules
 
+    fw_shadow_cred = "fw.fs.hardcoded_shadow_or_cred" in rules
+    fw_backdoor_init = "fw.fs.backdoor_init_script" in rules
+    fw_embedded_elf = "fw.fs.embedded_elf_binary" in rules
+    fw_container = "fw.fs.squashfs_or_uboot_image" in rules
+
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
         branches_active.append("manifest")
@@ -180,6 +185,8 @@ def fuse_apk_branches(
         branches_active.append("native_cfg")
     if wasm_wasi or wasm_payload or wasm_obf_miner:
         branches_active.append("wasm")
+    if fw_shadow_cred or fw_backdoor_init or fw_embedded_elf or fw_container:
+        branches_active.append("firmware")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -487,6 +494,45 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 13: killchain.firmware.backdoor_root_image (T1542, T1078)
+    if (fw_shadow_cred or fw_backdoor_init) and (fw_embedded_elf or fw_container):
+        triggers = []
+        if fw_shadow_cred:
+            triggers.append("fw.fs.hardcoded_shadow_or_cred")
+        if fw_backdoor_init:
+            triggers.append("fw.fs.backdoor_init_script")
+        if fw_embedded_elf:
+            triggers.append("fw.fs.embedded_elf_binary")
+        if fw_container:
+            triggers.append("fw.fs.squashfs_or_uboot_image")
+        corroborated.append(
+            {
+                "rule": "killchain.firmware.backdoor_root_image",
+                "severity": "high",
+                "message": "Firmware image corroborated by hardcoded root credential or init backdoor script",
+                "evidence": {
+                    "mitre": ["T1542", "T1078"],
+                    "corroborated_branches": ["firmware"],
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 14: killchain.native.packed_cfg_evasion (T1027, T1055)
+    if native_cfg_rwx and magika_masquerade:
+        corroborated.append(
+            {
+                "rule": "killchain.native.packed_cfg_evasion",
+                "severity": "high",
+                "message": "Native CFG RWX loader chain corroborated by Magika executable masquerade",
+                "evidence": {
+                    "mitre": ["T1027", "T1055"],
+                    "corroborated_branches": ["magika", "native_cfg"],
+                    "trigger_rules": ["content.magika.executable_masquerade", "native.cfg.rwx_loader_chain"],
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -559,10 +605,13 @@ def _self_check() -> dict[str, Any]:
             {"rule": "sast.opengrep.code_exec", "severity": "high", "message": "eval"},
             {"rule": "sast.opengrep.dynamic_class_loading", "severity": "medium", "message": "dcl"},
             {"rule": "secret.gitleaks.credential_leak", "severity": "high", "message": "cred"},
+            {"rule": "native.cfg.rwx_loader_chain", "severity": "high", "message": "rwx"},
             {"rule": "native.cfg.process_injection_chain", "severity": "high", "message": "inj"},
             {"rule": "native.cfg.anti_debug_trap", "severity": "medium", "message": "trap"},
             {"rule": "wasm.import.wasi_fs_or_net", "severity": "medium", "message": "wasi"},
             {"rule": "wasm.data.embedded_binary_payload", "severity": "high", "message": "payload"},
+            {"rule": "fw.fs.squashfs_or_uboot_image", "severity": "low", "message": "fw"},
+            {"rule": "fw.fs.backdoor_init_script", "severity": "high", "message": "init"},
         ]
     )
     expected = {
@@ -578,9 +627,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.apk.decompiled_rce_hook",
         "killchain.native.verified_cfg_injector",
         "killchain.wasm.wasi_payload_dropper",
+        "killchain.firmware.backdoor_root_image",
+        "killchain.native.packed_cfg_evasion",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 12 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 14 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

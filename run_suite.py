@@ -180,6 +180,8 @@ SUITE = [
     ("verify_wave46.py", []),
     # Wave 47 (v3.5.0): Native CFG Reachability, WASM Deep Bytecode, Signed Deep Verdict Pack & 32/32 Z3 Proof.
     ("verify_wave47.py", []),
+    # Wave 48 (v3.6.0): Firmware/IoT Deep Analyzer, 25-Route Warm Daemon/OpenAPI, Live Explorer v5 9 Tabs & 34/34 Z3 Proof.
+    ("verify_wave48.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

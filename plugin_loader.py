@@ -100,6 +100,7 @@ CORE_NAMES = frozenset({
     "opengrep_ast_scanner.py", "gitleaks_secret_scanner.py",
     "apk_jadx_sast_bridge.py", "deep_verdict_explainer.py",
     "elf_pe_callgraph_taint.py", "wasm_bytecode_deep_analyzer.py", "signed_deep_verdict_pack.py",
+    "firmware_elf_iot_analyzer.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe

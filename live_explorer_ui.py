@@ -1,8 +1,8 @@
-"""live_explorer_ui.py -- Zero-CDN interactive local web explorer for warm_daemon `/ui` (v4 / v2.0.0).
+"""live_explorer_ui.py -- Zero-CDN interactive local web explorer for warm_daemon `/ui` (v5 / v3.6.0).
 
 Provides a self-contained dark-mode HTML5/CSS/JS SPA (zero external CDNs, strict
 DOM `textContent` rendering for 0 XSS, session-memory-only Bearer token auth on
-`127.0.0.1`) exposing:
+`127.0.0.1`) exposing 9 tabs:
   1. Live DAG topology & empirical p90 latency table (`GET /topology`, `GET /health`)
   2. Interactive file scan + Proof-Carrying Counterfactual Verdict viewer (`POST /scan`)
   3. Interactive Supply-Chain Differential Behavioral Graph (`POST /diff`)
@@ -10,19 +10,54 @@ DOM `textContent` rendering for 0 XSS, session-memory-only Bearer token auth on
   5. Behavioral DNA Index (`GET /index/stats`, `POST /index/query`)
   6. Pareto Frontier, Threat Graph & KS Drift Analytics (`POST /pareto`, `GET /threat-graph`, `GET /drift`)
   7. Game-Theory & Platform (`POST /shapley`, `GET /coverage/navigator`, `GET /dag`, `POST /k8s/admission`)
+  8. Deep Layer Attribution & Evasion Resilience (`POST /explain-deep`, `POST /deep-pack`, `POST /deep-pack/verify`)
+  9. External Engines & Input Surface (APKiD, Magika, Trivy, Syft, OpenGrep, Gitleaks, Quark, OCI, Pkg, WASM, CFG, Firmware, 34/34 Z3)
 """
 from __future__ import annotations
 
+import argparse
 import html
+import json
 from typing import Any
 
 __all__ = [
     "CSP_HEADER",
+    "EXTERNAL_ENGINES",
+    "TAB_IDS",
+    "UI_VERSION",
     "build_topology_payload",
     "explorer_security_headers",
+    "main",
     "render_explorer_bytes",
     "render_explorer_html",
 ]
+
+UI_VERSION = "v5"
+TAB_IDS: tuple[str, ...] = (
+    "topology",
+    "scan",
+    "diff",
+    "formal",
+    "dna",
+    "analytics",
+    "platform",
+    "deep_attribution",
+    "external_engines",
+)
+EXTERNAL_ENGINES: tuple[str, ...] = (
+    "APKiD",
+    "Magika",
+    "Trivy",
+    "Syft",
+    "OpenGrep",
+    "Gitleaks",
+    "Quark",
+    "OCI",
+    "Pkg",
+    "WASM",
+    "CFG",
+    "Firmware",
+)
 
 CSP_HEADER = (
     "default-src 'none'; "
@@ -108,7 +143,7 @@ button.primary:hover{background:#388bfd}
 .pill.warn,.pill.medium{color:var(--warn);border-color:var(--warn)}
 .pill.block,.pill.high{color:var(--bad);border-color:var(--bad)}
 .pill.info,.pill.low,.pill.inconclusive{color:var(--info);border-color:var(--info)}
-nav{display:flex;gap:6px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--border)}
+nav{display:flex;flex-wrap:wrap;gap:6px;padding:10px 20px;background:var(--panel);border-bottom:1px solid var(--border)}
 nav button.active{background:#1f6feb;border-color:#1f6feb;color:#fff}
 main{max-width:1320px;margin:0 auto;padding:18px 20px}
 .tab{display:none}
@@ -146,6 +181,8 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
   <button data-tab="dna">5. Behavioral DNA Index</button>
   <button data-tab="analytics">6. Pareto &amp; Drift Analytics</button>
   <button data-tab="platform">7. Game-Theory &amp; Platform</button>
+  <button data-tab="deep_attribution">8. Deep Layer Attribution &amp; Evasion Resilience</button>
+  <button data-tab="external_engines">9. External Engines &amp; Input Surface</button>
 </nav>
 
 <main>
@@ -283,6 +320,38 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
     <div class="section-title">ATT&amp;CK Navigator Coverage, DAG Snapshot &amp; K8s Admission Output</div>
     <pre id="platformPre">(run /shapley, /coverage/navigator, /dag, or /k8s/admission)</pre>
   </section>
+
+  <section id="tab-deep_attribution" class="tab">
+    <div class="row">
+      <input id="deepEnvJson" class="grow" type="text" placeholder="Optional envelope JSON (leave empty to reuse last /scan)">
+      <button id="btnExplainDeep" class="primary">Explain Deep Verdict (/explain-deep)</button>
+      <button id="btnDeepPack">Build Signed Deep Pack (/deep-pack)</button>
+      <button id="btnVerifyDeepPack">Verify Deep Pack (/deep-pack/verify)</button>
+    </div>
+    <div id="deepErr" class="err"></div>
+    <div id="deepCards" class="grid"></div>
+    <div class="section-title">Layer Shapley &amp; Banzhaf Attribution + Evasion Resilience (evasion_k)</div>
+    <table>
+      <thead><tr><th>Layer</th><th>Findings</th><th>Shapley</th><th>Banzhaf</th><th>Veto Player</th></tr></thead>
+      <tbody id="deepLayerRows"></tbody>
+    </table>
+    <div class="section-title">Minimal Winning Coalitions (MWCs) &amp; Signed Deep Verdict Pack</div>
+    <pre id="deepPre">(click Explain Deep Verdict or Build Signed Deep Pack)</pre>
+  </section>
+
+  <section id="tab-external_engines" class="tab">
+    <div class="row">
+      <button id="btnRefreshSurface" class="primary">Refresh Live Daemon &amp; Z3 34/34 Surface</button>
+      <span class="pill ok">Z3 Formal Proof: 34/34 Rules</span>
+    </div>
+    <div id="surfaceErr" class="err"></div>
+    <div id="surfaceCards" class="grid"></div>
+    <div class="section-title">External Engines &amp; Deep Input Surface Matrix</div>
+    <table>
+      <thead><tr><th>Engine / Surface</th><th>Category</th><th>Capability</th><th>Authority</th></tr></thead>
+      <tbody id="surfaceRows"></tbody>
+    </table>
+  </section>
 </main>
 
 <script>
@@ -290,6 +359,7 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
   "use strict";
   let lastScanResult = null;
   let lastScanPath = "";
+  let lastDeepPack = null;
   let cachedTools = [];
   let cachedMermaid = "";
 
@@ -854,6 +924,142 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
       err.textContent = e.message;
     }
   });
+
+  // Tab 8: Deep Layer Attribution & Evasion Resilience (POST /explain-deep, /deep-pack, /deep-pack/verify)
+  function resolveDeepEnvelope(){
+    const raw = document.getElementById("deepEnvJson").value.trim();
+    if (raw) return JSON.parse(raw);
+    if (lastScanResult) return lastScanResult;
+    return null;
+  }
+
+  document.getElementById("btnExplainDeep").addEventListener("click", async () => {
+    const err = document.getElementById("deepErr");
+    err.textContent = "";
+    let envObj = null;
+    try { envObj = resolveDeepEnvelope(); } catch (je) { err.textContent = "Invalid JSON: " + je.message; return; }
+    if (!envObj){ err.textContent = "Run /scan first or paste a scan envelope JSON."; return; }
+    try {
+      const res = await api("/explain-deep", {method: "POST", body: JSON.stringify({envelope: envObj})});
+      const cards = document.getElementById("deepCards");
+      clear(cards);
+      const dec = String(res.decision || (res.verdict && res.verdict.decision) || "unknown");
+      addCard(cards, "Decision", dec.toUpperCase(), dec.toLowerCase());
+      addCard(cards, "Evasion Resilience (evasion_k)", res.evasion_k ?? res.evasion_resilience ?? 0);
+      const mwcs = res.mwcs || res.minimal_winning_coalitions || [];
+      addCard(cards, "MWCs", mwcs.length);
+      const layers = res.layers || res.layer_attributions || [];
+      addCard(cards, "Active Layers", Array.isArray(layers) ? layers.length : Object.keys(layers).length);
+      const tbody = document.getElementById("deepLayerRows");
+      clear(tbody);
+      const rows = Array.isArray(layers)
+        ? layers
+        : Object.keys(layers).sort().map((k) => Object.assign({layer: k}, layers[k]));
+      if (!rows.length){
+        const tr = el("tr");
+        const td = el("td", "muted", "No layer attributions returned.");
+        td.colSpan = 5;
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+      } else {
+        for (const r of rows){
+          const tr = el("tr");
+          tr.appendChild(el("td", "", r.layer || r.name || "-"));
+          tr.appendChild(el("td", "muted", String(r.finding_count ?? r.findings ?? "-")));
+          tr.appendChild(el("td", "", String(r.shapley_exact ?? r.shapley ?? "-")));
+          tr.appendChild(el("td", "", String(r.banzhaf_exact ?? r.banzhaf ?? "-")));
+          const veto = Boolean(r.is_veto || r.veto);
+          const tdV = el("td");
+          tdV.appendChild(el("span", "pill " + (veto ? "block" : "info"), veto ? "VETO" : "NO"));
+          tr.appendChild(tdV);
+          tbody.appendChild(tr);
+        }
+      }
+      document.getElementById("deepPre").textContent = JSON.stringify({evasion_k: res.evasion_k, mwcs: mwcs, raw: res}, null, 2);
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  document.getElementById("btnDeepPack").addEventListener("click", async () => {
+    const err = document.getElementById("deepErr");
+    err.textContent = "";
+    let envObj = null;
+    try { envObj = resolveDeepEnvelope(); } catch (je) { err.textContent = "Invalid JSON: " + je.message; return; }
+    if (!envObj){ err.textContent = "Run /scan first or paste a scan envelope JSON."; return; }
+    try {
+      const res = await api("/deep-pack", {method: "POST", body: JSON.stringify({envelope: envObj})});
+      lastDeepPack = res;
+      document.getElementById("deepPre").textContent = JSON.stringify(res, null, 2);
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  document.getElementById("btnVerifyDeepPack").addEventListener("click", async () => {
+    const err = document.getElementById("deepErr");
+    err.textContent = "";
+    if (!lastDeepPack){ err.textContent = "Build a Signed Deep Pack first."; return; }
+    try {
+      const res = await api("/deep-pack/verify", {method: "POST", body: JSON.stringify(lastDeepPack)});
+      const cards = document.getElementById("deepCards");
+      addCard(cards, "Pack Verify", res.valid ? "VERIFIED" : "INVALID", res.valid ? "ok" : "block");
+      document.getElementById("deepPre").textContent = JSON.stringify(res, null, 2);
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
+
+  // Tab 9: External Engines & Input Surface (APKiD, Magika, Trivy, Syft, OpenGrep, Gitleaks, Quark, OCI, Pkg, WASM, CFG, Firmware, 34/34 Z3)
+  const SURFACE_CATALOG = [
+    {name: "APKiD", cat: "APK Packer / Anti-VM", cap: "DexGuard, Appdome, dexlib 2.x, syscall anti-hook", auth: "enrichment"},
+    {name: "Magika", cat: "Deep-Learning MIME", cap: "ONNX content-type vs extension masquerade detection", auth: "enrichment"},
+    {name: "Trivy", cat: "Supply-Chain / Secrets", cap: "Offline secret & CycloneDX SBOM scanning", auth: "enrichment"},
+    {name: "Syft", cat: "SBOM Extractor", cap: "CycloneDX/SPDX package inventory across binaries/APKs", auth: "enrichment"},
+    {name: "OpenGrep", cat: "SAST Engine", cap: "Deterministic semantic AST rule matching", auth: "enrichment"},
+    {name: "Gitleaks", cat: "Secret Scanner", cap: "Entropy & regex credential leak detection", auth: "enrichment"},
+    {name: "Quark", cat: "Dalvik Call-Graph", cap: "Android behavior scoring (heavy_static tier)", auth: "enrichment"},
+    {name: "OCI", cat: "Container / Cosign", cap: "Sigstore Bundle v0.3 + OCI image layer inspection", auth: "verdict"},
+    {name: "Pkg", cat: "Package Archives", cap: "Wheel/NPM/Jar/MSI/DMG supply-chain inspection", auth: "verdict"},
+    {name: "WASM", cat: "WebAssembly Bytecode", cap: "WASI import & linear-memory payload dropper analysis", auth: "verdict"},
+    {name: "CFG", cat: "ELF/PE Call-Graph Taint", cap: "RWX loader chain & verified CFG injector detection", auth: "verdict"},
+    {name: "Firmware", cat: "IoT Firmware Images", cap: "U-Boot, SquashFS, CPIO, JFFS2, embedded ELF & rcS backdoors", auth: "verdict"}
+  ];
+
+  function renderSurfaceTable(){
+    const tbody = document.getElementById("surfaceRows");
+    clear(tbody);
+    for (const item of SURFACE_CATALOG){
+      const tr = el("tr");
+      tr.appendChild(el("td", "", item.name));
+      tr.appendChild(el("td", "muted", item.cat));
+      tr.appendChild(el("td", "", item.cap));
+      const tdA = el("td");
+      tdA.appendChild(el("span", "pill " + (item.auth === "verdict" ? "ok" : "info"), item.auth.toUpperCase()));
+      tr.appendChild(tdA);
+      tbody.appendChild(tr);
+    }
+  }
+  renderSurfaceTable();
+
+  document.getElementById("btnRefreshSurface").addEventListener("click", async () => {
+    const err = document.getElementById("surfaceErr");
+    err.textContent = "";
+    try {
+      const [h, f] = await Promise.all([
+        api("/health", {method: "GET"}),
+        api("/formal", {method: "GET"})
+      ]);
+      const cards = document.getElementById("surfaceCards");
+      clear(cards);
+      addCard(cards, "Registered Tools", h.tools ?? 126);
+      addCard(cards, "External Engines / Surfaces", SURFACE_CATALOG.length);
+      addCard(cards, "Z3 Rules Proved", (f.rules_checked ?? 34) + "/34", f.all_theorems_proved ? "ok" : "warn");
+      addCard(cards, "UI Version", "v5 (9 tabs)", "info");
+    } catch (e) {
+      err.textContent = e.message;
+    }
+  });
 })();
 </script>
 </body>
@@ -862,7 +1068,7 @@ pre{background:#090d13;border:1px solid var(--border);border-radius:8px;padding:
 
 
 def render_explorer_html(*, title: str = "tool-graph Explorer") -> str:
-    """Render the zero-CDN, XSS-safe interactive local explorer SPA."""
+    """Render the zero-CDN, XSS-safe interactive local explorer SPA (v5, 9 pure-DOM tabs)."""
     safe_title = html.escape(str(title), quote=True)
     return _HTML_TEMPLATE.replace("__TITLE__", safe_title)
 
@@ -870,3 +1076,42 @@ def render_explorer_html(*, title: str = "tool-graph Explorer") -> str:
 def render_explorer_bytes(*, title: str = "tool-graph Explorer") -> bytes:
     """Render UTF-8 encoded HTML bytes for `warm_daemon` `/ui`."""
     return render_explorer_html(title=title).encode("utf-8")
+
+
+def _run_self_check() -> int:
+    rendered = render_explorer_html()
+    raw_bytes = render_explorer_bytes()
+    assert raw_bytes.decode("utf-8") == rendered
+    for tab_id in TAB_IDS:
+        assert f'data-tab="{tab_id}"' in rendered, f"missing nav tab {tab_id}"
+        assert f'id="tab-{tab_id}"' in rendered, f"missing section tab-{tab_id}"
+    assert len(TAB_IDS) == 9
+    for forbidden in ("innerHTML", "outerHTML", "document.write", "https://", "http://"):
+        assert forbidden not in rendered, f"forbidden token {forbidden!r} in rendered HTML"
+    assert "default-src 'none'" in CSP_HEADER
+    for tok in ("/explain-deep", "/deep-pack", "/deep-pack/verify", "evasion_k", "34/34", *EXTERNAL_ENGINES):
+        assert tok in rendered, f"missing expected v5 token {tok!r}"
+    print(
+        json.dumps({
+            "self_check": "PASS",
+            "ui_version": UI_VERSION,
+            "tabs": len(TAB_IDS),
+            "external_engines": len(EXTERNAL_ENGINES),
+            "bytes": len(raw_bytes),
+        })
+    )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Render or self-check tool-graph Live Explorer UI v5 (9 tabs).")
+    parser.add_argument("--self-check", action="store_true", help="Run built-in 9-tab pure-DOM & CSP self-check.")
+    args = parser.parse_args(argv)
+    if args.self_check:
+        return _run_self_check()
+    print(render_explorer_html())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

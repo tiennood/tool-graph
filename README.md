@@ -18,9 +18,9 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
 | **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
-| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `32/32` rules)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation (incl. native CFG, WASM, OCI, SAST, & APK rules) |
+| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `34/34` rules)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation (incl. firmware, native CFG, WASM, OCI, SAST, & APK rules) |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v4 (`GET /ui`, 7 tabs)** + **OCSF v1.3.0 (`10.0 µs`) & OTLP/JSON (`16.8 µs`)** + **18-Tool MCP `2024-11-05` (`mcp-stdio`)** + **Layer Shapley/Evasion (`explain-deep`, `162 µs`)** |
+| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v5 (`GET /ui`, 9 tabs)** + **25-Route OpenAPI 3.1.0** + **18-Tool MCP `2024-11-05` (`mcp-stdio`)** + **Layer Shapley/Evasion (`explain-deep`, `162 µs`)** |
 
 ---
 
@@ -189,6 +189,7 @@ python entrypoint.py secret-scan ./src
 python entrypoint.py apk-sast ./sample.apk
 python entrypoint.py cfg-scan ./sample.exe
 python entrypoint.py wasm-scan ./module.wasm
+python entrypoint.py fw-scan ./firmware.bin
 python entrypoint.py explain-deep ./deep_report.json
 python entrypoint.py deep-pack ./deep_report.json --out ./signed_deep_pack.json
 python entrypoint.py scan-dir ./workspace --budget 30 --sast --secrets --sarif

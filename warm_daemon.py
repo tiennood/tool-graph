@@ -833,6 +833,74 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
+        if self.path == "/explain-deep":
+            try:
+                import deep_verdict_explainer  # noqa: PLC0415
+
+                report = body.get("report") or body.get("envelope") or body.get("result")
+                if not isinstance(report, dict):
+                    if isinstance(body.get("findings"), list) or isinstance(body.get("results"), list):
+                        report = body
+                    elif isinstance(body.get("path"), str) and body["path"].strip():
+                        with self.server.scan_lock:
+                            report = _dispatch_scan(body)
+                    else:
+                        report = body
+                bh = body.get("block_high")
+                wm = body.get("warn_medium")
+                out = deep_verdict_explainer.explain_deep_verdict(
+                    report,
+                    block_high=int(bh) if bh is not None else None,
+                    warn_medium=int(wm) if wm is not None else None,
+                )
+                self._send_json(200, out)
+            except ValueError as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/deep-pack":
+            try:
+                import signed_deep_verdict_pack  # noqa: PLC0415
+
+                report = body.get("report") or body.get("envelope") or body.get("result")
+                if not isinstance(report, dict):
+                    if isinstance(body.get("findings"), list) or isinstance(body.get("verdict"), dict):
+                        report = body
+                    elif isinstance(body.get("path"), str) and body["path"].strip():
+                        with self.server.scan_lock:
+                            report = _dispatch_scan(body)
+                    else:
+                        raise ValueError("missing required object field 'report' (or 'findings'/'path')")
+                priv_pem = body.get("private_key_pem")
+                created_at = body.get("created_at")
+                out = signed_deep_verdict_pack.build_signed_deep_pack(
+                    report,
+                    private_key_pem=str(priv_pem) if isinstance(priv_pem, str) and priv_pem.strip() else None,
+                    created_at=str(created_at) if isinstance(created_at, str) and created_at.strip() else None,
+                )
+                self._send_json(200, out)
+            except (TypeError, ValueError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path == "/deep-pack/verify":
+            try:
+                import signed_deep_verdict_pack  # noqa: PLC0415
+
+                pack = body.get("pack") if isinstance(body.get("pack"), dict) else body
+                pub_pem = body.get("public_key_pem")
+                out = signed_deep_verdict_pack.verify_signed_deep_pack(
+                    pack,
+                    public_key_pem=str(pub_pem) if isinstance(pub_pem, str) and pub_pem.strip() else None,
+                )
+                self._send_json(200, out)
+            except (TypeError, ValueError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
 
