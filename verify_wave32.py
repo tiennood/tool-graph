@@ -154,7 +154,7 @@ def case_mcp_server_stdio(cli_env: dict[str, str]) -> dict:
         ((r_init or {}).get("result") or {}).get("protocolVersion") == mcp_server_stdio.MCP_PROTOCOL_VERSION
         and r_notif is None
         and (r_ping or {}).get("result") == {}
-        and len(tools) == 7
+        and len(tools) >= 7
         and call_res.get("isError") is False
         and structured.get("schema_version") == "rewb.shapley_verdict.v1"
         and ((r_unknown or {}).get("error") or {}).get("code") == -32601

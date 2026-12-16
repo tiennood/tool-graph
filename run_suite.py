@@ -160,6 +160,8 @@ SUITE = [
     ("verify_wave36.py", []),
     # Wave 37 (v2.5.0): Multi-Target Policy Compiler Bundle, Cooper-Harvey-Kennedy Dominators, OASIS CSAF 2.0 VEX.
     ("verify_wave37.py", []),
+    # Wave 38 (v2.6.0): OCSF v1.3.0 Detection Finding, Brandes Betweenness Centrality, 12-Tool MCP Stdio Server v2.
+    ("verify_wave38.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

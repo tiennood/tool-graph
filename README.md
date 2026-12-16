@@ -20,7 +20,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Auditability & Attestation** | Ephemeral logs | **SLSA v1.0 + DSSE Ed25519 (`17.9 µs`)** + **OASIS CSAF 2.0 VEX (`15.4 µs`)** + **Atomic Rego/Cedar/CEL Policy Bundle (`compile-policy-all`, `126.6 µs`)** + **M-of-N Quorum (`174.5 µs`)** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v4 (`GET /ui`, 7 tabs)** + **OpenTelemetry OTLP/JSON v1 (`otel-export`, `16.8 µs`)** + **7-Tool MCP `2024-11-05` (`mcp-stdio`)** + **Z3 Policy Synthesis & Equivalence (`synth-policy`, `5.5 ms` / `policy-equiv`, `24.3 ms`)** |
+| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v4 (`GET /ui`, 7 tabs)** + **OCSF v1.3.0 (`10.0 µs`) & OTLP/JSON (`16.8 µs`)** + **12-Tool MCP `2024-11-05` (`mcp-stdio`)** + **Z3 Policy Synthesis & Equivalence** |
 
 ---
 
@@ -167,14 +167,15 @@ python entrypoint.py shapley-verdict ./envelope.json
 python entrypoint.py banzhaf-verdict ./envelope.json
 python entrypoint.py oci-bundle ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --artifact ./sample.exe --out ./cosign_bundle.json
 
-# Synthesize minimal Z3 policy (5.5 ms), prove equivalence (24.3 ms), compile atomic Rego+Cedar+CEL bundle (126.6 us), & export OTLP/JSON v1 (16.8 us) / CSAF 2.0 VEX (15.4 us)
+# Synthesize minimal Z3 policy (5.5 ms), compile atomic Rego+Cedar+CEL bundle (126.6 us), & export OTLP/JSON (16.8 us) / CSAF 2.0 VEX (15.4 us) / OCSF v1.3.0 (10.0 us)
 python entrypoint.py synth-policy ./examples.json --out ./synthesized_policy.toml
 python entrypoint.py policy-equiv ./policy_a.toml ./policy_b.toml
 python entrypoint.py compile-policy-all ./policy.toml --out-dir ./policy_bundle
 python entrypoint.py otel-export ./envelope.json --out ./trace.otlp.json
 python entrypoint.py csaf-export ./envelope.json --out ./advisory.csaf.json
+python entrypoint.py ocsf-export ./envelope.json --out ./event.ocsf.json
 
-# SLSA Provenance v1.0 (17.9 us), Coalition Core (32.9 us), M-of-N Quorum (174.5 us), DAG critical-path / Menger min-cut / CHK dominators (0.44 ms), K8s manifests (103 us)
+# SLSA v1.0 (17.9 us), Coalition Core (32.9 us), M-of-N Quorum (174.5 us), DAG critical-path / min-cut / dominators / Brandes centrality (2.49 ms), K8s manifests (103 us)
 python entrypoint.py slsa-provenance ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --out ./provenance.dsse.json
 python entrypoint.py coalition-core ./envelope.json
 python entrypoint.py quorum-sign ./payload.json --key ./keys/rewb_ed25519_private.pem --threshold 2 --out ./quorum.json
@@ -182,6 +183,7 @@ python entrypoint.py quorum-verify ./quorum.json --pub ./keys/signer1.pub --pub 
 python entrypoint.py critical-path --domain pe
 python entrypoint.py dag-mincut --domain pe
 python entrypoint.py dag-dominators --domain pe
+python entrypoint.py dag-centrality --domain pe --weighted
 python entrypoint.py generate-k8s-manifests --namespace tool-graph --out ./k8s_manifests.yaml
 
 # Schedule triage queues (SEPT/EDF), verify RFC 6962 & C2SP Ed25519 checkpoints (84.9 us / 180.4 us), K8s AdmissionReview v1 & GitHub PR gate
@@ -239,7 +241,7 @@ assert verify_evidence_bundle(bundle)["valid"] is True
 
 ### 5. MCP Server Mode (`2024-11-05` JSON-RPC 2.0)
 
-`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 7-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`):
+`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 12-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `coalition_core`, `policy_equiv`, `synth_policy`, `dag_mincut`, `dag_dominators`):
 
 ```bash
 python entrypoint.py mcp-stdio

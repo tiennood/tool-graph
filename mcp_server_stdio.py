@@ -1,8 +1,8 @@
 """mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
-`stdin`/`stdout`, exposing 7 native `tool-graph` analysis, attribution,
-formal-verification, and topology tools with strict JSON Schema `inputSchema`:
+`stdin`/`stdout`, exposing 12 native `tool-graph` analysis, attribution,
+policy-SMT, formal-verification, and topology tools with strict JSON Schema:
   1. `scan_artifact`   -- `entrypoint.analyze`
   2. `shapley_verdict` -- `shapley_rule_attribution.attribute_verdict_shapley`
   3. `banzhaf_verdict` -- `banzhaf_power_index.compute_verdict_banzhaf`
@@ -10,6 +10,11 @@ formal-verification, and topology tools with strict JSON Schema `inputSchema`:
   5. `rule_coverage`   -- `rule_coverage_analyzer.analyze_rule_coverage`
   6. `export_dag`      -- `dag_dot_exporter.build_dag_snapshot`
   7. `verify_formal`   -- `convergence_formal_verifier.verify_all_theorems`
+  8. `coalition_core`  -- `verdict_coalition_core.analyze_verdict_core`
+  9. `policy_equiv`    -- `policy_z3_equivalence.prove_policy_equivalence`
+ 10. `synth_policy`    -- `policy_z3_synthesizer.synthesize_minimal_policy`
+ 11. `dag_mincut`      -- `dag_min_cut_analyzer.analyze_domain_resilience`
+ 12. `dag_dominators`  -- `dag_dominator_tree.analyze_domain_dominators`
 
 Pure Python standard library + lazy repo module imports only. Zero PII,
 zero hardcoded TOOL_P90 floats, zero hand-tuned weights.
@@ -36,7 +41,7 @@ __all__ = [
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "tool-graph"
-SERVER_VERSION = "2.0.0"
+SERVER_VERSION = "2.6.0"
 
 ERR_PARSE = -32700
 ERR_INVALID_REQUEST = -32600
@@ -133,6 +138,74 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "type": "object",
             "properties": {
                 "include_live_lattice": {"type": "boolean", "default": True},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "coalition_core",
+        "description": "Compute cooperative-game-theory coalition core and minimal winning coalitions for a verdict.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "envelope": {"type": "object", "description": "Scan verdict envelope."},
+                "path": {"type": "string", "description": "Optional artifact path to scan when envelope is omitted."},
+                "block_high": {"type": "integer", "minimum": 1},
+                "warn_medium": {"type": "integer", "minimum": 1},
+                "max_enumerate": {"type": "integer", "minimum": 1, "default": 64},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "policy_equiv",
+        "description": "Prove Z3 SMT equivalence or subsumption between two Policy-as-Code definitions.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "policy_a": {"description": "First policy dict or TOML/JSON path."},
+                "policy_b": {"description": "Second policy dict or TOML/JSON path."},
+            },
+            "required": ["policy_a", "policy_b"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "synth_policy",
+        "description": "Synthesize a minimal Z3-verified Policy-as-Code from must_block and must_allow envelopes.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "must_block": {"type": "array", "items": {"type": "object"}},
+                "must_allow": {"type": "array", "items": {"type": "object"}},
+                "policy_name": {"type": "string", "default": "synthesized"},
+            },
+            "required": ["must_block", "must_allow"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "dag_mincut",
+        "description": "Compute exact vertex min-cut resilience for a semantic domain in the live tool-graph DAG.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "domain": {"type": "string", "default": "pe"},
+                "sink": {"type": "string", "default": "evaluate_verdict"},
+                "include_slow": {"type": "boolean", "default": True},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "dag_dominators",
+        "description": "Compute the exact Lengauer-Tarjan dominator tree for a semantic domain in the live DAG.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "domain": {"type": "string", "default": "pe"},
+                "sink": {"type": "string", "default": "evaluate_verdict"},
+                "include_slow": {"type": "boolean", "default": True},
             },
             "additionalProperties": False,
         },
@@ -239,6 +312,59 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             include_live_lattice=bool(args.get("include_live_lattice", True)),
         )
 
+    if name == "coalition_core":
+        import verdict_coalition_core  # noqa: PLC0415
+
+        env = _resolve_envelope(args, primary_key="envelope")
+        bh = args.get("block_high")
+        wm = args.get("warn_medium")
+        return verdict_coalition_core.analyze_verdict_core(
+            env,
+            block_high=int(bh) if bh is not None else None,
+            warn_medium=int(wm) if wm is not None else None,
+            max_enumerate=int(args.get("max_enumerate", 64)),
+        )
+
+    if name == "policy_equiv":
+        import policy_z3_equivalence  # noqa: PLC0415
+
+        policy_a = args.get("policy_a")
+        policy_b = args.get("policy_b")
+        if not isinstance(policy_a, (dict, str)) or not isinstance(policy_b, (dict, str)):
+            raise ValueError("policy_equiv requires 'policy_a' and 'policy_b' as dict or path string")
+        return policy_z3_equivalence.prove_policy_equivalence(policy_a, policy_b)
+
+    if name == "synth_policy":
+        import policy_z3_synthesizer  # noqa: PLC0415
+
+        must_block = args.get("must_block")
+        must_allow = args.get("must_allow")
+        if not isinstance(must_block, list) or not isinstance(must_allow, list):
+            raise ValueError("synth_policy requires list 'must_block' and list 'must_allow'")
+        return policy_z3_synthesizer.synthesize_minimal_policy(
+            must_block,
+            must_allow,
+            policy_name=str(args.get("policy_name", "synthesized")),
+        )
+
+    if name == "dag_mincut":
+        import dag_min_cut_analyzer  # noqa: PLC0415
+
+        return dag_min_cut_analyzer.analyze_domain_resilience(
+            domain=str(args.get("domain", "pe")),
+            sink=str(args.get("sink", "evaluate_verdict")),
+            include_slow=bool(args.get("include_slow", True)),
+        )
+
+    if name == "dag_dominators":
+        import dag_dominator_tree  # noqa: PLC0415
+
+        return dag_dominator_tree.analyze_domain_dominators(
+            domain=str(args.get("domain", "pe")),
+            sink=str(args.get("sink", "evaluate_verdict")),
+            include_slow=bool(args.get("include_slow", True)),
+        )
+
     raise KeyError(name)
 
 
@@ -338,8 +464,8 @@ def _run_self_check() -> int:
     if not ping_resp or ping_resp.get("result") != {}:
         raise AssertionError(f"bad ping response: {ping_resp}")
     list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    if not list_resp or len(list_resp["result"]["tools"]) != 7:
-        raise AssertionError(f"expected 7 tools, got: {list_resp}")
+    if not list_resp or len(list_resp["result"]["tools"]) != 12:
+        raise AssertionError(f"expected 12 tools, got: {list_resp}")
 
     sample_env = {
         "verdict": {"decision": "block", "reasons": ["pe.injection"]},
