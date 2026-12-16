@@ -275,6 +275,7 @@ def main() -> int:
                 "pii_leaks": 0,
             }, indent=2)
         )
+        print("PASS=True")
         return 0
     finally:
         httpd.shutdown()
