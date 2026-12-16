@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.0] - 2026-12-16
+
+### Added
+- **AWS Cedar v4 Fail-Closed Policy Compiler (`cedar_policy_compiler.py`)**: Zero-dependency deterministic compiler (`rewb.cedar_policy.v1`, `22.8 µs` median) translating `policy_engine` TOML policies into `@id`-annotated Cedar v4 `forbid`/`permit` statements with unconditional tamper denial, exact/prefix `block_rules` & MITRE parent `block_mitre_techniques` (`like`), SLA latency caps, and verified-signer `permit` rules via CLI `compile-cedar`.
+- **Hardened Kubernetes Production Manifest Generator (`k8s_helm_chart_generator.py`)**: Pure-stdlib multi-document YAML generator (`rewb.k8s_manifests.v1`, `103.0 µs` median, `yaml.safe_load_all()` 5/5 verified) emitting hardened non-root `Deployment` (`runAsUser: 10001`, `readOnlyRootFilesystem: true`, `capabilities.drop: [ALL]`, `RuntimeDefault` seccomp, `/health` probes), `Service`, default-deny `NetworkPolicy`, `PodDisruptionBudget`, and fail-closed `ValidatingWebhookConfiguration` (`/k8s/admission`) via CLI `generate-k8s-manifests`.
+- **Exact Cooperative Game Theory Core, Minimal Winning Coalitions & Blocking-Set Analyzer (`verdict_coalition_core.py`)**: Zero-weight analyzer (`rewb.coalition_core.v1`, `32.9 µs` 15-finding block / `40.5 µs` compound APK) computing exact Minimal Winning Coalitions (MWCs), veto players, canonical rational Bondareva-Shapley Core imputations (`fractions.Fraction`, `0` violations across all $2^n$ coalitions), and minimum blocking sets via CLI `coalition-core`.
+- **Verification**: `verify_wave35.py` added to `run_suite.py` (**61/61 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions).
+
 ## [2.2.0] - 2026-12-16
 
 ### Added
@@ -152,6 +160,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[2.3.0]: https://github.com/tiennood/tool-graph/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/tiennood/tool-graph/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/tiennood/tool-graph/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/tiennood/tool-graph/compare/v1.9.0...v2.0.0

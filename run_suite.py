@@ -154,6 +154,8 @@ SUITE = [
     ("verify_wave33.py", []),
     # Wave 34 (v2.2.0): M-of-N Ed25519 Quorum Signer, DAG Critical-Path / Brent Speedup, OPA Rego v1 Compiler.
     ("verify_wave34.py", []),
+    # Wave 35 (v2.3.0): AWS Cedar v4 Policy Compiler, Hardened K8s Manifest Generator, Cooperative Game Core / MWC Analyzer.
+    ("verify_wave35.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

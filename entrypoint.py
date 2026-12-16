@@ -891,6 +891,21 @@ def main(argv: list[str]) -> int:
 
         return int(rego_policy_compiler.main(rest))
 
+    if cmd == "compile-cedar":
+        import cedar_policy_compiler  # noqa: PLC0415
+
+        return int(cedar_policy_compiler.main(rest))
+
+    if cmd == "generate-k8s-manifests":
+        import k8s_helm_chart_generator  # noqa: PLC0415
+
+        return int(k8s_helm_chart_generator.main(rest))
+
+    if cmd == "coalition-core":
+        import verdict_coalition_core  # noqa: PLC0415
+
+        return int(verdict_coalition_core.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 
