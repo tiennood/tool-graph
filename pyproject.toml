@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "toolgraph-sec"
-version = "7.2.2"
+version = "7.3.0"
 description = "Empirical, typed, multi-branch convergent static/dynamic reverse-engineering & threat-triage hypergraph planner"
 readme = "README.md"
 license = { text = "MIT" }
@@ -82,6 +82,10 @@ office = [
 mobile = [
     "androguard>=4.1.0",
 ]
+fast = [
+    "granian>=1.6.0",
+    "python-sat>=1.8.dev13",
+]
 dev = [
     "ruff>=0.9.0",
     "pytest>=8.0.0",
@@ -90,7 +94,7 @@ dev = [
     "hypothesis>=6.100.0",
 ]
 all = [
-    "tool-graph[native,crypto,office,mobile]",
+    "toolgraph-sec[native,crypto,office,mobile,fast]",
 ]
 
 [project.scripts]

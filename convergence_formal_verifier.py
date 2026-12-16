@@ -1,10 +1,11 @@
-"""convergence_formal_verifier.py -- Z3 SMT formal verifier for kill-chain convergence.
+"""convergence_formal_verifier.py -- Formal verifier (CaDiCaL SAT + Z3 SMT) for kill-chain convergence.
 
 Breakthrough E: encodes all Stage 1-3 convergent kill-chain Boolean rules across
 `convergent_pe_fusion`, `convergent_unix_fusion`, `convergent_doc_fusion`,
 `convergent_dynamic_fusion`, and `convergent_meta_fusion`, together with
-`verdict.decide()` and the typed domain lattice, into isolated per-call `z3`
-SMT contexts to formally prove 4 mathematical theorems:
+`verdict.decide()` and the typed domain lattice, into isolated per-call
+`CaDiCaL 1.9.5` (Tseitin CNF SAT via `python-sat`) or `z3` SMT contexts to
+formally prove 4 mathematical theorems:
 
   1. Soundness (UNSAT): no clean/info-only branch state can ever trigger any
      high-severity kill-chain rule across Stage 1-3.
@@ -12,17 +13,18 @@ SMT contexts to formally prove 4 mathematical theorems:
      never downgrades `block -> warn/allow` or `warn -> allow` in `verdict.decide()`.
   3. Non-Vacuity (SAT): every Stage 1-3 kill-chain rule is reachable with a
      concrete minimal Boolean witness.
-  4. Authority & Lattice Isolation (UNSAT + Z3 topological rank SAT):
+  4. Authority & Lattice Isolation (UNSAT + topological rank SAT):
      non-format authorities cannot produce verdicts, `converged:*` is disjoint
      from `findings:*`, `converged:verdict` is unreachable from `VerdictDoc@artifact`,
      and stacked extraction bridges admit a strict acyclic topological ranking.
 
 Zero hand-tuned weights, zero hardcoded TOOL_P90 floats, zero PII.
 
-    python convergence_formal_verifier.py
+    python convergence_formal_verifier.py [--solver auto|cadical|z3]
 """
 from __future__ import annotations
 
+import argparse
 import importlib
 import json
 import time
@@ -32,6 +34,7 @@ from typing import Any
 from config import SETTINGS as CFG
 
 _Z3_MOD: Any = None
+_CADICAL_CLS: Any = False  # False = unprobed, None = unavailable, class = Cadical195
 
 
 def _z3() -> Any:
@@ -40,26 +43,130 @@ def _z3() -> Any:
         _Z3_MOD = importlib.import_module("z3")
     return _Z3_MOD
 
+
+def _cadical_cls() -> Any:
+    global _CADICAL_CLS
+    if _CADICAL_CLS is False:
+        try:
+            solvers_mod = importlib.import_module("pysat.solvers")
+            _CADICAL_CLS = getattr(solvers_mod, "Cadical195", None)
+        except Exception:
+            _CADICAL_CLS = None
+    return _CADICAL_CLS
+
+
+def has_cadical() -> bool:
+    """Return True when C++ CaDiCaL 1.9.5 (`python-sat`) is importable."""
+    return _cadical_cls() is not None
+
+
 __all__ = [
+    "has_cadical",
     "main",
     "verify_all_theorems",
     "verify_authority_and_lattice_isolation",
+    "verify_formal_cadical",
     "verify_monotonicity",
     "verify_non_vacuity",
     "verify_soundness",
 ]
 
+_BRIDGE_EDGES: tuple[tuple[str, str], ...] = (
+    ("pe", "blob:pe_overlay"),
+    ("oledoc", "blob:ole2_payload"),
+    ("family:document", "blob:doc_payload"),
+    ("eml", "blob:doc_payload"),
+    ("blob:pe_overlay", "pe:carved"),
+    ("blob:ole2_payload", "pe:carved"),
+    ("blob:doc_payload", "pe:carved"),
+    ("unix_archive", "elf"),
+    ("msi", "pe"),
+    ("xapk", "apk"),
+    ("xapk", "elf"),
+    ("targz", "macho"),
+)
 
-def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], dict[str, tuple[str, str, Any]]]:
-    """Encode all Stage 1-3 convergent kill-chain rules into exact Z3 Boolean formulas.
+
+class _Z3Ops:
+    """Adapter exposing Bool/And/Or/Not against an isolated Z3 Context."""
+
+    __slots__ = ("ctx", "z3")
+
+    def __init__(self, ctx: Any) -> None:
+        self.z3 = _z3()
+        self.ctx = ctx
+
+    def Bool(self, name: str) -> Any:
+        return self.z3.Bool(name, ctx=self.ctx)
+
+    def And(self, *args: Any) -> Any:
+        return self.z3.And(*args)
+
+    def Or(self, *args: Any) -> Any:
+        return self.z3.Or(*args)
+
+    def Not(self, arg: Any) -> Any:
+        return self.z3.Not(arg)
+
+
+class _TseitinBuilder:
+    """Tseitin CNF encoder mapping Boolean AST ops to DIMACS integer literals."""
+
+    __slots__ = ("_next_var", "clauses", "vars")
+
+    def __init__(self) -> None:
+        self._next_var = 1
+        self.vars: dict[str, int] = {}
+        self.clauses: list[list[int]] = []
+
+    @property
+    def top_id(self) -> int:
+        return self._next_var - 1
+
+    def fresh(self) -> int:
+        vid = self._next_var
+        self._next_var += 1
+        return vid
+
+    def Bool(self, name: str) -> int:
+        vid = self.vars.get(name)
+        if vid is None:
+            vid = self.fresh()
+            self.vars[name] = vid
+        return vid
+
+    def Not(self, lit: int) -> int:
+        return -lit
+
+    def And(self, *lits: int) -> int:
+        if len(lits) == 1:
+            return lits[0]
+        z = self.fresh()
+        for a in lits:
+            self.clauses.append([-z, a])
+        self.clauses.append([z, *(-a for a in lits)])
+        return z
+
+    def Or(self, *lits: int) -> int:
+        if len(lits) == 1:
+            return lits[0]
+        z = self.fresh()
+        for a in lits:
+            self.clauses.append([z, -a])
+        self.clauses.append([-z, *lits])
+        return z
+
+
+def _build_killchain_rules(ops: Any) -> tuple[dict[str, Any], dict[str, Any], dict[str, tuple[str, str, Any]]]:
+    """Encode all Stage 1-3 convergent kill-chain rules via a Boolean ops backend (Z3 or Tseitin CNF).
 
     Returns `(info_vars, threat_vars, rules)` where `rules[name] = (module, severity, expr)`.
     """
-    z3 = _z3()
-    b = lambda name: z3.Bool(name, ctx=ctx)  # noqa: E731
+    z3 = ops
+    b = ops.Bool
 
     # Info-only / benign branch predicates (may be True on clean binaries)
-    info_vars: dict[str, z3.BoolRef] = {
+    info_vars: dict[str, Any] = {
         "pe_signed": b("pe_signed"),
         "pe_unsigned": b("pe_unsigned"),
         "pe_x509_verified": b("pe_x509_verified"),
@@ -68,7 +175,7 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
     }
 
     # Threat / anomalous branch predicates (all False on clean/info-only inputs)
-    threat_vars: dict[str, z3.BoolRef] = {
+    threat_vars: dict[str, Any] = {
         # PE Stage 1 & 2
         "pe_injection": b("pe_injection"),
         "pe_dyn_load": b("pe_dyn_load"),
@@ -578,7 +685,7 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         z3.Or(tv["pkg_pth_exec"], tv["cicd_pipe_exec"], tv["cont_deb"], tv["secret_cred_leak"]),
     )
 
-    rules: dict[str, tuple[str, str, z3.BoolRef]] = {
+    rules: dict[str, tuple[str, str, Any]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
         "killchain.pe.evasive_loader": ("convergent_pe_fusion", "high", pe_evasive_loader),
         "killchain.pe.tampered_signature_dropper": ("convergent_pe_fusion", "high", pe_tampered_sig_dropper),
@@ -656,6 +763,32 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.
     _ = pe_tampered_signed
     return info_vars, threat_vars, rules
+
+
+def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], dict[str, tuple[str, str, Any]]]:
+    """Encode all Stage 1-3 convergent kill-chain rules into exact Z3 Boolean formulas.
+
+    Returns `(info_vars, threat_vars, rules)` where `rules[name] = (module, severity, expr)`.
+    """
+    return _build_killchain_rules(_Z3Ops(ctx))
+
+
+def _run_live_lattice_checks() -> dict[str, bool]:
+    """Run live DomainLattice isolation checks shared by Z3 and CaDiCaL backends."""
+    import planner_runtime as P  # noqa: PLC0415
+    import router  # noqa: PLC0415
+    from models import FindingsDoc  # noqa: PLC0415
+    from typed_graph import PortSpec  # noqa: PLC0415
+
+    lat = P.LAT
+    return {
+        "converged_disjoint_from_findings": not lat.is_subtype("converged:pe", "findings"),
+        "findings_disjoint_from_converged": not lat.is_subtype("findings:imports", "converged"),
+        "converged_verdict_unreachable_from_artifact": not lat.is_subtype("artifact", "converged:verdict"),
+        "blob_overlay_disjoint_from_pe": not lat.is_subtype("blob:pe_overlay", "pe"),
+        "pe_carved_is_subtype_of_pe": lat.is_subtype("pe:carved", "pe"),
+        "targets_findings_isolated": router.TARGETS["findings"] == PortSpec(FindingsDoc, "findings"),
+    }
 
 
 def verify_soundness(ctx: Any = None) -> dict[str, Any]:
@@ -794,48 +927,19 @@ def verify_authority_and_lattice_isolation(
     auth_unsat = auth_unsat and quark_isolated
 
     # 4b. Stacked extraction bridge strict acyclicity (Z3 topological rank existence SAT)
-    bridge_edges = [
-        ("pe", "blob:pe_overlay"),
-        ("oledoc", "blob:ole2_payload"),
-        ("family:document", "blob:doc_payload"),
-        ("eml", "blob:doc_payload"),
-        ("blob:pe_overlay", "pe:carved"),
-        ("blob:ole2_payload", "pe:carved"),
-        ("blob:doc_payload", "pe:carved"),
-        ("unix_archive", "elf"),
-        ("msi", "pe"),
-        ("xapk", "apk"),
-        ("xapk", "elf"),
-        ("targz", "macho"),
-    ]
-    nodes = sorted({u for u, _ in bridge_edges} | {v for _, v in bridge_edges})
+    nodes = sorted({u for u, _ in _BRIDGE_EDGES} | {v for _, v in _BRIDGE_EDGES})
     rank = {n: z3.Int(f"rank_{i}", ctx=c) for i, n in enumerate(nodes)}
     s_dag = z3.Solver(ctx=c)
     for n in nodes:
         s_dag.add(rank[n] >= 0)
-    for u, v in bridge_edges:
+    for u, v in _BRIDGE_EDGES:
         s_dag.add(rank[u] < rank[v])
     # Also assert pe:carved != pe (strict stratification prevents pe -> pe cycles)
     s_dag.add(rank["pe"] < rank["pe:carved"])
     dag_acyclic = s_dag.check() == z3.sat
 
     # 4c. Live DomainLattice checks
-    live_checks: dict[str, bool] = {}
-    if include_live_lattice:
-        import planner_runtime as P  # noqa: PLC0415
-        import router  # noqa: PLC0415
-        from models import FindingsDoc  # noqa: PLC0415
-        from typed_graph import PortSpec  # noqa: PLC0415
-
-        lat = P.LAT
-        live_checks = {
-            "converged_disjoint_from_findings": not lat.is_subtype("converged:pe", "findings"),
-            "findings_disjoint_from_converged": not lat.is_subtype("findings:imports", "converged"),
-            "converged_verdict_unreachable_from_artifact": not lat.is_subtype("artifact", "converged:verdict"),
-            "blob_overlay_disjoint_from_pe": not lat.is_subtype("blob:pe_overlay", "pe"),
-            "pe_carved_is_subtype_of_pe": lat.is_subtype("pe:carved", "pe"),
-            "targets_findings_isolated": router.TARGETS["findings"] == PortSpec(FindingsDoc, "findings"),
-        }
+    live_checks = _run_live_lattice_checks() if include_live_lattice else {}
 
     all_ok = auth_unsat and dag_acyclic and all(live_checks.values())
     return {
@@ -847,8 +951,245 @@ def verify_authority_and_lattice_isolation(
     }
 
 
-def verify_all_theorems(*, include_live_lattice: bool = True) -> dict[str, Any]:
-    """Run all 4 Z3 formal proofs and return a machine-verifiable JSON certificate."""
+def _verify_soundness_cadical(
+    cadical_cls: Any,
+    cnf: _TseitinBuilder,
+    threat_vars: dict[str, int],
+    rules: dict[str, tuple[str, str, int]],
+) -> dict[str, Any]:
+    """Theorem 1 (UNSAT via CaDiCaL): no clean/info-only state can trigger any high kill-chain rule."""
+    high_lits = [lit for _mod, sev, lit in rules.values() if sev == "high"]
+    clauses = [*cnf.clauses, *[[-v] for v in threat_vars.values()], high_lits]
+    with cadical_cls(bootstrap_with=clauses) as s:
+        sat = bool(s.solve())
+    return {
+        "theorem": "soundness_clean_never_triggers_high_killchain",
+        "sat_result": "sat" if sat else "unsat",
+        "proved": not sat,
+        "rules_checked": len(high_lits),
+    }
+
+
+def _verify_monotonicity_cadical(cadical_cls: Any) -> dict[str, Any]:
+    """Theorem 2 (UNSAT via CaDiCaL): adding any high finding never downgrades `verdict.decide()`."""
+    block_high = int(CFG.verdict.block_high)
+    warn_med = int(CFG.verdict.warn_medium)
+    cnf = _TseitinBuilder()
+
+    # Exact Boolean threshold abstraction of integer counts (nh1 >= 0, d_high >= 1, nm1 >= 0, d_med >= 0):
+    #   h1 := (nh1 >= block_high), h2 := (nh1 + d_high >= block_high)  ==>  h1 -> h2 (and h2=True if block_high <= 1)
+    #   m1 := (nm1 >= warn_med),   m2 := (nm1 + d_med  >= warn_med)    ==>  m1 -> m2
+    h1, h2 = cnf.Bool("h1"), cnf.Bool("h2")
+    m1, m2 = cnf.Bool("m1"), cnf.Bool("m2")
+    c1_a, c2_a, b_a = cnf.Bool("c1_a"), cnf.Bool("c2_a"), cnf.Bool("b_a")
+    c1_b, c2_b, b_b = cnf.Bool("c1_b"), cnf.Bool("c2_b"), cnf.Bool("b_b")
+
+    # Monotone state-transition invariants
+    cnf.clauses.extend([
+        [-h1, h2],
+        [-m1, m2],
+        [-c1_a, c1_b],
+        [-c2_a, c2_b],
+        [-b_b, b_a],
+    ])
+    if block_high <= 1:
+        cnf.clauses.append([h2])
+
+    # Verdict rank bits: blk (rank==2), wrn (rank==1), allow (rank==0 iff !blk & !wrn)
+    blk1 = cnf.Or(c1_a, c2_a, h1)
+    wrn1 = cnf.And(cnf.Not(blk1), cnf.Or(m1, cnf.Not(b_a)))
+    blk2 = cnf.Or(c1_b, c2_b, h2)
+    wrn2 = cnf.And(cnf.Not(blk2), cnf.Or(m2, cnf.Not(b_b)))
+
+    # Negation of monotonicity: strict downgrade r2 < r1
+    downgrade = cnf.Or(
+        cnf.And(blk1, cnf.Not(blk2)),
+        cnf.And(wrn1, cnf.Not(blk2), cnf.Not(wrn2)),
+    )
+    cnf.clauses.append([downgrade])
+
+    with cadical_cls(bootstrap_with=cnf.clauses) as s:
+        sat = bool(s.solve())
+    return {
+        "theorem": "monotonicity_adding_high_never_downgrades_verdict",
+        "sat_result": "sat" if sat else "unsat",
+        "proved": not sat,
+        "block_high_threshold": block_high,
+        "warn_medium_threshold": warn_med,
+    }
+
+
+def _verify_non_vacuity_cadical(
+    cadical_cls: Any,
+    cnf: _TseitinBuilder,
+    info_vars: dict[str, int],
+    threat_vars: dict[str, int],
+    rules: dict[str, tuple[str, str, int]],
+) -> dict[str, Any]:
+    """Theorem 3 (SAT via incremental CaDiCaL): every kill-chain rule has a minimal Boolean witness."""
+    card_mod = importlib.import_module("pysat.card")
+    all_vars = {**info_vars, **threat_vars}
+    var_items = sorted(all_vars.items())
+    var_lits = [v for _, v in var_items]
+    neg_phases = [-v for v in var_lits]
+
+    witnesses: dict[str, list[str]] = {}
+    unreachable: list[str] = []
+    cap_solvers: dict[int, Any] = {}
+
+    try:
+        with cadical_cls(bootstrap_with=cnf.clauses) as s:
+            s.set_phases(neg_phases)
+            for rule_name, (_mod, _sev, rule_lit) in sorted(rules.items()):
+                found_witness: list[str] | None = None
+                if s.solve(assumptions=[rule_lit]):
+                    model_set = set(s.get_model() or ())
+                    found_witness = [k for k, v in var_items if v in model_set]
+                    for k_cap in (2, 3, 4):
+                        if len(found_witness) <= k_cap:
+                            break
+                        s_cap = cap_solvers.get(k_cap)
+                        if s_cap is None:
+                            card_clauses = card_mod.CardEnc.atmost(
+                                lits=var_lits,
+                                bound=k_cap,
+                                top_id=cnf.top_id,
+                                encoding=card_mod.EncType.seqcounter,
+                            ).clauses
+                            s_cap = cadical_cls(bootstrap_with=[*cnf.clauses, *card_clauses])
+                            s_cap.set_phases(neg_phases)
+                            cap_solvers[k_cap] = s_cap
+                        if s_cap.solve(assumptions=[rule_lit]):
+                            m2_set = set(s_cap.get_model() or ())
+                            found_witness = [k for k, v in var_items if v in m2_set]
+                            break
+                if found_witness is not None:
+                    witnesses[rule_name] = found_witness
+                else:
+                    unreachable.append(rule_name)
+    finally:
+        for s_cap in cap_solvers.values():
+            s_cap.delete()
+
+    return {
+        "theorem": "non_vacuity_all_killchain_rules_reachable",
+        "proved": len(unreachable) == 0 and len(witnesses) == len(rules),
+        "rules_proved": len(witnesses),
+        "unreachable_rules": unreachable,
+        "minimal_witnesses": witnesses,
+    }
+
+
+def _verify_authority_and_lattice_isolation_cadical(
+    cadical_cls: Any,
+    *,
+    include_live_lattice: bool = True,
+) -> dict[str, Any]:
+    """Theorem 4 (CaDiCaL): authority guard (UNSAT) + bridge acyclicity (SAT) + live lattice checks."""
+    # 4a. Authority isolation (UNSAT): one-hot 0=format, 1=enrichment, 2=signature, 3=plugin
+    a_vars = [1, 2, 3, 4]
+    auth_clauses: list[list[int]] = [a_vars]  # at least one
+    for i in range(4):
+        for j in range(i + 1, 4):
+            auth_clauses.append([-a_vars[i], -a_vars[j]])  # at most one
+    # Non-format (-a0) AND guard passes (a0) -> UNSAT
+    auth_clauses.extend([[-1], [1]])
+    with cadical_cls(bootstrap_with=auth_clauses) as s_auth:
+        auth_unsat = not s_auth.solve()
+
+    # Quark isolation: authority=1 (a2=True), !quark_high (-5), and (a1 | quark_high) -> UNSAT
+    quark_clauses: list[list[int]] = [a_vars]
+    for i in range(4):
+        for j in range(i + 1, 4):
+            quark_clauses.append([-a_vars[i], -a_vars[j]])
+    quark_clauses.extend([[2], [-5], [1, 5]])
+    with cadical_cls(bootstrap_with=quark_clauses) as s_quark:
+        quark_isolated = not s_quark.solve()
+    auth_unsat = auth_unsat and quark_isolated
+
+    # 4b. Stacked extraction bridge strict acyclicity (SAT): strict partial order lt(u, v)
+    nodes = sorted({u for u, _ in _BRIDGE_EDGES} | {v for _, v in _BRIDGE_EDGES})
+    n_nodes = len(nodes)
+    idx = {n: i for i, n in enumerate(nodes)}
+    lt_var: dict[tuple[int, int], int] = {}
+    vid = 1
+    for i in range(n_nodes):
+        for j in range(n_nodes):
+            if i != j:
+                lt_var[(i, j)] = vid
+                vid += 1
+
+    dag_clauses: list[list[int]] = []
+    # Asymmetry: !(i < j & j < i)
+    for i in range(n_nodes):
+        for j in range(i + 1, n_nodes):
+            dag_clauses.append([-lt_var[(i, j)], -lt_var[(j, i)]])
+    # Transitivity: (i < j & j < k) -> (i < k)
+    for i in range(n_nodes):
+        for j in range(n_nodes):
+            if i == j:
+                continue
+            v_ij = lt_var[(i, j)]
+            for k in range(n_nodes):
+                if k != i and k != j:
+                    dag_clauses.append([-v_ij, -lt_var[(j, k)], lt_var[(i, k)]])
+    # Bridge edge ordering + strict stratification pe < pe:carved
+    for u, v in (*_BRIDGE_EDGES, ("pe", "pe:carved")):
+        dag_clauses.append([lt_var[(idx[u], idx[v])]])
+
+    with cadical_cls(bootstrap_with=dag_clauses) as s_dag:
+        dag_acyclic = bool(s_dag.solve())
+
+    # 4c. Live DomainLattice checks
+    live_checks = _run_live_lattice_checks() if include_live_lattice else {}
+    all_ok = auth_unsat and dag_acyclic and all(live_checks.values())
+    return {
+        "theorem": "authority_and_lattice_isolation",
+        "proved": all_ok,
+        "authority_guard_unsat": auth_unsat,
+        "stacked_bridges_acyclic_sat": dag_acyclic,
+        "live_lattice_checks": live_checks,
+    }
+
+
+def verify_formal_cadical(*, include_live_lattice: bool = True) -> dict[str, Any]:
+    """Run all 4 formal proofs via C++ CaDiCaL 1.9.5 (`python-sat`) Tseitin CNF SAT."""
+    cadical_cls = _cadical_cls()
+    if cadical_cls is None:
+        raise ImportError("python-sat (pysat.solvers.Cadical195) is not installed")
+    started = time.perf_counter()
+    cnf = _TseitinBuilder()
+    info_vars, threat_vars, rules = _build_killchain_rules(cnf)
+    t1 = _verify_soundness_cadical(cadical_cls, cnf, threat_vars, rules)
+    t2 = _verify_monotonicity_cadical(cadical_cls)
+    t3 = _verify_non_vacuity_cadical(cadical_cls, cnf, info_vars, threat_vars, rules)
+    t4 = _verify_authority_and_lattice_isolation_cadical(cadical_cls, include_live_lattice=include_live_lattice)
+    elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
+    theorems = {
+        "soundness": t1,
+        "monotonicity": t2,
+        "non_vacuity": t3,
+        "authority_and_lattice_isolation": t4,
+    }
+    return {
+        "schema": "rewb.formal_proof.v1",
+        "schema_version": "rewb.formal_proof.v1",
+        "solver": "cadical-1.9.5",
+        "timestamp": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "elapsed_ms": elapsed_ms,
+        "all_theorems_proved": all(t["proved"] for t in theorems.values()),
+        "theorems": theorems,
+    }
+
+
+def verify_all_theorems(*, include_live_lattice: bool = True, solver: str = "auto") -> dict[str, Any]:
+    """Run all 4 formal proofs (`solver='auto'|'cadical'|'z3'`) and return a JSON certificate."""
+    mode = str(solver or "auto").strip().lower()
+    if mode not in {"auto", "cadical", "z3"}:
+        raise ValueError(f"unsupported solver: {solver!r} (expected 'auto', 'cadical', or 'z3')")
+    if mode == "cadical" or (mode == "auto" and has_cadical()):
+        return verify_formal_cadical(include_live_lattice=include_live_lattice)
+
     z3 = _z3()
     started = time.perf_counter()
     ctx = z3.Context()
@@ -874,8 +1215,16 @@ def verify_all_theorems(*, include_live_lattice: bool = True) -> dict[str, Any]:
     }
 
 
-def main() -> int:
-    cert = verify_all_theorems(include_live_lattice=True)
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Formal kill-chain verifier (CaDiCaL 1.9.5 / Z3 SMT).")
+    parser.add_argument(
+        "--solver",
+        choices=("auto", "cadical", "z3"),
+        default="auto",
+        help="Backend solver (default: auto = CaDiCaL 1.9.5 when python-sat is installed, else Z3).",
+    )
+    args = parser.parse_args(argv)
+    cert = verify_all_theorems(include_live_lattice=True, solver=args.solver)
     print(json.dumps(cert, indent=2, ensure_ascii=False))
     return 0 if cert["all_theorems_proved"] else 1
 

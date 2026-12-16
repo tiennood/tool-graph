@@ -1082,13 +1082,12 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                 if not isinstance(raw_target, str) or not raw_target.strip():
                     self._send_json(400, {"error": "missing required non-empty 'target' field"})
                     return
-                with self.server.scan_lock:
-                    out = universal_artifact_router.auto_deep_scan(
-                        raw_target.strip(),
-                        budget_s=float(body.get("budget_s", 15.0)),
-                        sign_pack=bool(body.get("sign_pack", False)),
-                        live_network=bool(body.get("live_network", False)),
-                    )
+                out = universal_artifact_router.auto_deep_scan(
+                    raw_target.strip(),
+                    budget_s=float(body.get("budget_s", 15.0)),
+                    sign_pack=bool(body.get("sign_pack", False)),
+                    live_network=bool(body.get("live_network", False)),
+                )
                 self._send_json(200, out)
             except (TypeError, ValueError, FileNotFoundError) as exc:
                 self._send_json(400, {"error": str(exc)})
@@ -1099,13 +1098,12 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             try:
                 import enforcement_adapters  # noqa: PLC0415
 
-                with self.server.scan_lock:
-                    out = enforcement_adapters.evaluate_k8s_admission_review(
-                        body,
-                        budget_s=float(body.get("budget_s", 10.0)),
-                        fail_closed=bool(body.get("fail_closed", False)),
-                        block_on_warn=bool(body.get("block_on_warn", False)),
-                    )
+                out = enforcement_adapters.evaluate_k8s_admission_review(
+                    body,
+                    budget_s=float(body.get("budget_s", 10.0)),
+                    fail_closed=bool(body.get("fail_closed", False)),
+                    block_on_warn=bool(body.get("block_on_warn", False)),
+                )
                 self._send_json(200, out)
             except (TypeError, ValueError) as exc:
                 self._send_json(400, {"error": str(exc)})
@@ -1123,14 +1121,13 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                     self._send_json(400, {"error": "missing required 'content_b64' string"})
                     return
                 payload = _b64.b64decode(raw_b64, validate=True)
-                with self.server.scan_lock:
-                    out = enforcement_adapters.evaluate_inline_payload(
-                        payload,
-                        filename=str(body.get("filename") or "payload.bin"),
-                        budget_s=float(body.get("budget_s", 10.0)),
-                        fail_closed=bool(body.get("fail_closed", False)),
-                        block_on_warn=bool(body.get("block_on_warn", False)),
-                    )
+                out = enforcement_adapters.evaluate_inline_payload(
+                    payload,
+                    filename=str(body.get("filename") or "payload.bin"),
+                    budget_s=float(body.get("budget_s", 10.0)),
+                    fail_closed=bool(body.get("fail_closed", False)),
+                    block_on_warn=bool(body.get("block_on_warn", False)),
+                )
                 self._send_json(200, out)
             except (TypeError, ValueError) as exc:
                 self._send_json(400, {"error": str(exc)})
@@ -1145,12 +1142,11 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                 if not isinstance(cdir, str) or not cdir.strip():
                     self._send_json(400, {"error": "missing required 'capture_dir' string"})
                     return
-                with self.server.scan_lock:
-                    out = enforcement_adapters.evaluate_capture_dir(
-                        cdir.strip(),
-                        budget_s=float(body.get("budget_s", 15.0)),
-                        max_files=int(body.get("max_files", 32)),
-                    )
+                out = enforcement_adapters.evaluate_capture_dir(
+                    cdir.strip(),
+                    budget_s=float(body.get("budget_s", 15.0)),
+                    max_files=int(body.get("max_files", 32)),
+                )
                 self._send_json(200, out)
             except (TypeError, ValueError, FileNotFoundError) as exc:
                 self._send_json(400, {"error": str(exc)})
@@ -1161,13 +1157,12 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             try:
                 import enforcement_adapters  # noqa: PLC0415
 
-                with self.server.scan_lock:
-                    out = enforcement_adapters.evaluate_edr_event(
-                        body,
-                        budget_s=float(body.get("budget_s", 10.0)),
-                        fail_closed=bool(body.get("fail_closed", False)),
-                        block_on_warn=bool(body.get("block_on_warn", False)),
-                    )
+                out = enforcement_adapters.evaluate_edr_event(
+                    body,
+                    budget_s=float(body.get("budget_s", 10.0)),
+                    fail_closed=bool(body.get("fail_closed", False)),
+                    block_on_warn=bool(body.get("block_on_warn", False)),
+                )
                 self._send_json(200, out)
             except (TypeError, ValueError) as exc:
                 self._send_json(400, {"error": str(exc)})

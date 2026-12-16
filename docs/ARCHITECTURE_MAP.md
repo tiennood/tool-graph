@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **316** top-level `.py` modules · **1408** local import edges · **59** CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **319** top-level `.py` modules · **1417** local import edges · **60** CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Derived from Real AST Imports)
 
@@ -29,20 +29,20 @@ flowchart TD
 
 | Module | Imported By (Modules) | Layer | Role |
 |---|---:|---|---|
-| `typed_graph.py` | 128 | `L1_Core_Planner` | Product lattice (`Type x Domain`), memoized `is_subtype`/`supertypes` |
+| `typed_graph.py` | 129 | `L1_Core_Planner` | Product lattice (`Type x Domain`), memoized `is_subtype`/`supertypes` |
 | `tools_re.py` | 102 | `L1_Core_Planner` | Tool registry (`@REG.tool`, `TOOL_P90` empirical pricing) |
 | `models.py` | 97 | `L1_Core_Planner` | Pydantic schemas, `normalize_finding()`, `strip_host_path()`, 4-key envelope |
 | `consumers.py` | 76 | `L1_Core_Planner` | Downstream verdict & consumer contracts |
 | `planner_runtime.py` | 69 | `L1_Core_Planner` | 64-bit Steiner/RPG hypergraph planner (`plan`, `_rpg`) |
 | `cost_model.py` | 48 | `L1_Core_Planner` | Zero-weight `log2(1 + empirical_p90)` costing + Kendall audit |
-| `convergence_formal_verifier.py` | 31 | `L4_Fusion_Z3` | Z3 SMT formal verification of 72 kill-chain rules |
+| `convergence_formal_verifier.py` | 33 | `L4_Fusion_Z3` | Z3 SMT formal verification of 72 kill-chain rules |
 | `config.py` | 30 | `L1_Core_Planner` | TOML runtime configuration & policy thresholds |
-| `convergent_apk_fusion.py` | 28 | `L4_Fusion_Z3` | Multi-branch Boolean MITRE ATT&CK kill-chain fusion |
+| `convergent_apk_fusion.py` | 29 | `L4_Fusion_Z3` | Multi-branch Boolean MITRE ATT&CK kill-chain fusion |
 | `router.py` | 27 | `L1_Core_Planner` | Core hypergraph routing & guard checks |
 | `verdict.py` | 27 | `L1_Core_Planner` | Deterministic count-based verdict engine (`high>=1 -> block`, `med>=2 -> warn`) |
 | `ed25519_signer.py` | 19 | `L5_Exporters_Enforce` | Ed25519 DSSE signing for audit packs & proof-carrying verdicts |
 | `hashing.py` | 19 | `L1_Core_Planner` | Core subsystem |
-| `warm_daemon.py` | 18 | `L0_Entrypoints` | Core subsystem |
+| `warm_daemon.py` | 19 | `L0_Entrypoints` | Core subsystem |
 | `latency_ledger.py` | 16 | `L6_Aux` | Core subsystem |
 
 ## 3. Hidden Architectural Issues Detected by AST Audit
@@ -62,6 +62,6 @@ These cycles currently survive only via **lazy in-function imports** (`# noqa: P
 Unreferenced by any production module (candidates for archival/cleanup in `v8.0`):
 - `bench_heuristic`, `diag_androguard`, `measure_unseen`, `mime_spine`
 
-### D. Verification Coverage Split (`59` CI vs `38` Local-Only)
-- **`ci_runner.py` (`59` checks)**: Runs on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
+### D. Verification Coverage Split (`60` CI vs `38` Local-Only)
+- **`ci_runner.py` (`60` checks)**: Runs on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
 - **Local-only `verify_*.py` (`38` scripts)**: Legacy/hardware-dependent checks (e.g. Ghidra/WSL/local fixtures) run via `run_suite.py` but excluded from clean-machine CI.
