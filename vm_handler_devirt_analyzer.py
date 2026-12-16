@@ -231,7 +231,7 @@ def detect_vm_dispatch_loops(
         win_slice = insns[win_start : idx + 1]
         has_table_load = any(_is_indexed_table_load(arch_norm, m, o) for _, m, o in win_slice)
         has_bytecode_fetch = any(_is_bytecode_fetch(arch_norm, m, o) for _, m, o in win_slice)
-        if has_table_load:
+        if has_table_load and has_bytecode_fetch:
             dispatch_sites.append(
                 {
                     "offset": f"0x{addr:x}",

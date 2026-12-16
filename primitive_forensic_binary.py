@@ -233,6 +233,33 @@ def _scan_dual_encoding(
     return matched
 
 
+def _extract_regf_nk_keys(buf: bytes) -> set[str]:
+    """Extract lowercase key names from Windows `regf` `nk` (key-node) cells."""
+    keys: set[str] = set()
+    pos = 4096
+    limit = len(buf) - 78
+    while pos < limit:
+        idx = buf.find(b"nk", pos, limit)
+        if idx == -1:
+            break
+        flags = struct.unpack_from("<H", buf, idx + 2)[0]
+        name_len = struct.unpack_from("<H", buf, idx + 72)[0]
+        if 1 <= name_len <= 128 and idx + 76 + name_len <= len(buf):
+            raw_name = buf[idx + 76 : idx + 76 + name_len]
+            if flags & 0x0020:  # KEY_COMP_NAME (ASCII)
+                if all(32 <= b < 127 for b in raw_name):
+                    keys.add(raw_name.decode("ascii").lower())
+            elif name_len % 2 == 0:
+                try:
+                    decoded = raw_name.decode("utf-16le")
+                    if decoded.isprintable():
+                        keys.add(decoded.lower())
+                except UnicodeDecodeError:
+                    pass
+        pos = idx + 2
+    return keys
+
+
 def _analyze_registry_hive(path: Path) -> dict[str, Any]:
     """Bounded inspection of Windows `regf` Registry hive for persistence keys."""
     try:
@@ -257,6 +284,14 @@ def _analyze_registry_hive(path: Path) -> dict[str, Any]:
     seq1, seq2 = struct.unpack_from("<II", buf, 4)
     root_cell_off, hive_bins_size = struct.unpack_from("<II", buf, 36)
     matched_keys = _scan_dual_encoding(buf, _REGF_PERSISTENCE_PATTERNS)
+    nk_keys = _extract_regf_nk_keys(buf)
+    if "currentversion" in nk_keys:
+        if "run" in nk_keys and "CurrentVersion\\Run" not in matched_keys:
+            matched_keys.append("CurrentVersion\\Run")
+        if "runonce" in nk_keys and "CurrentVersion\\RunOnce" not in matched_keys:
+            matched_keys.append("CurrentVersion\\RunOnce")
+    if "image file execution options" in nk_keys and "Image File Execution Options" not in matched_keys:
+        matched_keys.append("Image File Execution Options")
 
     findings: list[dict[str, Any]] = []
     if matched_keys:

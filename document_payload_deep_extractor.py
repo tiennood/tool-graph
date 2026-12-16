@@ -98,11 +98,13 @@ def _scan_pdf_bytes(data: bytes, basename: str, max_member_bytes: int) -> tuple[
     findings: list[dict[str, Any]] = []
     action_tokens = sorted({m.group(1).decode("ascii", errors="replace") for m in _PDF_ACTION_RE.finditer(data)})
     if action_tokens:
+        tok_set = set(action_tokens)
+        auto_exec = bool(tok_set & {"OpenAction", "AA"}) and bool(tok_set & {"JavaScript", "JS", "Launch"})
         findings.append({
             "rule": "doc.pdf.js_or_launch_action",
-            "severity": "medium",
+            "severity": "high" if auto_exec else "medium",
             "message": f"PDF {basename} contains active script/launch action(s): {', '.join(action_tokens)}",
-            "evidence": {"actions": action_tokens},
+            "evidence": {"actions": action_tokens, "auto_exec": auto_exec},
         })
 
     embedded_hits: set[str] = set()
@@ -204,7 +206,7 @@ def extract_document_payloads(
     with target.open("rb") as fh:
         raw = fh.read(_MAX_PDF_BYTES)
 
-    if raw.startswith(b"%PDF-"):
+    if b"%PDF-" in raw[:1024]:
         findings, meta = _scan_pdf_bytes(raw, basename, max_member_bytes)
     elif raw.startswith(b"PK\x03\x04"):
         findings, meta = _scan_ooxml_bytes(raw, basename, max_member_bytes)

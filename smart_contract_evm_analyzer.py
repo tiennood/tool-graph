@@ -48,7 +48,7 @@ _EXT_CALL_RE = re.compile(
     re.IGNORECASE,
 )
 _STATE_WRITE_RE = re.compile(
-    r"(?:\b(?:balances|shares|deposits|amounts|credited|withdrawn|self\.balances)\s*\[[^\]]+\]\s*(?:=|-=|\+=)|\bdelete\s+\w+\s*\[)",
+    r"(?:\b(?:self\.)?[A-Za-z_]\w*\s*\[[^\]]+\]\s*(?:(?<![=!<>])=(?!=)|-=|\+=)|\bdelete\s+\w+\s*\[)",
     re.IGNORECASE,
 )
 _DELEGATECALL_RE = re.compile(
