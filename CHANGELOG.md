@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.0] - 2026-12-16
+
+### Added
+- **JADX -> Opengrep APK Java AST SAST Bridge (`apk_jadx_sast_bridge.py`)**: Generic CI-safe JADX discovery (`REWB_JADX_BIN` -> `%LOCALAPPDATA%/tool-graph/bin` -> `PATH`, graceful `available=False`) running bounded decompilation (`--no-res --deobf-min 3 --threads-count 2`) into an ephemeral temp directory and piping decompiled Java sources into `opengrep_ast_scanner` (with pure-stdlib fallback) + `convergent_apk_fusion` (`rewb.apk_jadx_sast.v1`, `155.4 ms` self-check firing `killchain.apk.decompiled_rce_hook`, 0 PII) via CLI `apk-sast`.
+- **18-Tool MCP `2024-11-05` Stdio Server v3 (`mcp_server_stdio.py`)**: Expanded from 12 to **18 native MCP tools** (`SERVER_VERSION = "3.4.0"`) adding `scan_deep`, `apk_core_inspect`, `apkid_detect`, `magika_verify`, `scan_container_oci`, and `scan_package_ecosystem` while preserving 100% backward compatibility with all 12 prior tools.
+- **Exact Layer-Level Shapley/Banzhaf & Counterfactual Evasion Explainer (`deep_verdict_explainer.py`)**: Zero-weight `fractions.Fraction` cooperative-game explainer (`rewb.deep_explainer.v1`, `162.1 µs` median for 6 active layers) grouping deep findings by independent detection layer (`manifest`, `dex`, `native_so`, `apkid`, `magika`, `yarax`, `opengrep`, `gitleaks`, `trivy`, `oci`, `pkg`, `killchain`) to compute exact layer-level Shapley (`sum == 1/1`), Penrose-Banzhaf, Minimal Winning Coalitions, and minimum simultaneous-evasion resilience (`evasion_k = min_hitting_set(MWCs)`) via CLI `explain-deep`.
+- **Verification**: `verify_wave46.py` added to `run_suite.py` (**72/72 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `30/30` Z3 rules proved).
+
 ## [3.3.0] - 2026-12-16
 
 ### Added
@@ -242,6 +250,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[3.4.0]: https://github.com/tiennood/tool-graph/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/tiennood/tool-graph/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/tiennood/tool-graph/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/tiennood/tool-graph/compare/v3.0.0...v3.1.0

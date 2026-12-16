@@ -20,7 +20,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
 | **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `30/30` rules)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation (incl. `quark_enrichment`, OCI, supply-chain, & SAST/secret rules) |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v4 (`GET /ui`, 7 tabs)** + **OCSF v1.3.0 (`10.0 µs`) & OTLP/JSON (`16.8 µs`)** + **12-Tool MCP `2024-11-05` (`mcp-stdio`)** + **Z3 Policy Synthesis & Equivalence** |
+| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v4 (`GET /ui`, 7 tabs)** + **OCSF v1.3.0 (`10.0 µs`) & OTLP/JSON (`16.8 µs`)** + **18-Tool MCP `2024-11-05` (`mcp-stdio`)** + **Layer Shapley/Evasion (`explain-deep`, `162 µs`)** |
 
 ---
 
@@ -186,6 +186,8 @@ python entrypoint.py oci-scan ./image.tar
 python entrypoint.py pkg-scan ./extension.crx
 python entrypoint.py sast-scan ./src
 python entrypoint.py secret-scan ./src
+python entrypoint.py apk-sast ./sample.apk
+python entrypoint.py explain-deep ./deep_report.json
 python entrypoint.py scan-dir ./workspace --budget 30 --sast --secrets --sarif
 
 # Signed 10-file forensics audit pack (1.59 ms verify), Owen/Deegan-Packel/Core attribution, M-of-N Quorum, & DAG Steiner (54.8% savings) / spectral / min-cut
@@ -261,7 +263,7 @@ assert verify_evidence_bundle(bundle)["valid"] is True
 
 ### 5. MCP Server Mode (`2024-11-05` JSON-RPC 2.0)
 
-`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 12-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `coalition_core`, `policy_equiv`, `synth_policy`, `dag_mincut`, `dag_dominators`):
+`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 18-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `coalition_core`, `policy_equiv`, `synth_policy`, `dag_mincut`, `dag_dominators`, `scan_deep`, `apk_core_inspect`, `apkid_detect`, `magika_verify`, `scan_container_oci`, `scan_package_ecosystem`):
 
 ```bash
 python entrypoint.py mcp-stdio

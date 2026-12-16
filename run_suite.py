@@ -176,6 +176,8 @@ SUITE = [
     ("verify_wave44.py", []),
     # Wave 45 (v3.3.0): Opengrep v2.1.0 AST SAST, Gitleaks v8.30.1 Secret Scanner & 30/30 Z3 Proof.
     ("verify_wave45.py", []),
+    # Wave 46 (v3.4.0): JADX->Opengrep APK SAST Bridge, 18-Tool MCP Server v3, Unified Shapley/Counterfactual Deep Explainer.
+    ("verify_wave46.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

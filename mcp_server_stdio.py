@@ -1,20 +1,26 @@
 """mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
-`stdin`/`stdout`, exposing 12 native `tool-graph` analysis, attribution,
-policy-SMT, formal-verification, and topology tools with strict JSON Schema:
-  1. `scan_artifact`   -- `entrypoint.analyze`
-  2. `shapley_verdict` -- `shapley_rule_attribution.attribute_verdict_shapley`
-  3. `banzhaf_verdict` -- `banzhaf_power_index.compute_verdict_banzhaf`
-  4. `explain_verdict` -- `counterfactual_explainer.explain_verdict_counterfactual`
-  5. `rule_coverage`   -- `rule_coverage_analyzer.analyze_rule_coverage`
-  6. `export_dag`      -- `dag_dot_exporter.build_dag_snapshot`
-  7. `verify_formal`   -- `convergence_formal_verifier.verify_all_theorems`
-  8. `coalition_core`  -- `verdict_coalition_core.analyze_verdict_core`
-  9. `policy_equiv`    -- `policy_z3_equivalence.prove_policy_equivalence`
- 10. `synth_policy`    -- `policy_z3_synthesizer.synthesize_minimal_policy`
- 11. `dag_mincut`      -- `dag_min_cut_analyzer.analyze_domain_resilience`
- 12. `dag_dominators`  -- `dag_dominator_tree.analyze_domain_dominators`
+`stdin`/`stdout`, exposing 18 native `tool-graph` analysis, attribution,
+policy-SMT, formal-verification, topology, and deep-core tools:
+  1. `scan_artifact`          -- `entrypoint.analyze`
+  2. `shapley_verdict`        -- `shapley_rule_attribution.attribute_verdict_shapley`
+  3. `banzhaf_verdict`        -- `banzhaf_power_index.compute_verdict_banzhaf`
+  4. `explain_verdict`        -- `counterfactual_explainer.explain_verdict_counterfactual`
+  5. `rule_coverage`          -- `rule_coverage_analyzer.analyze_rule_coverage`
+  6. `export_dag`             -- `dag_dot_exporter.build_dag_snapshot`
+  7. `verify_formal`          -- `convergence_formal_verifier.verify_all_theorems`
+  8. `coalition_core`         -- `verdict_coalition_core.analyze_verdict_core`
+  9. `policy_equiv`           -- `policy_z3_equivalence.prove_policy_equivalence`
+ 10. `synth_policy`           -- `policy_z3_synthesizer.synthesize_minimal_policy`
+ 11. `dag_mincut`             -- `dag_min_cut_analyzer.analyze_domain_resilience`
+ 12. `dag_dominators`         -- `dag_dominator_tree.analyze_domain_dominators`
+ 13. `scan_deep`              -- `deep_budget_orchestrator.run_deep_scan`
+ 14. `apk_core_inspect`       -- `apk_native_so_analyzer.analyze_apk_deep_core`
+ 15. `apkid_detect`           -- `apkid_layer_adapter.run_apkid_layer`
+ 16. `magika_verify`          -- `magika_content_verifier.verify_content_magika`
+ 17. `scan_container_oci`     -- `oci_container_layer_scanner.scan_oci_container`
+ 18. `scan_package_ecosystem` -- `package_ecosystem_deep_scanner.scan_package`
 
 Pure Python standard library + lazy repo module imports only. Zero PII,
 zero hardcoded TOOL_P90 floats, zero hand-tuned weights.
@@ -41,7 +47,7 @@ __all__ = [
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "tool-graph"
-SERVER_VERSION = "2.6.0"
+SERVER_VERSION = "3.4.0"
 
 ERR_PARSE = -32700
 ERR_INVALID_REQUEST = -32600
@@ -210,6 +216,80 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "scan_deep",
+        "description": "Run budget-bounded multi-layer deep recursive analysis on a local artifact.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the artifact file to deep-scan."},
+                "budget_s": {"type": "number", "default": 10.0, "description": "Wall-clock budget in seconds."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "apk_core_inspect",
+        "description": "Inspect Android APK native .so libraries, DEX bytecode, and optional YARA-X rules.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the .apk file."},
+                "use_yarax": {"type": "boolean", "default": True},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "apkid_detect",
+        "description": "Detect Android APK packers, compilers, obfuscators, and anti-VM/anti-debug via APKiD.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the .apk file."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "magika_verify",
+        "description": "Verify true content type vs file extension using Google Magika deep-learning classification.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the file to verify."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "scan_container_oci",
+        "description": "Audit Docker save / OCI Image Layout .tar archives for root config, SUID, and layer threats.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the OCI/Docker .tar image archive."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "scan_package_ecosystem",
+        "description": "Audit .whl, .nupkg, .vsix, .crx (CRX2/CRX3), or .jar supply-chain packages safely.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "Path to the package archive."},
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOL_DEFINITIONS)
@@ -365,6 +445,59 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
             include_slow=bool(args.get("include_slow", True)),
         )
 
+    if name == "scan_deep":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("scan_deep requires non-empty string 'path'")
+        import deep_budget_orchestrator  # noqa: PLC0415
+
+        budget = args.get("budget_s")
+        return deep_budget_orchestrator.run_deep_scan(
+            path,
+            budget_s=float(budget) if budget is not None else 10.0,
+        )
+
+    if name == "apk_core_inspect":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("apk_core_inspect requires non-empty string 'path'")
+        import apk_native_so_analyzer  # noqa: PLC0415
+
+        use_yx = args.get("use_yarax", args.get("run_yarax", True))
+        return apk_native_so_analyzer.analyze_apk_deep_core(path, run_yarax=bool(use_yx))
+
+    if name == "apkid_detect":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("apkid_detect requires non-empty string 'path'")
+        import apkid_layer_adapter  # noqa: PLC0415
+
+        return apkid_layer_adapter.run_apkid_layer(path)
+
+    if name == "magika_verify":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("magika_verify requires non-empty string 'path'")
+        import magika_content_verifier  # noqa: PLC0415
+
+        return magika_content_verifier.verify_content_magika(path)
+
+    if name == "scan_container_oci":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("scan_container_oci requires non-empty string 'path'")
+        import oci_container_layer_scanner  # noqa: PLC0415
+
+        return oci_container_layer_scanner.scan_oci_container(path)
+
+    if name == "scan_package_ecosystem":
+        path = args.get("path")
+        if not isinstance(path, str) or not path.strip():
+            raise ValueError("scan_package_ecosystem requires non-empty string 'path'")
+        import package_ecosystem_deep_scanner  # noqa: PLC0415
+
+        return package_ecosystem_deep_scanner.scan_package(path)
+
     raise KeyError(name)
 
 
@@ -464,8 +597,8 @@ def _run_self_check() -> int:
     if not ping_resp or ping_resp.get("result") != {}:
         raise AssertionError(f"bad ping response: {ping_resp}")
     list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    if not list_resp or len(list_resp["result"]["tools"]) != 12:
-        raise AssertionError(f"expected 12 tools, got: {list_resp}")
+    if not list_resp or len(list_resp["result"]["tools"]) != 18:
+        raise AssertionError(f"expected 18 tools, got: {list_resp}")
 
     sample_env = {
         "verdict": {"decision": "block", "reasons": ["pe.injection"]},

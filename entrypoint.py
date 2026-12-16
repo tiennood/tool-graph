@@ -1036,6 +1036,16 @@ def main(argv: list[str]) -> int:
 
         return int(gitleaks_secret_scanner.main(rest))
 
+    if cmd == "apk-sast":
+        import apk_jadx_sast_bridge  # noqa: PLC0415
+
+        return int(apk_jadx_sast_bridge.main(rest))
+
+    if cmd == "explain-deep":
+        import deep_verdict_explainer  # noqa: PLC0415
+
+        return int(deep_verdict_explainer.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 
