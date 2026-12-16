@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-16
+
+### Added
+- **Zero-Extraction Deep APK `.dex` & Native `lib/*/*.so` ELF Analyzer (`apk_native_so_analyzer.py`)**: Bounded in-memory analyzer (`rewb.apk_native_core.v1`, `382 ms` / `1,287 ms` with YARA-Forge on a 160 MB 4-DEX / 11-SO APK; `445 ms` / `691 ms` on a 23 MB 4-DEX / 16-SO APK) combining single-pass `ahocorasick_rs` DEX scanning (`apk.dex.dynamic_code_loading`, `apk.dex.native_loader`, `apk.dex.reflection_abuse`, `apk.dex.hooking_framework`, `apk.dex.anti_tamper_bypass`) with pure-Python `struct.unpack_from` ELF32/64 parsing (`apk.native.trampoline_or_hook`, `apk.native.rwx_segment`, `apk.native.missing_hardening`, `apk.native.high_packing_ratio` against measured `config.settings().packing.threshold`, and `apk.native.yara_match`) plus >100x zip-bomb and path-traversal guards via CLI `apk-core`.
+- **5-Branch Convergent Android Kill-Chain Fusion & 24-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Pure Boolean cross-branch Android kill-chain engine (`rewb.convergent_apk.v1`, `25.4 µs` median) fusing `manifest`, `dex`, `native_so`, `tampering`, and `signatures` into 4 formally verified rules (`killchain.apk.native_hook_injector`, `killchain.apk.dynamic_dex_dropper`, `killchain.apk.tampered_hooked_mod`, `killchain.apk.rwx_native_payload`), expanding Z3 4.13.0 formal verification from `20` to **`24` rules proved** (`168.4 ms`) across Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Authority Isolation.
+- **Parallel Budgeted Deep Multi-Branch Orchestrator (`deep_budget_orchestrator.py`)**: Pareto + Dreyfus-Wagner Steiner budget-admitted parallel deep scanner (`rewb.deep_orchestrator.v1`, `129.9 ms` warm PE median with `27.83%` Steiner savings) wired into `entrypoint.py scan --deep --budget-s` and `warm_daemon.py` `POST /scan` (`deep`, `budget_s`) while preserving the exact 4-key envelope `["execution", "findings", "route", "verdict"]` and zero-overhead default `deep=False`.
+- **Verification**: `verify_wave42.py` added to `run_suite.py` (**68/68 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `24/24` Z3 rules proved).
+
 ## [2.9.0] - 2026-12-16
 
 ### Added
@@ -208,6 +216,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[3.0.0]: https://github.com/tiennood/tool-graph/compare/v2.9.0...v3.0.0
 [2.9.0]: https://github.com/tiennood/tool-graph/compare/v2.8.0...v2.9.0
 [2.8.0]: https://github.com/tiennood/tool-graph/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/tiennood/tool-graph/compare/v2.6.0...v2.7.0

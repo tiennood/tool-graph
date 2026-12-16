@@ -1,0 +1,353 @@
+"""convergent_apk_fusion.py -- zero-weight 5-branch Android APK kill-chain fusion.
+
+Fuses independent findings from 5 Android analysis branches using pure Boolean
+set-algebra corroboration (zero hand-tuned weights or numeric scores):
+  1. manifest   -- apk.permission.risky, apk.exported.unprotected,
+                   apk.debuggable, apk.cleartext_traffic
+  2. dex        -- apk.dex.dynamic_code_loading, apk.dex.hooking_framework,
+                   apk.dex.native_loader, apk.dex.anti_tamper_bypass
+  3. native_so  -- apk.native.trampoline_or_hook, apk.native.rwx_segment,
+                   apk.native.high_packing_ratio
+  4. tampering  -- apk.tampering.*, apk.signature.*
+  5. signatures -- yara.*, yarax.*, yaraforge.*, apk.native.yara_match
+
+All 4 Stage 1-2 `killchain.apk.*` high-severity rules are formally verified
+in Z3 SMT by `convergence_formal_verifier.py` (Soundness UNSAT, Monotonicity
+UNSAT, Non-Vacuity SAT minimal witnesses, Authority Isolation).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+
+from models import Finding, FindingsDoc
+
+__all__ = [
+    "SCHEMA_VERSION",
+    "fuse_apk_branches",
+    "fuse_apk_findings_doc",
+    "main",
+]
+
+SCHEMA_VERSION = "rewb.convergent_apk.v1"
+
+
+def _as_finding_dicts(source: Any) -> list[dict[str, Any]]:
+    if source is None:
+        return []
+    if isinstance(source, FindingsDoc):
+        return [f.model_dump() for f in source.findings]
+    if isinstance(source, Mapping) and isinstance(source.get("findings"), list):
+        return _as_finding_dicts(source["findings"])
+    out: list[dict[str, Any]] = []
+    if isinstance(source, Sequence) and not isinstance(source, (str, bytes, bytearray)):
+        for item in source:
+            if isinstance(item, Finding):
+                out.append(item.model_dump())
+            elif isinstance(item, Mapping):
+                out.append(
+                    {
+                        "rule": str(item.get("rule") or ""),
+                        "severity": str(item.get("severity") or "info"),
+                        "message": str(item.get("message") or ""),
+                        "evidence": dict(item["evidence"]) if isinstance(item.get("evidence"), Mapping) else {},
+                    }
+                )
+    return out
+
+
+def _dedup_findings(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    seen: set[tuple[str, str]] = set()
+    out: list[dict[str, Any]] = []
+    for item in items:
+        rule = str(item.get("rule") or "")
+        msg = str(item.get("message") or "")
+        if not rule:
+            continue
+        key = (rule, msg)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    return out
+
+
+def fuse_apk_branches(
+    findings: Sequence[Any] | Mapping[str, Any] | FindingsDoc | None = None,
+    *,
+    manifest: Any = None,
+    dex: Any = None,
+    native_so: Any = None,
+    tampering: Any = None,
+    signatures: Any = None,
+) -> dict[str, Any]:
+    """Corroborate 5 independent APK branches into deterministic killchain.apk.* findings."""
+    started = time.perf_counter()
+
+    merged: list[dict[str, Any]] = []
+    for src in (findings, manifest, dex, native_so, tampering, signatures):
+        merged.extend(_as_finding_dicts(src))
+    upstream = _dedup_findings(merged)
+
+    rules = {str(f.get("rule") or "") for f in upstream}
+
+    # Exact Boolean predicates across the 5 independent Android branches (0 weights).
+    manifest_risky_perm = "apk.permission.risky" in rules
+    manifest_exported = "apk.exported.unprotected" in rules
+    manifest_debuggable = "apk.debuggable" in rules
+    manifest_cleartext = "apk.cleartext_traffic" in rules
+
+    dex_dynamic_code_loading = "apk.dex.dynamic_code_loading" in rules
+    dex_hooking_framework = "apk.dex.hooking_framework" in rules
+    dex_native_loader = "apk.dex.native_loader" in rules
+    dex_anti_tamper_bypass = "apk.dex.anti_tamper_bypass" in rules
+
+    native_trampoline_or_hook = "apk.native.trampoline_or_hook" in rules
+    native_rwx_segment = "apk.native.rwx_segment" in rules
+    native_high_packing = "apk.native.high_packing_ratio" in rules
+
+    tampering_or_sig = any(r.startswith(("apk.tampering.", "apk.signature.")) for r in rules)
+    sig_yara_match = (
+        "apk.native.yara_match" in rules
+        or any(r.startswith(("yara.", "yarax.", "yaraforge.")) for r in rules)
+    )
+
+    branches_active: list[str] = []
+    if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
+        branches_active.append("manifest")
+    if dex_dynamic_code_loading or dex_hooking_framework or dex_native_loader or dex_anti_tamper_bypass:
+        branches_active.append("dex")
+    if native_trampoline_or_hook or native_rwx_segment or native_high_packing:
+        branches_active.append("native_so")
+    if tampering_or_sig:
+        branches_active.append("tampering")
+    if sig_yara_match:
+        branches_active.append("signatures")
+
+    corroborated: list[dict[str, Any]] = []
+
+    # Rule 1: killchain.apk.native_hook_injector (T1574, T1055)
+    if native_trampoline_or_hook and (dex_native_loader or dex_hooking_framework or manifest_risky_perm):
+        triggers = ["apk.native.trampoline_or_hook"]
+        branches = ["native_so"]
+        if dex_native_loader:
+            triggers.append("apk.dex.native_loader")
+            branches.append("dex")
+        if dex_hooking_framework:
+            triggers.append("apk.dex.hooking_framework")
+            if "dex" not in branches:
+                branches.append("dex")
+        if manifest_risky_perm:
+            triggers.append("apk.permission.risky")
+            branches.append("manifest")
+        corroborated.append(
+            {
+                "rule": "killchain.apk.native_hook_injector",
+                "severity": "high",
+                "message": "Native .so hook/trampoline corroborated by DEX loader/hook or risky permissions",
+                "evidence": {
+                    "mitre": ["T1574", "T1055"],
+                    "corroborated_branches": sorted(branches),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 2: killchain.apk.dynamic_dex_dropper (T1407)
+    if dex_dynamic_code_loading and (manifest_risky_perm or manifest_cleartext or native_high_packing):
+        triggers = ["apk.dex.dynamic_code_loading"]
+        branches = ["dex"]
+        if manifest_risky_perm:
+            triggers.append("apk.permission.risky")
+            branches.append("manifest")
+        if manifest_cleartext:
+            triggers.append("apk.cleartext_traffic")
+            if "manifest" not in branches:
+                branches.append("manifest")
+        if native_high_packing:
+            triggers.append("apk.native.high_packing_ratio")
+            branches.append("native_so")
+        corroborated.append(
+            {
+                "rule": "killchain.apk.dynamic_dex_dropper",
+                "severity": "high",
+                "message": "Dynamic DEX code loading corroborated by network/permission or packed native payload",
+                "evidence": {
+                    "mitre": ["T1407"],
+                    "corroborated_branches": sorted(branches),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 3: killchain.apk.tampered_hooked_mod (T1542)
+    if (tampering_or_sig or manifest_debuggable) and (native_trampoline_or_hook or dex_anti_tamper_bypass):
+        triggers = []
+        branches = []
+        if tampering_or_sig:
+            triggers.extend(sorted(r for r in rules if r.startswith(("apk.tampering.", "apk.signature."))))
+            branches.append("tampering")
+        if manifest_debuggable:
+            triggers.append("apk.debuggable")
+            branches.append("manifest")
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        if dex_anti_tamper_bypass:
+            triggers.append("apk.dex.anti_tamper_bypass")
+            branches.append("dex")
+        corroborated.append(
+            {
+                "rule": "killchain.apk.tampered_hooked_mod",
+                "severity": "high",
+                "message": "Tampered/debuggable APK corroborated by native trampoline or anti-tamper bypass",
+                "evidence": {
+                    "mitre": ["T1542"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(set(triggers)),
+                },
+            }
+        )
+
+    # Rule 4: killchain.apk.rwx_native_payload (T1055)
+    if native_rwx_segment and (native_trampoline_or_hook or sig_yara_match):
+        triggers = ["apk.native.rwx_segment"]
+        branches = ["native_so"]
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+        if sig_yara_match:
+            yara_hits = sorted(
+                r for r in rules if r == "apk.native.yara_match" or r.startswith(("yara.", "yarax.", "yaraforge."))
+            )
+            triggers.extend(yara_hits[:4])
+            branches.append("signatures")
+        corroborated.append(
+            {
+                "rule": "killchain.apk.rwx_native_payload",
+                "severity": "high",
+                "message": "Writable+executable ELF PT_LOAD segment corroborated by hook/trampoline or YARA hit",
+                "evidence": {
+                    "mitre": ["T1055"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(set(triggers)),
+                },
+            }
+        )
+
+    final_findings = _dedup_findings(upstream + corroborated)
+    killchain_fired = [f["rule"] for f in corroborated]
+    elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "schema": SCHEMA_VERSION,
+        "branches_active": sorted(branches_active),
+        "branch_count": len(branches_active),
+        "killchain_rules_fired": killchain_fired,
+        "findings": final_findings,
+        "elapsed_ms": elapsed_ms,
+    }
+
+
+def fuse_apk_findings_doc(
+    findings: Sequence[Any] | Mapping[str, Any] | FindingsDoc | None = None,
+    *,
+    manifest: Any = None,
+    dex: Any = None,
+    native_so: Any = None,
+    tampering: Any = None,
+    signatures: Any = None,
+) -> FindingsDoc:
+    """Return fused APK findings as a format-authoritative `FindingsDoc` for `verdict.decide()`."""
+    res = fuse_apk_branches(
+        findings,
+        manifest=manifest,
+        dex=dex,
+        native_so=native_so,
+        tampering=tampering,
+        signatures=signatures,
+    )
+    objs = [
+        Finding(
+            rule=f["rule"],
+            severity=f["severity"],
+            message=f["message"],
+            evidence=f.get("evidence") or {},
+        )
+        for f in res["findings"]
+    ]
+    return FindingsDoc(findings=objs, authority="format")
+
+
+def _self_check() -> dict[str, Any]:
+    """Verify 0 FP on clean/single-branch APKs and 4/4 kill-chain corroboration on hooked APK."""
+    clean = fuse_apk_branches([{"rule": "apk.info.package", "severity": "info", "message": "ok"}])
+    if clean["killchain_rules_fired"]:
+        raise AssertionError(f"clean APK fired killchain: {clean}")
+
+    single = fuse_apk_branches([{"rule": "apk.native.trampoline_or_hook", "severity": "medium", "message": "hook"}])
+    if single["killchain_rules_fired"]:
+        raise AssertionError(f"single-branch APK fired killchain: {single}")
+
+    hooked = fuse_apk_branches(
+        [
+            {"rule": "apk.permission.risky", "severity": "medium", "message": "perm"},
+            {"rule": "apk.debuggable", "severity": "medium", "message": "dbg"},
+            {"rule": "apk.dex.dynamic_code_loading", "severity": "medium", "message": "dex"},
+            {"rule": "apk.dex.native_loader", "severity": "low", "message": "load"},
+            {"rule": "apk.native.trampoline_or_hook", "severity": "high", "message": "trampoline"},
+            {"rule": "apk.native.rwx_segment", "severity": "high", "message": "rwx"},
+            {"rule": "apk.native.yara_match", "severity": "high", "message": "yara"},
+        ]
+    )
+    expected = {
+        "killchain.apk.native_hook_injector",
+        "killchain.apk.dynamic_dex_dropper",
+        "killchain.apk.tampered_hooked_mod",
+        "killchain.apk.rwx_native_payload",
+    }
+    if set(hooked["killchain_rules_fired"]) != expected:
+        raise AssertionError(f"expected 4 APK killchains, got {hooked['killchain_rules_fired']}")
+
+    return {
+        "pass": True,
+        "clean_fired": len(clean["killchain_rules_fired"]),
+        "single_branch_fired": len(single["killchain_rules_fired"]),
+        "hooked_fired": sorted(hooked["killchain_rules_fired"]),
+    }
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="convergent_apk_fusion",
+        description="Zero-weight 5-branch Android APK kill-chain fusion.",
+    )
+    parser.add_argument("findings_json", nargs="?", help="Path to JSON findings or scan envelope.")
+    parser.add_argument("--self-check", action="store_true", help="Run built-in 5-branch fusion self-check.")
+    parser.add_argument("--compact", action="store_true", help="Emit compact single-line JSON.")
+    args = parser.parse_args(list(argv) if argv is not None else None)
+
+    if args.self_check:
+        out = _self_check()
+    else:
+        if not args.findings_json:
+            parser.error("findings_json path is required unless --self-check is passed")
+        raw = json.loads(Path(args.findings_json).read_text(encoding="utf-8"))
+        out = fuse_apk_branches(raw)
+
+    if args.compact:
+        sys.stdout.write(json.dumps(out, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n")
+    else:
+        sys.stdout.write(json.dumps(out, sort_keys=True, indent=2, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

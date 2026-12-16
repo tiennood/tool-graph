@@ -168,6 +168,8 @@ SUITE = [
     ("verify_wave40.py", []),
     # Wave 41 (v2.9.0): Directed Steiner Multi-Target Planner, Deegan-Packel MWC Power Index, Offline-Verifiable Audit Pack.
     ("verify_wave41.py", []),
+    # Wave 42 (v3.0.0): Deep Multi-Branch Convergent Engine, APK Native .so/.dex Core & 24-Rule Z3 Proof.
+    ("verify_wave42.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

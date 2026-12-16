@@ -14,11 +14,11 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 |---|---|---|
 | **Routing & Soundness** | Hand-written format dispatch & ad-hoc heuristics | **Typed product lattice** (`Type × Domain`) + strict verdict authority isolation (`format` vs `enrichment` vs `signature`) |
 | **Planner Pricing** | Static priority numbers that drift from real latency | **Zero hand-tuned weights**: every tool is priced strictly as `log2(1 + empirical_p90)` from `latency_ledger.jsonl` (**0 Kendall inversions**) |
-| **Cross-Branch Reasoning** | Isolated flat list of findings | **Stage 1 → Stage 2 → Stage 3 Convergent Kill-Chain DAG**: pure Boolean set-algebra MITRE ATT&CK corroboration across parallel branches |
+| **Cross-Branch Reasoning** | Isolated flat list of findings | **Stage 1 → Stage 3 Convergent Kill-Chain DAG (`--deep`)**: pure Boolean set-algebra MITRE ATT&CK corroboration across parallel branches (PE/ELF/Mach-O/Doc + 5-branch APK `.dex`/`.so`, `25.4 µs`) |
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
 | **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
-| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `73 ms`)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
+| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `168 ms`, `24/24` rules)**: mathematically proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), and Lattice/Authority Isolation |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
 | **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v4 (`GET /ui`, 7 tabs)** + **OCSF v1.3.0 (`10.0 µs`) & OTLP/JSON (`16.8 µs`)** + **12-Tool MCP `2024-11-05` (`mcp-stdio`)** + **Z3 Policy Synthesis & Equivalence** |
 
@@ -175,6 +175,10 @@ python entrypoint.py compile-policy-all ./policy.toml --out-dir ./policy_bundle
 python entrypoint.py export-all ./envelope.json --out-dir ./exchange_bundle
 python entrypoint.py otel-export ./envelope.json --out ./trace.otlp.json
 python entrypoint.py sarif-diff ./baseline.sarif ./candidate.sarif --out ./sarif_diff.json
+
+# Deep budgeted multi-branch convergent scan (PE/ELF/Mach-O/Doc/APK .dex+.so, 129.9 ms warm PE / 382 ms 160 MB APK)
+python entrypoint.py scan ./sample.apk --deep --budget-s 10
+python entrypoint.py apk-core ./sample.apk
 
 # Signed 10-file forensics audit pack (1.59 ms verify), Owen/Deegan-Packel/Core attribution, M-of-N Quorum, & DAG Steiner (54.8% savings) / spectral / min-cut
 python entrypoint.py audit-pack ./envelope.json --out-dir ./audit_pack --sign-key ./keys/rewb_ed25519_private.pem

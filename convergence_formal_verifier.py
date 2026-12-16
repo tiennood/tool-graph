@@ -109,6 +109,19 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "sc_hm": b("sc_hm"),
         "fw_hm": b("fw_hm"),
         "carve_hm": b("carve_hm"),
+        # Android APK 5-branch fusion (convergent_apk_fusion.py)
+        "apk_risky_perm": b("apk_risky_perm"),
+        "apk_debuggable": b("apk_debuggable"),
+        "apk_cleartext": b("apk_cleartext"),
+        "apk_dex_dcl": b("apk_dex_dcl"),
+        "apk_dex_hook": b("apk_dex_hook"),
+        "apk_dex_native_loader": b("apk_dex_native_loader"),
+        "apk_dex_anti_tamper": b("apk_dex_anti_tamper"),
+        "apk_native_hook": b("apk_native_hook"),
+        "apk_native_rwx": b("apk_native_rwx"),
+        "apk_native_packed": b("apk_native_packed"),
+        "apk_tampering": b("apk_tampering"),
+        "apk_yara_hit": b("apk_yara_hit"),
     }
 
     iv = info_vars
@@ -222,6 +235,24 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["sc_hm"],
     )
 
+    # Android APK 5-branch rules (convergent_apk_fusion.py)
+    apk_native_hook_injector = z3.And(
+        tv["apk_native_hook"],
+        z3.Or(tv["apk_dex_native_loader"], tv["apk_dex_hook"], tv["apk_risky_perm"]),
+    )
+    apk_dynamic_dex_dropper = z3.And(
+        tv["apk_dex_dcl"],
+        z3.Or(tv["apk_risky_perm"], tv["apk_cleartext"], tv["apk_native_packed"]),
+    )
+    apk_tampered_hooked_mod = z3.And(
+        z3.Or(tv["apk_tampering"], tv["apk_debuggable"]),
+        z3.Or(tv["apk_native_hook"], tv["apk_dex_anti_tamper"]),
+    )
+    apk_rwx_native_payload = z3.And(
+        tv["apk_native_rwx"],
+        z3.Or(tv["apk_native_hook"], tv["apk_yara_hit"]),
+    )
+
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
         "killchain.pe.evasive_loader": ("convergent_pe_fusion", "high", pe_evasive_loader),
@@ -243,6 +274,10 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.dynamic.evasive_self_modifying": ("convergent_dynamic_fusion", "high", dyn_evasive_smc),
         "killchain.dynamic.verified_shellcode": ("convergent_dynamic_fusion", "high", blob_verified_shellcode),
         "killchain.blob.firmware_backdoor_implant": ("convergent_dynamic_fusion", "high", blob_firmware_backdoor),
+        "killchain.apk.native_hook_injector": ("convergent_apk_fusion", "high", apk_native_hook_injector),
+        "killchain.apk.dynamic_dex_dropper": ("convergent_apk_fusion", "high", apk_dynamic_dex_dropper),
+        "killchain.apk.tampered_hooked_mod": ("convergent_apk_fusion", "high", apk_tampered_hooked_mod),
+        "killchain.apk.rwx_native_payload": ("convergent_apk_fusion", "high", apk_rwx_native_payload),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

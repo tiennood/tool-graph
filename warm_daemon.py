@@ -268,12 +268,20 @@ class WarmDaemonServer(ThreadingHTTPServer):
 
 
 def _dispatch_scan(payload: dict[str, Any]) -> dict[str, Any]:
-    import entrypoint  # noqa: PLC0415
-
     path = payload.get("path")
     if not isinstance(path, str) or not path.strip():
         raise ValueError("missing required string field 'path'")
     budget = payload.get("budget_s", payload.get("budget"))
+    if bool(payload.get("deep", False)):
+        import deep_budget_orchestrator  # noqa: PLC0415
+
+        return deep_budget_orchestrator.run_deep_scan(
+            path,
+            budget_s=float(budget) if budget is not None else 10.0,
+            approve=bool(payload.get("approve", False)),
+        )
+    import entrypoint  # noqa: PLC0415
+
     kwargs: dict[str, Any] = {
         "ask": payload.get("ask"),
         "budget_s": float(budget) if budget is not None else None,

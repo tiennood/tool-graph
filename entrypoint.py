@@ -991,6 +991,11 @@ def main(argv: list[str]) -> int:
 
         return int(verifiable_audit_pack.main(rest))
 
+    if cmd == "apk-core":
+        import apk_native_so_analyzer  # noqa: PLC0415
+
+        return int(apk_native_so_analyzer.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 
@@ -1442,6 +1447,7 @@ def main(argv: list[str]) -> int:
     parallel_waves = True
     use_daemon = False
     correlate = False
+    deep = False
     out_format = "json"
     idx = 0
     while idx < len(rest):
@@ -1449,9 +1455,12 @@ def main(argv: list[str]) -> int:
         if tok == "--ask" and idx + 1 < len(rest):
             ask = rest[idx + 1]
             idx += 2
-        elif tok == "--budget" and idx + 1 < len(rest):
+        elif tok in ("--budget", "--budget-s") and idx + 1 < len(rest):
             budget = float(rest[idx + 1])
             idx += 2
+        elif tok == "--deep":
+            deep = True
+            idx += 1
         elif tok == "--solver" and idx + 1 < len(rest):
             solver = rest[idx + 1]
             idx += 2
@@ -1584,7 +1593,16 @@ def main(argv: list[str]) -> int:
                     "auto_adapt": auto_adapt,
                     "autonomous": autonomous,
                     "parallel_waves": parallel_waves,
+                    "deep": deep,
                 },
+            )
+        elif deep:
+            import deep_budget_orchestrator  # noqa: PLC0415
+
+            envelope = deep_budget_orchestrator.run_deep_scan(
+                paths[0],
+                budget_s=budget if budget is not None else 10.0,
+                approve=approve,
             )
         else:
             envelope = analyze(
