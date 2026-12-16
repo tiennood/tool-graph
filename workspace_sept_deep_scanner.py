@@ -345,6 +345,8 @@ def scan_workspace(
     budget_s: float | None = 30.0,
     workers: int | None = None,
     include_trivy: bool = False,
+    include_sast: bool = False,
+    include_secrets: bool = False,
     include_sarif: bool = False,
 ) -> dict[str, Any]:
     """Scan a directory or repository using exact Smith's Rule SEPT scheduling within `budget_s`."""
@@ -389,9 +391,45 @@ def scan_workspace(
         except Exception:  # noqa: BLE001
             pass
 
+    sast_findings: list[dict[str, Any]] = []
+    if include_sast and (deadline is None or time.perf_counter() < deadline):
+        rem = max(1.0, (deadline - time.perf_counter())) if deadline is not None else 30.0
+        try:
+            import opengrep_ast_scanner as oas  # noqa: PLC0415
+
+            if oas.find_opengrep_bin() is not None:
+                og_out = oas.scan_opengrep_ast(root, timeout_s=min(30.0, rem))
+                for rf in og_out.get("findings") or []:
+                    ev = rf.get("evidence") if isinstance(rf, dict) else None
+                    rel = str(ev.get("file") or ".") if isinstance(ev, dict) else "."
+                    rel = rel.replace("\\", "/").rsplit("/", 1)[-1] if ":" in rel or rel.startswith("/") else rel
+                    nf = _normalize_finding(rf, rel or ".")
+                    if nf is not None:
+                        sast_findings.append(nf)
+        except Exception:  # noqa: BLE001
+            pass
+
+    secret_findings: list[dict[str, Any]] = []
+    if include_secrets and (deadline is None or time.perf_counter() < deadline):
+        rem = max(1.0, (deadline - time.perf_counter())) if deadline is not None else 30.0
+        try:
+            import gitleaks_secret_scanner as gss  # noqa: PLC0415
+
+            if gss.find_gitleaks_binary() is not None:
+                gl_out = gss.scan_gitleaks(root, git_history=False, timeout_s=min(30.0, rem))
+                for rf in gl_out.get("findings") or []:
+                    ev = rf.get("evidence") if isinstance(rf, dict) else None
+                    rel = str(ev.get("file") or ".") if isinstance(ev, dict) else "."
+                    rel = rel.replace("\\", "/").rsplit("/", 1)[-1] if ":" in rel or rel.startswith("/") else rel
+                    nf = _normalize_finding(rf, rel or ".")
+                    if nf is not None:
+                        secret_findings.append(nf)
+        except Exception:  # noqa: BLE001
+            pass
+
     verdict_counts: Counter[str] = Counter()
     overall = "allow"
-    all_findings: list[dict[str, Any]] = list(trivy_findings)
+    all_findings: list[dict[str, Any]] = [*trivy_findings, *sast_findings, *secret_findings]
     skipped_runtime = 0
 
     for item in file_results:
@@ -403,10 +441,25 @@ def scan_workspace(
             skipped_runtime += 1
         all_findings.extend(item.get("findings") or [])
 
-    if trivy_findings:
-        tr_dec = _decide_from_findings(trivy_findings)
-        if _DECISION_RANK[tr_dec] > _DECISION_RANK[overall]:
-            overall = tr_dec
+    # Feed aggregated findings into convergent kill-chain fusion (e.g. killchain.sast.rce_with_secret_exfil)
+    if all_findings:
+        try:
+            import convergent_apk_fusion as caf  # noqa: PLC0415
+
+            fused = caf.fuse_apk_branches(all_findings)
+            existing_rules = {(f["rule"], f["path"]) for f in all_findings}
+            for kf in fused.get("findings") or []:
+                nf = _normalize_finding(kf, ".")
+                if nf is not None and (nf["rule"], nf["path"]) not in existing_rules:
+                    existing_rules.add((nf["rule"], nf["path"]))
+                    all_findings.append(nf)
+        except Exception:  # noqa: BLE001
+            pass
+
+    if all_findings:
+        agg_dec = _decide_from_findings(all_findings)
+        if _DECISION_RANK[agg_dec] > _DECISION_RANK[overall]:
+            overall = agg_dec
 
     result: dict[str, Any] = {
         "schema": SCHEMA_VERSION,
@@ -494,6 +547,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--budget", type=float, default=30.0, help="Wall-clock budget in seconds (default: 30.0).")
     parser.add_argument("--workers", type=int, default=None, help="Bounded worker thread count.")
     parser.add_argument("--trivy", action="store_true", help="Include Trivy secrets scan if binary is installed.")
+    parser.add_argument("--sast", action="store_true", help="Include Opengrep AST SAST scan if binary is installed.")
+    parser.add_argument("--secrets", action="store_true", help="Include Gitleaks secret scan if binary is installed.")
     parser.add_argument("--sarif", action="store_true", help="Attach SARIF 2.1.0 summary to output JSON.")
     parser.add_argument("--out", type=Path, default=None, help="Optional file path to write JSON report.")
     parser.add_argument("--self-check", action="store_true", help="Run built-in synthetic workspace self-check.")
@@ -514,6 +569,8 @@ def main(argv: list[str] | None = None) -> int:
         budget_s=opts.budget,
         workers=opts.workers,
         include_trivy=opts.trivy,
+        include_sast=opts.sast,
+        include_secrets=opts.secrets,
         include_sarif=opts.sarif,
     )
     rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\n"

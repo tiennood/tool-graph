@@ -139,6 +139,13 @@ def fuse_apk_branches(
     pkg_ext_obf_js = "pkg.ext.obfuscated_js" in rules
     pkg_nupkg_exec = "pkg.nupkg.install_script_exec" in rules
 
+    sast_code_exec = "sast.opengrep.code_exec" in rules
+    sast_cmd_inj = "sast.opengrep.command_injection" in rules
+    sast_deser = "sast.opengrep.deserialization" in rules
+    sast_dyn_class = "sast.opengrep.dynamic_class_loading" in rules
+    secret_cred_leak = "secret.gitleaks.credential_leak" in rules
+    secret_priv_key = "secret.gitleaks.private_key_material" in rules
+
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
         branches_active.append("manifest")
@@ -158,6 +165,10 @@ def fuse_apk_branches(
         branches_active.append("oci")
     if pkg_pth_exec or pkg_ext_perms or pkg_ext_obf_js or pkg_nupkg_exec:
         branches_active.append("package")
+    if sast_code_exec or sast_cmd_inj or sast_deser or sast_dyn_class:
+        branches_active.append("sast")
+    if secret_cred_leak or secret_priv_key:
+        branches_active.append("secrets")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -365,6 +376,55 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 9: killchain.sast.rce_with_secret_exfil (T1059, T1552)
+    if (sast_code_exec or sast_cmd_inj or sast_deser) and (secret_cred_leak or secret_priv_key):
+        triggers = []
+        if sast_code_exec:
+            triggers.append("sast.opengrep.code_exec")
+        if sast_cmd_inj:
+            triggers.append("sast.opengrep.command_injection")
+        if sast_deser:
+            triggers.append("sast.opengrep.deserialization")
+        if secret_cred_leak:
+            triggers.append("secret.gitleaks.credential_leak")
+        if secret_priv_key:
+            triggers.append("secret.gitleaks.private_key_material")
+        corroborated.append(
+            {
+                "rule": "killchain.sast.rce_with_secret_exfil",
+                "severity": "high",
+                "message": "OpenGrep AST RCE/deserialization sink corroborated by Gitleaks secret/key leak",
+                "evidence": {
+                    "mitre": ["T1059", "T1552"],
+                    "corroborated_branches": ["sast", "secrets"],
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 10: killchain.apk.decompiled_rce_hook (T1574, T1406)
+    if sast_dyn_class and (native_trampoline_or_hook or apkid_packer):
+        triggers = ["sast.opengrep.dynamic_class_loading"]
+        branches = ["sast"]
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        if apkid_packer:
+            triggers.append("apk.apkid.packer_or_protector")
+            branches.append("apkid")
+        corroborated.append(
+            {
+                "rule": "killchain.apk.decompiled_rce_hook",
+                "severity": "high",
+                "message": "AST dynamic class loading corroborated by native hook/trampoline or APKiD packer",
+                "evidence": {
+                    "mitre": ["T1574", "T1406"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -434,6 +494,9 @@ def _self_check() -> dict[str, Any]:
             {"rule": "oci.config.root_user", "severity": "medium", "message": "root"},
             {"rule": "oci.layer.suid_binary", "severity": "high", "message": "suid"},
             {"rule": "pkg.whl.pth_code_exec", "severity": "high", "message": "pth"},
+            {"rule": "sast.opengrep.code_exec", "severity": "high", "message": "eval"},
+            {"rule": "sast.opengrep.dynamic_class_loading", "severity": "medium", "message": "dcl"},
+            {"rule": "secret.gitleaks.credential_leak", "severity": "high", "message": "cred"},
         ]
     )
     expected = {
@@ -445,9 +508,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.content.masqueraded_dropper",
         "killchain.oci.privileged_secret_layer",
         "killchain.pkg.supply_chain_backdoor",
+        "killchain.sast.rce_with_secret_exfil",
+        "killchain.apk.decompiled_rce_hook",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 8 APK/content/OCI/pkg killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 10 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

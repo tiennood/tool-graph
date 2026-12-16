@@ -5,6 +5,14 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.3.0] - 2026-12-16
+
+### Added
+- **Opengrep v2.1.0 Multi-Language AST SAST Scanner (`opengrep_ast_scanner.py`)**: Generic CI-safe binary discovery (`REWB_OPENGREP_BIN` -> `%LOCALAPPDATA%/tool-graph/bin` / `~/.local/bin` -> `PATH`, graceful `available=False`) shipping an embedded zero-weight Python/JS/TS/Java YAML rulepack (`rewb.opengrep_ast.v1`, `151 ms–259 ms` live scans, `0` FP on `SafeLoader`, basename-only zero-PII evidence) emitting `sast.opengrep.code_exec`, `sast.opengrep.deserialization`, `sast.opengrep.command_injection`, and `sast.opengrep.dynamic_class_loading` via CLI `sast-scan`.
+- **Gitleaks v8.30.1 Secret Scanner with Mandatory Redaction (`gitleaks_secret_scanner.py`)**: Generic CI-safe binary discovery (`rewb.gitleaks_scan.v1`, `330 ms` live scan, `authority="enrichment"`) redacting all raw secret strings to `sha256_prefix` + `length` (never leaking secret material in findings or evidence) to emit `secret.gitleaks.private_key_material` and `secret.gitleaks.credential_leak` via CLI `secret-scan`.
+- **30-Rule Z3 Formal Proof & Opt-In Workspace SAST/Secret Fusion (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`, `workspace_sept_deep_scanner.py`)**: Added `killchain.sast.rce_with_secret_exfil` (`T1059`/`T1552`) and `killchain.apk.decompiled_rce_hook` (`T1574`/`T1406`), proving all **`30/30`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation, and wired opt-in `--sast` / `--secrets` flags into `scan-dir`.
+- **Verification**: `verify_wave45.py` added to `run_suite.py` (**71/71 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `30/30` Z3 rules proved).
+
 ## [3.2.0] - 2026-12-16
 
 ### Added
@@ -234,6 +242,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[3.3.0]: https://github.com/tiennood/tool-graph/compare/v3.2.0...v3.3.0
 [3.2.0]: https://github.com/tiennood/tool-graph/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/tiennood/tool-graph/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/tiennood/tool-graph/compare/v2.9.0...v3.0.0

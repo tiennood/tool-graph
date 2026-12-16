@@ -1026,6 +1026,16 @@ def main(argv: list[str]) -> int:
 
         return int(workspace_sept_deep_scanner.main(rest))
 
+    if cmd == "sast-scan":
+        import opengrep_ast_scanner  # noqa: PLC0415
+
+        return int(opengrep_ast_scanner.main(rest))
+
+    if cmd == "secret-scan":
+        import gitleaks_secret_scanner  # noqa: PLC0415
+
+        return int(gitleaks_secret_scanner.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

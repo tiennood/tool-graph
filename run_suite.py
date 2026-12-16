@@ -174,6 +174,8 @@ SUITE = [
     ("verify_wave43.py", []),
     # Wave 44 (v3.2.0): OCI Container Layer Scanner, Ecosystem Package Deep Scanner, SEPT Workspace Scanner & 28/28 Z3 Proof.
     ("verify_wave44.py", []),
+    # Wave 45 (v3.3.0): Opengrep v2.1.0 AST SAST, Gitleaks v8.30.1 Secret Scanner & 30/30 Z3 Proof.
+    ("verify_wave45.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

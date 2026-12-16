@@ -137,6 +137,13 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "pkg_ext_perms": b("pkg_ext_perms"),
         "pkg_ext_obf_js": b("pkg_ext_obf_js"),
         "pkg_nupkg_exec": b("pkg_nupkg_exec"),
+        # Wave 45: OpenGrep AST SAST + Gitleaks secret rules
+        "sast_code_exec": b("sast_code_exec"),
+        "sast_cmd_inj": b("sast_cmd_inj"),
+        "sast_deser": b("sast_deser"),
+        "sast_dyn_class": b("sast_dyn_class"),
+        "secret_cred_leak": b("secret_cred_leak"),
+        "secret_priv_key": b("secret_priv_key"),
     }
 
     iv = info_vars
@@ -284,6 +291,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         z3.And(tv["pkg_ext_perms"], tv["pkg_ext_obf_js"]),
         z3.And(tv["pkg_nupkg_exec"], tv["magika_masquerade"]),
     )
+    sast_rce_with_secret_exfil = z3.And(
+        z3.Or(tv["sast_code_exec"], tv["sast_cmd_inj"], tv["sast_deser"]),
+        z3.Or(tv["secret_cred_leak"], tv["secret_priv_key"]),
+    )
+    apk_decompiled_rce_hook = z3.And(
+        tv["sast_dyn_class"],
+        z3.Or(tv["apk_native_hook"], tv["apk_apkid_packer"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -314,6 +329,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.content.masqueraded_dropper": ("convergent_apk_fusion", "high", content_masqueraded_dropper),
         "killchain.oci.privileged_secret_layer": ("convergent_apk_fusion", "high", oci_privileged_secret_layer),
         "killchain.pkg.supply_chain_backdoor": ("convergent_apk_fusion", "high", pkg_supply_chain_backdoor),
+        "killchain.sast.rce_with_secret_exfil": ("convergent_apk_fusion", "high", sast_rce_with_secret_exfil),
+        "killchain.apk.decompiled_rce_hook": ("convergent_apk_fusion", "high", apk_decompiled_rce_hook),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.
