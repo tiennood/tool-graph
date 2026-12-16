@@ -9,20 +9,29 @@ Two failures this exists to prevent:
 So: require exit code 0 AND exactly "PASS=True". Anything else is a failure and
 is shown with its output tail.
 
-    python run_suite.py
+    python run_suite.py [--workers N] [--no-cache|--all] [--only SUBSTR] [--clear-cache] [--full]
 """
+import argparse
+import ast
+import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PY = sys.executable
 TMP = Path(tempfile.gettempdir())
+CACHE_SCHEMA = "rewb.suite_cache.v1"
+CACHE_PATH = TMP / "rewb_suite_cache.json"
+_PY_REF_RE = re.compile(r"[A-Za-z0-9_./\\-]+\.py")
+_FILE_MEMO: dict[tuple[Path, int, int], tuple[str, tuple[Path, ...]]] = {}
 SAMPLES = TMP / "rg_samples"
 if not SAMPLES.is_dir() and (TMP / "rgtest").is_dir():
     shutil.copytree(TMP / "rgtest", SAMPLES, dirs_exist_ok=True)
@@ -198,6 +207,8 @@ SUITE = [
     ("verify_wave55.py", []),
     # Wave 56 (v5.1.0): 50/50 Z3 Milestone, Live Explorer v6 (10 Tabs) & 28 OpenAPI 3.1.0 Routes.
     ("verify_wave56.py", []),
+    # Wave 57 (v5.2.0): Web/URL/Domain/IP Surface, Network Auto-Deep, 52/52 Z3 & AST-Cached Fast Suite.
+    ("verify_wave57.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
@@ -213,10 +224,213 @@ FULL_SUITE = [
 ]
 
 
-def _run_one(name: str, args: list[str], env: dict[str, str] | None = None) -> dict:
+def default_workers() -> int:
+    return max(4, min(12, os.cpu_count() or 4))
+
+
+def _resolve_cache_path(path: Path | None = None) -> Path:
+    if path is not None:
+        return Path(path)
+    override = os.environ.get("REWB_SUITE_CACHE")
+    return Path(override) if override else CACHE_PATH
+
+
+def _is_within(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def _resolve_module(mod_name: str, base_dir: Path, root_res: Path) -> Path | None:
+    if not mod_name:
+        return None
+    parts = [p for p in mod_name.split(".") if p]
+    if not parts:
+        return None
+    for cand in (
+        base_dir.joinpath(*parts).with_suffix(".py"),
+        base_dir.joinpath(*parts, "__init__.py"),
+    ):
+        if os.path.isfile(cand):
+            res = cand.resolve()
+            if _is_within(res, root_res):
+                return res
+    return None
+
+
+def _scan_py_file(resolved: Path, root_res: Path) -> tuple[str, tuple[Path, ...]]:
+    st = os.stat(resolved)
+    key = (resolved, st.st_mtime_ns, st.st_size)
+    cached = _FILE_MEMO.get(key)
+    if cached is not None:
+        return cached
+
+    raw = resolved.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    deps: set[Path] = set()
+    try:
+        tree = ast.parse(raw.decode("utf-8", errors="replace"), filename=str(resolved))
+    except SyntaxError:
+        result = (digest, ())
+        _FILE_MEMO[key] = result
+        return result
+
+    parent = resolved.parent
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                hit = _resolve_module(alias.name, root_res, root_res)
+                if hit:
+                    deps.add(hit)
+        elif isinstance(node, ast.ImportFrom):
+            base_dir = parent
+            if node.level > 1:
+                for _ in range(node.level - 1):
+                    base_dir = base_dir.parent
+            elif node.level == 0:
+                base_dir = root_res
+            mod = node.module or ""
+            if mod:
+                hit = _resolve_module(mod, base_dir, root_res)
+                if hit:
+                    deps.add(hit)
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                sub = f"{mod}.{alias.name}" if mod else alias.name
+                hit = _resolve_module(sub, base_dir, root_res)
+                if hit:
+                    deps.add(hit)
+        elif isinstance(node, ast.Call):
+            fn = node.func
+            fn_name = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else "")
+            if fn_name in {"import_module", "__import__"} and node.args:
+                arg0 = node.args[0]
+                if isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
+                    hit = _resolve_module(arg0.value, root_res, root_res)
+                    if hit:
+                        deps.add(hit)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and ".py" in node.value:
+            for match in _PY_REF_RE.findall(node.value):
+                rel = match.replace("\\", "/").lstrip("./")
+                for base in (root_res, parent):
+                    cand = base / rel
+                    if os.path.isfile(cand):
+                        res = cand.resolve()
+                        if _is_within(res, root_res):
+                            deps.add(res)
+                            break
+
+    deps.discard(resolved)
+    result = (digest, tuple(sorted(deps)))
+    _FILE_MEMO[key] = result
+    return result
+
+
+def collect_local_deps(entry_path: Path, root: Path = HERE) -> list[Path]:
+    """Return sorted transitive local .py dependency closure (including entry_path)."""
+    resolved = entry_path.resolve()
+    if not os.path.isfile(resolved):
+        return []
+    root_res = root.resolve()
+    seen: set[Path] = {resolved}
+    stack = [resolved]
+    while stack:
+        cur = stack.pop()
+        _, direct = _scan_py_file(cur, root_res)
+        for dep in direct:
+            if dep not in seen:
+                seen.add(dep)
+                stack.append(dep)
+    return sorted(seen)
+
+
+def compute_check_hash(name: str, args: list[str], *, root: Path = HERE) -> str:
+    """Compute SHA-256 over check script, transitive local .py closure, args, run_suite.py, and Python version."""
+    h = hashlib.sha256()
+    h.update(f"py:{sys.version}\0".encode())
+    root_res = root.resolve()
+    runner_path = Path(__file__).resolve()
+    if os.path.isfile(runner_path):
+        runner_digest, _ = _scan_py_file(runner_path, root_res)
+        h.update(f"runner:{runner_digest}\0".encode())
+    h.update(f"check:{name}\0".encode())
+    for arg in args:
+        h.update(f"arg:{arg}\0".encode())
+    target = root_res / name
+    if not os.path.isfile(target):
+        h.update(b"MISSING\0")
+        return h.hexdigest()
+    for dep in collect_local_deps(target, root_res):
+        dep_digest, _ = _scan_py_file(dep, root_res)
+        rel = dep.relative_to(root_res).as_posix()
+        h.update(f"file:{rel}:{dep_digest}\0".encode())
+    return h.hexdigest()
+
+
+def load_cache(path: Path | None = None) -> dict:
+    p = _resolve_cache_path(path)
+    if not p.is_file():
+        return {"schema": CACHE_SCHEMA, "entries": {}}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and data.get("schema") == CACHE_SCHEMA and isinstance(data.get("entries"), dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {"schema": CACHE_SCHEMA, "entries": {}}
+
+
+def save_cache(data: dict, path: Path | None = None) -> None:
+    p = _resolve_cache_path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".rewb_suite_cache_", suffix=".tmp", dir=str(p.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(data, fh, indent=2, sort_keys=True)
+        os.replace(tmp_name, p)
+    except OSError:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+
+
+def clear_cache(path: Path | None = None) -> bool:
+    p = _resolve_cache_path(path)
+    if p.is_file():
+        p.unlink()
+        return True
+    return False
+
+
+def _run_one(
+    name: str,
+    args: list[str],
+    env: dict[str, str] | None = None,
+    *,
+    cache_entries: dict[str, dict] | None = None,
+    use_cache: bool = True,
+) -> dict:
     target = HERE / name
     if not target.exists():
-        return {"check": name, "status": "MISSING", "detail": ""}
+        return {"check": name, "status": "MISSING", "detail": "", "cached": False}
+
+    digest = compute_check_hash(name, args, root=HERE)
+    if use_cache and cache_entries is not None:
+        entry = cache_entries.get(name)
+        if isinstance(entry, dict) and entry.get("hash") == digest:
+            return {
+                "check": name,
+                "status": "PASS",
+                "exit": 0,
+                "detail": "[CACHED]",
+                "cached": True,
+                "hash": digest,
+            }
+
     check_env = dict(env or os.environ)
     sub_tmp: tempfile.TemporaryDirectory[str] | None = None
     if "REWB_LATENCY_LEDGER" not in check_env or "REWB_STATE_DIR" not in check_env:
@@ -249,35 +463,107 @@ def _run_one(name: str, args: list[str], env: dict[str, str] | None = None) -> d
         "status": "PASS" if ok else "FAIL",
         "exit": run.returncode,
         "detail": tail[0][:110] if tail else "(no output)",
+        "cached": False,
+        "hash": digest,
     }
 
 
-def _report(rows: list[dict]) -> int:
+def _report(rows: list[dict], *, elapsed_s: float | None = None) -> int:
+    if not rows:
+        print("0/0 passed")
+        return 1
     width = max(len(row["check"]) for row in rows)
     for row in rows:
         print(f"{row['check']:<{width}}  {row['status']:<5} exit={row.get('exit')}  {row['detail']}")
     failed = [row for row in rows if row["status"] != "PASS"]
-    print(f"\n{len(rows) - len(failed)}/{len(rows)} passed")
+    cached_n = sum(1 for row in rows if row.get("cached"))
+    ran_n = len(rows) - cached_n
+    extra = f" ({cached_n} cached, {ran_n} ran"
+    if elapsed_s is not None:
+        extra += f", {elapsed_s:.2f}s"
+    extra += ")"
+    print(f"\n{len(rows) - len(failed)}/{len(rows)} passed{extra}")
     if failed:
         print(json.dumps(failed, indent=2, ensure_ascii=False))
     return 1 if failed else 0
 
 
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description="Run the tool-graph verification suite with AST-closure SHA-256 caching.")
+    ap.add_argument("--full", action="store_true", help="Also run slow FULL_SUITE checks.")
+    ap.add_argument("--workers", type=int, default=None, help="Parallel worker count (default: max(4, min(12, cpu_count))).")
+    ap.add_argument("--no-cache", action="store_true", help="Ignore AST-closure cache and execute all selected checks.")
+    ap.add_argument("--all", dest="run_all", action="store_true", help="Alias for --no-cache.")
+    ap.add_argument("--only", type=str, default=None, help="Run only checks whose filename contains this substring.")
+    ap.add_argument("--clear-cache", action="store_true", help="Delete the suite cache file in TMP.")
+    return ap.parse_args(argv)
+
+
 def main(argv: list[str]) -> int:
-    full = "--full" in argv
+    opts = _parse_args(argv)
+    if opts.clear_cache:
+        removed = clear_cache()
+        if not (opts.only or opts.full or opts.no_cache or opts.run_all or opts.workers is not None):
+            print(f"cache cleared ({'removed' if removed else 'absent'}): {_resolve_cache_path()}")
+            return 0
+
+    use_cache = not (opts.no_cache or opts.run_all)
+    cache_data = load_cache()
+    cache_entries: dict[str, dict] = cache_data.setdefault("entries", {})
+
+    selected = list(SUITE)
+    if opts.only:
+        needle = opts.only.lower()
+        selected = [(n, a) for n, a in SUITE if needle in n.lower()]
+        if not selected:
+            print(f"No suite checks match --only {opts.only!r}")
+            return 1
+
     # Each check gets its own isolated temp REWB_LATENCY_LEDGER + REWB_STATE_DIR
     # inside _run_one so parallel execution never pollutes live state or races.
     base_env = dict(os.environ)
-    workers = max(1, min(4, os.cpu_count() or 4))
+    workers = max(1, opts.workers) if opts.workers is not None else default_workers()
+    t0 = time.perf_counter()
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        rows = list(pool.map(lambda item: _run_one(item[0], item[1], env=base_env), SUITE))
-    if full:
+        rows = list(
+            pool.map(
+                lambda item: _run_one(
+                    item[0],
+                    item[1],
+                    env=base_env,
+                    cache_entries=cache_entries,
+                    use_cache=use_cache,
+                ),
+                selected,
+            )
+        )
+
+    cache_dirty = False
+    for row in rows:
+        name = row["check"]
+        digest = row.get("hash")
+        if row["status"] == "PASS" and digest and not row.get("cached"):
+            cache_entries[name] = {"hash": digest}
+            cache_dirty = True
+        elif row["status"] != "PASS" and name in cache_entries:
+            del cache_entries[name]
+            cache_dirty = True
+    if cache_dirty:
+        save_cache(cache_data)
+
+    elapsed_s = time.perf_counter() - t0
+    if opts.full:
         print("--- fast suite ---")
-        _report(rows)
+        _report(rows, elapsed_s=elapsed_s)
         print("\n--- full (benchmarks) ---")
-        bench_rows = [_run_one(name, args, env=base_env) for name, args in FULL_SUITE]
+        t1 = time.perf_counter()
+        bench_rows = [
+            _run_one(name, args, env=base_env, cache_entries=None, use_cache=False)
+            for name, args in FULL_SUITE
+        ]
         rows += bench_rows
-    return _report(rows)
+        return _report(rows, elapsed_s=elapsed_s + (time.perf_counter() - t1))
+    return _report(rows, elapsed_s=elapsed_s)
 
 
 if __name__ == "__main__":

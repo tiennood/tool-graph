@@ -20,6 +20,8 @@ venv/
 
 # Runtime state, daemon tokens, caches & logs
 .rewb_state/
+.rewb_suite_cache.json
+.testmondata
 daemon.json
 runlog.jsonl
 router_queries.jsonl

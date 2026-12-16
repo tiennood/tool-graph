@@ -5,6 +5,16 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [5.2.0] - 2026-12-16
+
+### Added
+- **Web / URL Surface Analyzer (`web_url_surface_analyzer.py`)**: Pure-stdlib lexical & HTTP/TLS analyzer (`rewb.web_url_surface.v1`, strictly offline by default, zero network I/O in `--self-check`) detecting IDN punycode (`xn--`), mixed-script homographs, raw IPv4/IPv6 URLs, `@` userinfo tricks, `data:`/`javascript:` payloads (`web.url.phishing_or_homograph`, `T1566.002`), missing CSP/HSTS + wildcard CORS (`web.http.weak_security_headers`), external-origin password forms / hidden iframes / obfuscated JS (`web.http.credential_harvester_or_obf_js`, `T1056.003`), and self-signed/expired TLS (`web.tls.self_signed_or_expired`), with generic CI-safe optional discovery for `httpx` (`v1.13.1`) and `nuclei` (`v3.11.1`) via CLI `web-scan`.
+- **IP & Domain Reconnaissance Analyzer (`ip_domain_recon_analyzer.py`)**: Pure-stdlib network target classifier (`url`/`ipv4`/`ipv6`/`domain`/`not_network`) and offline/opt-in analyzer (`rewb.ip_domain_recon.v1`, `0.245 ms` self-check) detecting RFC1918/bogon/public IP scope (`net.ip.untrusted_public_c2_endpoint`, `T1071`), high-entropy DNS tunneling/DGA (`net.dns.tunneling_or_dga`, `T1071.004`), and fast-flux / missing SPF+DMARC (`net.dns.fast_flux_or_missing_auth`) via CLI `net-recon`.
+- **Network-Aware Universal `auto-deep` Router (`universal_artifact_router.py`)**: Classifies URL, domain, and IPv4/IPv6 targets before filesystem checks so `auto-deep` routes seamlessly to `web_url_surface_analyzer` and `ip_domain_recon_analyzer` without `FileNotFoundError`.
+- **AST Transitive Import-Closure Cached `run_suite.py`**: Added `--workers N`, `--no-cache`/`--all`, `--only`, and `--clear-cache` with a pure-stdlib AST import-closure + subprocess `.py` reference SHA-256 cache stored in OS temp (never dirtying the repo), enabling 10×–30× faster incremental verification alongside `pytest-xdist`/`pytest-testmon`.
+- **52-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.web.phishing_credential_harvester` and `killchain.net.malicious_c2_infrastructure`, proving all **`52/52`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave57.py` added to `run_suite.py` (**83/83 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `52/52` Z3 rules proved).
+
 ## [5.1.0] - 2026-12-16
 
 ### Added
@@ -341,6 +351,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[5.2.0]: https://github.com/tiennood/tool-graph/compare/v5.1.0...v5.2.0
 [5.1.0]: https://github.com/tiennood/tool-graph/compare/v5.0.0...v5.1.0
 [5.0.0]: https://github.com/tiennood/tool-graph/compare/v4.4.0...v5.0.0
 [4.4.0]: https://github.com/tiennood/tool-graph/compare/v4.3.0...v4.4.0

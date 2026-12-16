@@ -189,6 +189,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "concolic_trigger": b("concolic_trigger"),
         "concolic_c2_schema": b("concolic_c2_schema"),
         "cfg_reuse": b("cfg_reuse"),
+        # Wave 57: Web/URL/Domain/IP surface rules
+        "web_phish_url": b("web_phish_url"),
+        "web_weak_hdr": b("web_weak_hdr"),
+        "web_cred_harvest": b("web_cred_harvest"),
+        "web_bad_tls": b("web_bad_tls"),
+        "net_untrusted_ip": b("net_untrusted_ip"),
+        "net_dns_dga": b("net_dns_dga"),
+        "net_dns_fastflux": b("net_dns_fastflux"),
     }
 
     iv = info_vars
@@ -424,6 +432,14 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         z3.Or(tv["vm_dispatch"], tv["deobf_opaque_nat"]),
         z3.Or(tv["concolic_trigger"], tv["cfg_reuse"]),
     )
+    web_phishing_credential_harvester = z3.And(
+        tv["web_cred_harvest"],
+        z3.Or(tv["web_phish_url"], tv["web_bad_tls"], tv["web_weak_hdr"]),
+    )
+    net_malicious_c2_infrastructure = z3.And(
+        z3.Or(tv["net_dns_dga"], tv["net_dns_fastflux"]),
+        z3.Or(tv["net_untrusted_ip"], tv["web_bad_tls"], tv["pcap_c2"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -476,6 +492,8 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.attribution.reused_malware_family": ("convergent_apk_fusion", "high", attribution_reused_malware_family),
         "killchain.apk.full_stack_runtime_compromise": ("convergent_apk_fusion", "high", apk_full_stack_runtime_compromise),
         "killchain.native.vmp_concolic_backdoor": ("convergent_apk_fusion", "high", native_vmp_concolic_backdoor),
+        "killchain.web.phishing_credential_harvester": ("convergent_apk_fusion", "high", web_phishing_credential_harvester),
+        "killchain.net.malicious_c2_infrastructure": ("convergent_apk_fusion", "high", net_malicious_c2_infrastructure),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

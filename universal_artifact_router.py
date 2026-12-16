@@ -19,6 +19,7 @@ import struct
 import sys
 import tempfile
 import time
+import urllib.parse
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -186,8 +187,35 @@ def _run_magika_classify(target: Path) -> tuple[dict[str, Any], list[dict[str, A
         return {"available": False, "error": str(exc)}, []
 
 
+def _classify_network_target(raw_target: str) -> str:
+    """Classify a raw target string as url|domain|ipv4|ipv6|not_network without touching disk."""
+    try:
+        import ip_domain_recon_analyzer
+    except Exception:
+        return "not_network"
+    try:
+        return str(ip_domain_recon_analyzer.classify_network_target(raw_target))
+    except Exception:
+        return "not_network"
+
+
 def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
-    """Classify a file or directory target into a deterministic routing family."""
+    """Classify a URL, domain, IP, file, or directory target into a deterministic routing family."""
+    raw_target = str(target_path).strip()
+    net_kind = _classify_network_target(raw_target)
+    if net_kind == "url":
+        return (
+            "web_url",
+            {"target_kind": "url", "ext": "", "magic": "url", "magika": {"available": False}},
+            [],
+        )
+    if net_kind in {"domain", "ipv4", "ipv6"}:
+        return (
+            "network_target",
+            {"target_kind": net_kind, "ext": "", "magic": net_kind, "magika": {"available": False}},
+            [],
+        )
+
     target = Path(target_path)
     if target.is_dir():
         return (
@@ -421,14 +449,164 @@ def _maybe_sign_pack(
         return None
 
 
+def _auto_deep_scan_network(
+    raw_target: str,
+    *,
+    net_kind: str,
+    budget_s: float,
+    sign_pack: bool,
+    live_network: bool,
+    t_start: float,
+) -> dict[str, Any]:
+    """Route URL, domain, IPv4, or IPv6 targets without touching the local filesystem."""
+    telemetry: list[dict[str, Any]] = []
+    scanners_invoked: list[str] = []
+    all_findings: list[dict[str, Any]] = []
+
+    if net_kind == "url":
+        route_family = "web_url"
+        parsed = urllib.parse.urlparse(raw_target)
+        host = (parsed.hostname or "").strip()
+        artifact_name = host or raw_target[:120]
+        san_path = Path(artifact_name)
+
+        import web_url_surface_analyzer
+
+        scanners_invoked.append("web_url_surface_analyzer")
+        _, web_findings = _run_branch(
+            "web_url_surface_analyzer",
+            lambda: web_url_surface_analyzer.inspect_url(
+                raw_target,
+                live_fetch=live_network,
+                timeout_s=min(5.0, float(budget_s)),
+            ),
+            san_path,
+            telemetry,
+        )
+        all_findings.extend(web_findings)
+
+        if host and _classify_network_target(host) in {"domain", "ipv4", "ipv6"}:
+            import ip_domain_recon_analyzer
+
+            scanners_invoked.append("ip_domain_recon_analyzer")
+            _, net_findings = _run_branch(
+                "ip_domain_recon_analyzer",
+                lambda: ip_domain_recon_analyzer.analyze_network_target(
+                    host,
+                    live_probe=live_network,
+                    timeout_s=min(3.0, float(budget_s)),
+                ),
+                san_path,
+                telemetry,
+            )
+            all_findings.extend(net_findings)
+    else:
+        route_family = "network_target"
+        artifact_name = raw_target
+        san_path = Path(artifact_name)
+
+        import ip_domain_recon_analyzer
+
+        scanners_invoked.append("ip_domain_recon_analyzer")
+        _, net_findings = _run_branch(
+            "ip_domain_recon_analyzer",
+            lambda: ip_domain_recon_analyzer.analyze_network_target(
+                raw_target,
+                live_probe=live_network,
+                timeout_s=min(3.0, float(budget_s)),
+            ),
+            san_path,
+            telemetry,
+        )
+        all_findings.extend(net_findings)
+
+        if live_network:
+            import web_url_surface_analyzer
+
+            scanners_invoked.append("web_url_surface_analyzer")
+            probe_url = f"https://[{raw_target}]" if net_kind == "ipv6" else f"https://{raw_target}"
+            _, web_findings = _run_branch(
+                "web_url_surface_analyzer",
+                lambda: web_url_surface_analyzer.inspect_url(
+                    probe_url,
+                    live_fetch=True,
+                    timeout_s=min(5.0, float(budget_s)),
+                ),
+                san_path,
+                telemetry,
+            )
+            all_findings.extend(web_findings)
+
+    all_findings = _dedup_findings(all_findings)
+    all_findings = _fuse_findings(all_findings, san_path, telemetry)
+    verdict_dict = _compute_verdict(all_findings, budget_s)
+    explanation = _explain_verdict(all_findings, verdict_dict, telemetry)
+    evasion_k = int((explanation.get("resilience") or {}).get("evasion_k", 0))
+    signed_pack = (
+        _maybe_sign_pack(
+            artifact_name=artifact_name,
+            route_family=route_family,
+            findings=all_findings,
+            verdict_dict=verdict_dict,
+            explanation=explanation,
+            telemetry=telemetry,
+        )
+        if sign_pack
+        else None
+    )
+    elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 3)
+    out: dict[str, Any] = {
+        "schema": SCHEMA_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "artifact_name": artifact_name,
+        "target_kind": net_kind,
+        "route_family": route_family,
+        "classification": {
+            "target_kind": net_kind,
+            "ext": "",
+            "magic": net_kind,
+            "magika": {"available": False},
+        },
+        "scanners_invoked": scanners_invoked,
+        "branch_telemetry": telemetry,
+        "findings": {"items": all_findings},
+        "verdict": verdict_dict,
+        "explanation": explanation,
+        "evasion_k": evasion_k,
+        "execution": {
+            "target": artifact_name,
+            "budget_s": float(budget_s),
+            "elapsed_ms": elapsed_ms,
+            "route_family": route_family,
+            "live_network": bool(live_network),
+        },
+    }
+    if signed_pack is not None:
+        out["signed_pack"] = signed_pack
+    return out
+
+
 def auto_deep_scan(
     target_path: str | Path,
     *,
     budget_s: float = 15.0,
     sign_pack: bool = False,
+    live_network: bool = False,
 ) -> dict[str, Any]:
-    """Unified zero-config deep scanner routing any file or directory target."""
+    """Unified zero-config deep scanner routing any URL, domain, IP, file, or directory target."""
     t_start = time.perf_counter()
+    raw_target = str(target_path).strip()
+    net_kind = _classify_network_target(raw_target)
+    if net_kind in {"url", "domain", "ipv4", "ipv6"}:
+        return _auto_deep_scan_network(
+            raw_target,
+            net_kind=net_kind,
+            budget_s=budget_s,
+            sign_pack=sign_pack,
+            live_network=live_network,
+            t_start=t_start,
+        )
+
     target = Path(target_path)
     if not target.exists():
         raise FileNotFoundError(f"Target not found: {target.name}")
@@ -748,13 +926,16 @@ def _self_check() -> dict[str, Any]:
         r_whl = auto_deep_scan(whl_p, budget_s=5.0)
         r_pdf = auto_deep_scan(pdf_p, budget_s=5.0, sign_pack=True)
         r_dir = auto_deep_scan(ws_dir, budget_s=5.0)
+        r_url = auto_deep_scan("https://xn--pple-43d.com/login", budget_s=5.0, live_network=False)
+        r_dom = auto_deep_scan("xj9k2m8p4q7z.tk", budget_s=5.0, live_network=False)
+        r_ip = auto_deep_scan("198.51.100.42", budget_s=5.0, live_network=False)
 
         pack_valid = bool(
             r_pdf.get("signed_pack")
             and signed_deep_verdict_pack.verify_signed_deep_pack(r_pdf["signed_pack"]).get("valid")
         )
 
-        serialized = json.dumps([r_wasm, r_whl, r_pdf, r_dir])
+        serialized = json.dumps([r_wasm, r_whl, r_pdf, r_dir, r_url, r_dom, r_ip])
         tmp_norm = str(root).replace("\\", "/")
         pii_clean = (
             str(root) not in serialized
@@ -763,6 +944,7 @@ def _self_check() -> dict[str, Any]:
         )
 
         pdf_rules = sorted({f["rule"] for f in r_pdf["findings"]["items"]})
+        url_rules = sorted({f["rule"] for f in r_url["findings"]["items"]})
         checks = {
             "wasm_route_ok": r_wasm["route_family"] == "wasm" and "wasm_bytecode_deep_analyzer" in r_wasm["scanners_invoked"],
             "whl_route_ok": r_whl["route_family"] == "package" and "package_ecosystem_deep_scanner" in r_whl["scanners_invoked"],
@@ -774,6 +956,25 @@ def _self_check() -> dict[str, Any]:
                 and r_pdf["evasion_k"] >= 2
             ),
             "dir_route_ok": r_dir["route_family"] == "workspace" and r_dir["target_kind"] == "directory",
+            "url_route_ok": (
+                r_url["route_family"] == "web_url"
+                and r_url["target_kind"] == "url"
+                and "web_url_surface_analyzer" in r_url["scanners_invoked"]
+                and "web.url.phishing_or_homograph" in url_rules
+                and not r_url["execution"].get("live_network", True)
+            ),
+            "domain_route_ok": (
+                r_dom["route_family"] == "network_target"
+                and r_dom["target_kind"] == "domain"
+                and "ip_domain_recon_analyzer" in r_dom["scanners_invoked"]
+                and not r_dom["execution"].get("live_network", True)
+            ),
+            "ip_route_ok": (
+                r_ip["route_family"] == "network_target"
+                and r_ip["target_kind"] == "ipv4"
+                and "ip_domain_recon_analyzer" in r_ip["scanners_invoked"]
+                and not r_ip["execution"].get("live_network", True)
+            ),
             "signed_pack_valid": pack_valid,
             "pii_clean": pii_clean,
         }
@@ -788,10 +989,14 @@ def _self_check() -> dict[str, Any]:
                 "whl": r_whl["route_family"],
                 "pdf": r_pdf["route_family"],
                 "dir": r_dir["route_family"],
+                "url": r_url["route_family"],
+                "domain": r_dom["route_family"],
+                "ip": r_ip["route_family"],
             },
             "pdf_decision": r_pdf["verdict"]["decision"],
             "pdf_evasion_k": r_pdf["evasion_k"],
             "pdf_rules": pdf_rules,
+            "url_rules": url_rules,
             "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
         }
 
@@ -799,11 +1004,12 @@ def _self_check() -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="universal_artifact_router.py",
-        description="Unified zero-config deep artifact router (file or directory).",
+        description="Unified zero-config deep artifact router (URL, domain, IP, file, or directory).",
     )
-    parser.add_argument("target", nargs="?", help="File or directory path to scan.")
+    parser.add_argument("target", nargs="?", help="URL, domain, IP, file, or directory path to scan.")
     parser.add_argument("--budget-s", type=float, default=15.0, help="Total time budget in seconds.")
     parser.add_argument("--sign-pack", action="store_true", help="Attach an Ed25519-signed deep verdict pack.")
+    parser.add_argument("--live", action="store_true", help="Allow live network probes for URL/domain/IP targets.")
     parser.add_argument("--compact", action="store_true", help="Emit single-line compact JSON.")
     parser.add_argument("--self-check", action="store_true", help="Run synthetic multi-domain self-check.")
     args = parser.parse_args(argv)
@@ -816,7 +1022,12 @@ def main(argv: list[str] | None = None) -> int:
     if not args.target:
         parser.error("target is required unless --self-check is specified")
 
-    res = auto_deep_scan(args.target, budget_s=args.budget_s, sign_pack=args.sign_pack)
+    res = auto_deep_scan(
+        args.target,
+        budget_s=args.budget_s,
+        sign_pack=args.sign_pack,
+        live_network=args.live,
+    )
     print(json.dumps(res, indent=None if args.compact else 2, sort_keys=True))
     return 0
 

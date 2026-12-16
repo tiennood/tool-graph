@@ -1,0 +1,667 @@
+"""web_url_surface_analyzer.py -- Pure Python URL lexical/structural & HTTP/TLS surface analyzer.
+
+Zero-dependency stdlib-only analyzer for web/URL attack surfaces:
+  * `analyze_url_lexical(url)` -- Detects IDN punycode (`xn--`), mixed-script
+    homographs, raw IP hosts, `@` credential-trick userinfo, suspicious redirect
+    parameters, base64 blobs, and `data:` / `javascript:` URI payloads.
+  * `analyze_http_response(headers, body_html, *, url="", tls_info=None)` --
+    Pure offline detector for missing CSP/HSTS, wildcard CORS with credentials,
+    external-origin password `<form>` harvesters, hidden zero-size `<iframe>`,
+    obfuscated JS / crypto-miner stratum, and self-signed/expired TLS certs.
+  * `discover_web_tools()` -- Optional generic binary discovery for `httpx` and
+    `nuclei` (`REWB_HTTPX_BIN`/`REWB_NUCLEI_BIN` -> `%LOCALAPPDATA%/tool-graph/bin/`
+    -> `PATH`), gracefully skipped when absent.
+  * `inspect_url(url, *, live_fetch=False, ...)` -- End-to-end surface report
+    with optional bounded read-only HTTP/TLS inspection (`live_fetch=False` by
+    default; zero network I/O in `--self-check`).
+
+Pure Python stdlib only, zero hand-tuned weights, strictly read-only.
+
+CLI:
+    python web_url_surface_analyzer.py https://example.com
+    python web_url_surface_analyzer.py https://example.com --live --compact
+    python web_url_surface_analyzer.py --self-check
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as _dt
+import http.client
+import ipaddress
+import json
+import os
+import re
+import shutil
+import socket
+import ssl
+import time
+import unicodedata
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+SCHEMA_VERSION = "rewb.web_url_surface.v1"
+
+_MAX_LIVE_TIMEOUT_S = 15.0
+_DEFAULT_MAX_BYTES = 262_144
+
+_REDIRECT_PARAM_KEYS = frozenset({
+    "redirect",
+    "redirect_uri",
+    "redirect_url",
+    "redir",
+    "next",
+    "url",
+    "goto",
+    "return",
+    "return_url",
+    "dest",
+    "destination",
+    "continue",
+    "target",
+})
+
+_B64_BLOB_RE = re.compile(r"(?:^|[=,&/?#])([A-Za-z0-9+/_-]{32,}={0,2})(?:$|[&/#])")
+_FORM_RE = re.compile(r"<form\b([^>]*)>(.*?)</form>", re.IGNORECASE | re.DOTALL)
+_ATTR_ACTION_RE = re.compile(r"""\baction\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""", re.IGNORECASE)
+_PASSWORD_INPUT_RE = re.compile(
+    r"""<input\b[^>]*\btype\s*=\s*(?:"password"|'password'|password\b)""",
+    re.IGNORECASE,
+)
+_IFRAME_RE = re.compile(r"<iframe\b([^>]*)>", re.IGNORECASE)
+_HIDDEN_IFRAME_RE = re.compile(
+    r"""(?:\b(?:width|height)\s*=\s*["']?0(?:px)?["']?\b|display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?:\D|$))""",
+    re.IGNORECASE,
+)
+_OBF_JS_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("eval_atob", re.compile(r"\beval\s*\(\s*(?:window\.)?atob\s*\(", re.IGNORECASE)),
+    ("document_write_unescape", re.compile(r"document\.write\s*\(\s*unescape\s*\(", re.IGNORECASE)),
+    ("function_atob", re.compile(r"\bFunction\s*\([^)]*atob\s*\(", re.IGNORECASE)),
+    ("eval_fromcharcode", re.compile(r"\beval\s*\([^)]*String\.fromCharCode\s*\(", re.IGNORECASE)),
+    ("stratum_miner", re.compile(r"(?:stratum\+tcp://|stratum\+ssl://|coinhive\.min\.js|cryptonight|xmrig)", re.IGNORECASE)),
+)
+
+
+def _char_script(ch: str) -> str | None:
+    if not ch.isalpha():
+        return None
+    name = unicodedata.name(ch, "")
+    for script in ("LATIN", "CYRILLIC", "GREEK", "ARABIC", "HEBREW", "HAN", "HIRAGANA", "KATAKANA"):
+        if script in name:
+            return script
+    return "OTHER"
+
+
+def _is_ip_literal(host: str) -> tuple[bool, str | None]:
+    clean = host.strip("[]")
+    if not clean:
+        return False, None
+    try:
+        addr = ipaddress.ip_address(clean)
+        return True, f"ipv{addr.version}"
+    except ValueError:
+        return False, None
+
+
+def _host_scripts(host: str) -> list[str]:
+    scripts: set[str] = set()
+    for ch in host:
+        sc = _char_script(ch)
+        if sc is not None:
+            scripts.add(sc)
+    return sorted(scripts)
+
+
+def _decode_punycode_label(label: str) -> str:
+    if not label.lower().startswith("xn--"):
+        return label
+    try:
+        return label.encode("ascii").decode("idna")
+    except (UnicodeError, ValueError):
+        return label
+
+
+def _finding(
+    rule: str,
+    severity: str,
+    message: str,
+    *,
+    mitre: str | None = None,
+    evidence: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    ev = dict(evidence or {})
+    if mitre:
+        ev["mitre"] = mitre
+    return {
+        "rule": rule,
+        "severity": severity,
+        "message": message,
+        "evidence": ev,
+    }
+
+
+def analyze_url_lexical(url: str) -> dict[str, Any]:
+    """Pure offline lexical & structural analysis of a URL or URI."""
+    raw = (url or "").strip()
+    parsed = urlsplit(raw)
+    scheme = (parsed.scheme or "").lower()
+    netloc = parsed.netloc or ""
+    host = (parsed.hostname or "").strip(".")
+    labels = [lbl for lbl in host.split(".") if lbl] if host else []
+
+    indicators: list[str] = []
+    evidence: dict[str, Any] = {
+        "scheme": scheme,
+        "host": host,
+        "port": parsed.port,
+        "path": parsed.path,
+    }
+
+    # 1. data: or javascript: URI payload
+    if scheme in ("data", "javascript", "vbscript"):
+        indicators.append(f"dangerous_scheme:{scheme}")
+        if scheme == "data" and ";base64," in raw.lower():
+            indicators.append("data_uri_base64")
+
+    # 2. @ credential-trick userinfo in authority
+    if "@" in netloc or parsed.username is not None:
+        indicators.append("userinfo_at_trick")
+        evidence["has_userinfo"] = True
+
+    # 3. Raw IPv4 / IPv6 host literal
+    is_ip, ip_ver = _is_ip_literal(host)
+    if is_ip:
+        indicators.append(f"raw_{ip_ver}_host")
+        evidence["ip_version"] = ip_ver
+
+    # 4. IDN punycode (`xn--`) and/or mixed-script homograph
+    punycode_labels = [lbl for lbl in labels if lbl.lower().startswith("xn--")]
+    decoded_host = ".".join(_decode_punycode_label(lbl) for lbl in labels) if labels else ""
+    raw_scripts = _host_scripts(host)
+    decoded_scripts = _host_scripts(decoded_host)
+    all_scripts = sorted(set(raw_scripts) | set(decoded_scripts))
+
+    if punycode_labels:
+        indicators.append("idn_punycode")
+        evidence["punycode_labels"] = punycode_labels
+        evidence["decoded_host"] = decoded_host
+    if len(all_scripts) > 1 and "LATIN" in all_scripts:
+        indicators.append("mixed_script_homograph")
+        evidence["scripts"] = all_scripts
+    elif any(ord(ch) > 127 for ch in host):
+        indicators.append("non_ascii_host")
+        evidence["scripts"] = all_scripts
+
+    # 5. Suspicious open-redirect query parameters
+    qparams = parse_qs(parsed.query, keep_blank_values=True)
+    suspicious_redirects: list[str] = []
+    for key in sorted(qparams):
+        if key.lower() in _REDIRECT_PARAM_KEYS:
+            for val in qparams[key]:
+                v = val.strip().lower()
+                if v.startswith(("http://", "https://", "//", "javascript:", "data:")):
+                    suspicious_redirects.append(f"{key}={val[:80]}")
+    if suspicious_redirects:
+        indicators.append("suspicious_redirect_param")
+        evidence["redirect_params"] = suspicious_redirects
+
+    # 6. Base64 payload blobs in query/path/fragment
+    payload_surface = "?".join(p for p in (parsed.path, parsed.query, parsed.fragment) if p)
+    b64_matches = [m.group(1) for m in _B64_BLOB_RE.finditer(payload_surface)]
+    if b64_matches:
+        indicators.append("base64_url_payload")
+        evidence["base64_blob_count"] = len(b64_matches)
+
+    indicators = sorted(set(indicators))
+    evidence["indicators"] = indicators
+
+    findings: list[dict[str, Any]] = []
+    if indicators:
+        findings.append(
+            _finding(
+                "web.url.phishing_or_homograph",
+                "high",
+                f"URL exhibits suspicious phishing/homograph or payload indicators: {', '.join(indicators)}",
+                mitre="T1566.002",
+                evidence=evidence,
+            )
+        )
+
+    return {
+        "url": raw,
+        "scheme": scheme,
+        "host": host,
+        "decoded_host": decoded_host,
+        "port": parsed.port,
+        "indicators": indicators,
+        "findings": findings,
+    }
+
+
+def _parse_tls_not_after(val: str) -> _dt.datetime | None:
+    for fmt in ("%b %d %H:%M:%S %Y %Z", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%d %H:%M:%S"):
+        try:
+            dt = _dt.datetime.strptime(val.strip(), fmt)
+            return dt.replace(tzinfo=_dt.UTC)
+        except ValueError:
+            continue
+    return None
+
+
+def _origin_host(raw_url: str) -> str:
+    return (urlsplit(raw_url).hostname or "").lower().strip(".")
+
+
+def analyze_http_response(
+    headers: Mapping[str, str],
+    body_html: str,
+    *,
+    url: str = "",
+    tls_info: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Pure offline analyzer for HTTP response headers, HTML/JS body, and optional TLS metadata."""
+    norm_headers = {str(k).strip().lower(): str(v).strip() for k, v in (headers or {}).items()}
+    html = body_html or ""
+    findings: list[dict[str, Any]] = []
+
+    # 1. Security header hygiene (CSP, HSTS, wildcard CORS + credentials)
+    header_issues: list[str] = []
+    if "content-security-policy" not in norm_headers:
+        header_issues.append("missing_csp")
+    if "strict-transport-security" not in norm_headers:
+        header_issues.append("missing_hsts")
+    acao = norm_headers.get("access-control-allow-origin", "")
+    acac = norm_headers.get("access-control-allow-credentials", "").lower()
+    if acao == "*" and acac == "true":
+        header_issues.append("wildcard_cors_with_credentials")
+
+    if header_issues:
+        findings.append(
+            _finding(
+                "web.http.weak_security_headers",
+                "medium",
+                f"HTTP response has weak security headers: {', '.join(header_issues)}",
+                evidence={"issues": header_issues, "url": url},
+            )
+        )
+
+    # 2. Credential harvester forms, hidden zero-size iframes, obfuscated JS / crypto-miner
+    body_indicators: list[str] = []
+    body_evidence: dict[str, Any] = {"url": url}
+
+    page_host = _origin_host(url)
+    external_password_actions: list[str] = []
+    for m in _FORM_RE.finditer(html):
+        form_attrs, form_inner = m.group(1), m.group(2)
+        if not _PASSWORD_INPUT_RE.search(form_inner):
+            continue
+        act_m = _ATTR_ACTION_RE.search(form_attrs)
+        action = ""
+        if act_m:
+            action = next((g for g in act_m.groups() if g is not None), "").strip()
+        if action.lower().startswith(("http://", "https://", "//")):
+            action_url = f"https:{action}" if action.startswith("//") else action
+            action_host = _origin_host(action_url)
+            if action_host and (not page_host or action_host != page_host):
+                external_password_actions.append(action[:160])
+    if external_password_actions:
+        body_indicators.append("external_origin_password_form")
+        body_evidence["external_password_actions"] = sorted(set(external_password_actions))
+
+    hidden_iframes = 0
+    for m in _IFRAME_RE.finditer(html):
+        if _HIDDEN_IFRAME_RE.search(m.group(1)):
+            hidden_iframes += 1
+    if hidden_iframes:
+        body_indicators.append("hidden_zero_size_iframe")
+        body_evidence["hidden_iframe_count"] = hidden_iframes
+
+    matched_js: list[str] = []
+    for label, pat in _OBF_JS_PATTERNS:
+        if pat.search(html):
+            matched_js.append(label)
+    if matched_js:
+        body_indicators.append("obfuscated_js_or_miner")
+        body_evidence["js_patterns"] = sorted(matched_js)
+
+    if body_indicators:
+        body_indicators = sorted(set(body_indicators))
+        body_evidence["indicators"] = body_indicators
+        findings.append(
+            _finding(
+                "web.http.credential_harvester_or_obf_js",
+                "high",
+                f"HTTP body contains credential-harvester or obfuscated JS indicators: {', '.join(body_indicators)}",
+                mitre="T1056.003",
+                evidence=body_evidence,
+            )
+        )
+
+    # 3. TLS certificate checks (self-signed or expired)
+    tls_issues: list[str] = []
+    if isinstance(tls_info, dict) and tls_info:
+        if tls_info.get("self_signed") is True:
+            tls_issues.append("self_signed")
+        else:
+            subj = tls_info.get("subject")
+            iss = tls_info.get("issuer")
+            if subj and iss and subj == iss:
+                tls_issues.append("self_signed")
+        if tls_info.get("expired") is True:
+            tls_issues.append("expired")
+        elif isinstance(tls_info.get("not_after"), str):
+            dt = _parse_tls_not_after(tls_info["not_after"])
+            if dt is not None and dt < _dt.datetime.now(_dt.UTC):
+                tls_issues.append("expired")
+        if tls_info.get("verify_error"):
+            tls_issues.append(f"verify_error:{str(tls_info['verify_error'])[:80]}")
+
+    if tls_issues:
+        tls_issues = sorted(set(tls_issues))
+        findings.append(
+            _finding(
+                "web.tls.self_signed_or_expired",
+                "high",
+                f"TLS certificate validation issue: {', '.join(tls_issues)}",
+                evidence={"tls_issues": tls_issues, "url": url},
+            )
+        )
+
+    return {
+        "url": url,
+        "header_issues": header_issues,
+        "body_indicators": body_indicators,
+        "tls_issues": tls_issues,
+        "findings": findings,
+    }
+
+
+def _discover_tool(name: str, env_var: str) -> dict[str, Any]:
+    """Discover optional binary via env var -> %LOCALAPPDATA%/tool-graph/bin -> PATH."""
+    env_path = os.environ.get(env_var, "").strip()
+    if env_path:
+        p = Path(env_path)
+        if p.is_file():
+            return {"name": name, "available": True, "path": str(p), "source": env_var}
+
+    local_app = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app:
+        candidates = (f"{name}.exe", name) if os.name == "nt" else (name, f"{name}.exe")
+        for fname in candidates:
+            p = Path(local_app) / "tool-graph" / "bin" / fname
+            if p.is_file():
+                return {"name": name, "available": True, "path": str(p), "source": "localappdata"}
+
+    which_path = shutil.which(name)
+    if which_path:
+        return {"name": name, "available": True, "path": which_path, "source": "PATH"}
+
+    return {"name": name, "available": False, "path": None, "source": None}
+
+
+def discover_web_tools() -> dict[str, dict[str, Any]]:
+    """Gracefully discover optional external `httpx` and `nuclei` binaries."""
+    return {
+        "httpx": _discover_tool("httpx", "REWB_HTTPX_BIN"),
+        "nuclei": _discover_tool("nuclei", "REWB_NUCLEI_BIN"),
+    }
+
+
+def _live_fetch_http_tls(
+    url: str,
+    *,
+    timeout_s: float = 5.0,
+    max_bytes: int = _DEFAULT_MAX_BYTES,
+) -> dict[str, Any]:
+    """Bounded, read-only single GET + TLS peer cert inspection."""
+    parsed = urlsplit(url)
+    scheme = (parsed.scheme or "").lower()
+    host = parsed.hostname or ""
+    if scheme not in ("http", "https") or not host:
+        return {"fetched": False, "error": "unsupported_scheme_or_host"}
+
+    bound_timeout = max(0.5, min(float(timeout_s), _MAX_LIVE_TIMEOUT_S))
+    port = parsed.port or (443 if scheme == "https" else 80)
+    target = parsed.path or "/"
+    if parsed.query:
+        target = f"{target}?{parsed.query}"
+
+    tls_info: dict[str, Any] = {}
+    conn: http.client.HTTPConnection | None = None
+    try:
+        if scheme == "https":
+            ctx = ssl.create_default_context()
+            try:
+                with (
+                    socket.create_connection((host, port), timeout=bound_timeout) as raw_sock,
+                    ctx.wrap_socket(raw_sock, server_hostname=host) as tls_sock,
+                ):
+                        cert = tls_sock.getpeercert() or {}
+                        tls_info = {
+                            "subject": cert.get("subject"),
+                            "issuer": cert.get("issuer"),
+                            "not_after": cert.get("notAfter"),
+                            "verified": True,
+                        }
+            except ssl.SSLCertVerificationError as exc:
+                tls_info = {
+                    "verified": False,
+                    "verify_error": str(exc.verify_message or exc)[:120],
+                    "self_signed": "self-signed" in str(exc).lower() or "self signed" in str(exc).lower(),
+                    "expired": "expired" in str(exc).lower(),
+                }
+            conn = http.client.HTTPSConnection(host, port, timeout=bound_timeout, context=ctx)
+        else:
+            conn = http.client.HTTPConnection(host, port, timeout=bound_timeout)
+
+        conn.request(
+            "GET",
+            target,
+            headers={"User-Agent": "rewb-web-url-surface/1.0", "Connection": "close"},
+        )
+        resp = conn.getresponse()
+        raw_body = resp.read(max(1, int(max_bytes)))
+        headers = {k.lower(): v for k, v in resp.getheaders()}
+        return {
+            "fetched": True,
+            "status": resp.status,
+            "headers": headers,
+            "body_html": raw_body.decode("utf-8", errors="replace"),
+            "body_bytes": len(raw_body),
+            "tls_info": tls_info or None,
+        }
+    except (OSError, http.client.HTTPException, ssl.SSLError) as exc:
+        return {
+            "fetched": False,
+            "error": f"{type(exc).__name__}: {str(exc)[:160]}",
+            "tls_info": tls_info or None,
+        }
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def inspect_url(
+    url: str,
+    *,
+    live_fetch: bool = False,
+    timeout_s: float = 5.0,
+    max_bytes: int = _DEFAULT_MAX_BYTES,
+) -> dict[str, Any]:
+    """Analyze a URL lexically and optionally perform bounded read-only HTTP/TLS inspection."""
+    t0 = time.perf_counter()
+    lexical = analyze_url_lexical(url)
+    findings: list[dict[str, Any]] = list(lexical["findings"])
+    http_report: dict[str, Any] | None = None
+    live_meta: dict[str, Any] = {"enabled": bool(live_fetch), "fetched": False}
+
+    if live_fetch:
+        fetched = _live_fetch_http_tls(url, timeout_s=timeout_s, max_bytes=max_bytes)
+        live_meta["fetched"] = bool(fetched.get("fetched"))
+        if fetched.get("status") is not None:
+            live_meta["status"] = fetched["status"]
+        if fetched.get("error"):
+            live_meta["error"] = fetched["error"]
+        if fetched.get("fetched"):
+            http_report = analyze_http_response(
+                fetched.get("headers") or {},
+                fetched.get("body_html") or "",
+                url=url,
+                tls_info=fetched.get("tls_info"),
+            )
+            findings.extend(http_report["findings"])
+        elif fetched.get("tls_info"):
+            http_report = analyze_http_response({}, "", url=url, tls_info=fetched["tls_info"])
+            findings.extend(http_report["findings"])
+
+    tools = discover_web_tools()
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "url": lexical["url"],
+        "lexical": {k: v for k, v in lexical.items() if k != "findings"},
+        "live_fetch": live_meta,
+        "http_analysis": (
+            {k: v for k, v in http_report.items() if k != "findings"} if http_report is not None else None
+        ),
+        "optional_tools": tools,
+        "findings": findings,
+        "elapsed_ms": elapsed_ms,
+    }
+
+
+def _self_check() -> dict[str, Any]:
+    """Offline zero-network self-check covering lexical, HTTP/HTML/JS, TLS, tools, and determinism."""
+    # 1. Phishing / homograph URLs (punycode, mixed-script Cyrillic+Latin, raw IPv4, @ userinfo, redirect/data URI)
+    phish_url = "https://login.example.com@198.51.100.42/auth?next=https://evil.invalid/steal&blob=QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVowMTIzNDU2Nzg5"
+    idn_url = "https://xn--pple-43d.example.invalid/signin"
+    mixed_url = "https://p\u0430ypal.example.invalid/login"
+    data_url = "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=="
+    clean_url = "https://example.com/docs/getting-started.html"
+
+    r_phish = analyze_url_lexical(phish_url)
+    r_idn = analyze_url_lexical(idn_url)
+    r_mixed = analyze_url_lexical(mixed_url)
+    r_data = analyze_url_lexical(data_url)
+    r_clean = analyze_url_lexical(clean_url)
+
+    phish_ok = (
+        any(f["rule"] == "web.url.phishing_or_homograph" and f["severity"] == "high" for f in r_phish["findings"])
+        and {"userinfo_at_trick", "raw_ipv4_host", "suspicious_redirect_param", "base64_url_payload"}.issubset(
+            set(r_phish["indicators"])
+        )
+    )
+    idn_ok = "idn_punycode" in r_idn["indicators"] and bool(r_idn["findings"])
+    mixed_ok = "mixed_script_homograph" in r_mixed["indicators"] and bool(r_mixed["findings"])
+    data_ok = "dangerous_scheme:data" in r_data["indicators"] and "data_uri_base64" in r_data["indicators"]
+    clean_ok = not r_clean["findings"] and not r_clean["indicators"]
+
+    # 2. Malicious HTTP response + weak headers + expired/self-signed TLS
+    bad_headers = {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Credentials": "true",
+    }
+    bad_html = (
+        '<html><body>'
+        '<form method="POST" action="https://harvest.invalid/collect">'
+        '<input type="text" name="u"><input type="password" name="p">'
+        "</form>"
+        '<iframe src="https://tracker.invalid/x" width="0" height="0"></iframe>'
+        '<script>eval(atob("YWxlcnQoMSk=")); const s = "stratum+tcp://pool.invalid:3333";</script>'
+        "</body></html>"
+    )
+    bad_tls = {"self_signed": True, "not_after": "2020-01-01T00:00:00Z"}
+    r_bad_http = analyze_http_response(
+        bad_headers,
+        bad_html,
+        url="https://victim.example.com/login",
+        tls_info=bad_tls,
+    )
+    bad_rules = {f["rule"] for f in r_bad_http["findings"]}
+    http_bad_ok = {
+        "web.http.weak_security_headers",
+        "web.http.credential_harvester_or_obf_js",
+        "web.tls.self_signed_or_expired",
+    }.issubset(bad_rules)
+
+    # 3. Clean hardened HTTP response
+    good_headers = {
+        "Content-Security-Policy": "default-src 'self'",
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    }
+    good_html = "<html><body><h1>Documentation</h1></body></html>"
+    good_tls = {"subject": "CN=example.com", "issuer": "CN=Trusted CA", "not_after": "2099-01-01T00:00:00Z"}
+    r_good_http = analyze_http_response(
+        good_headers,
+        good_html,
+        url="https://example.com/",
+        tls_info=good_tls,
+    )
+    http_good_ok = not r_good_http["findings"]
+
+    # 4. Offline inspect_url (live_fetch=False) + determinism + optional tool discovery
+    rep1 = inspect_url(phish_url, live_fetch=False)
+    rep2 = inspect_url(phish_url, live_fetch=False)
+    rep1_cmp = {k: v for k, v in rep1.items() if k != "elapsed_ms"}
+    rep2_cmp = {k: v for k, v in rep2.items() if k != "elapsed_ms"}
+    deterministic = rep1_cmp == rep2_cmp
+    tools_ok = set(rep1["optional_tools"].keys()) == {"httpx", "nuclei"}
+
+    passed = all((
+        phish_ok,
+        idn_ok,
+        mixed_ok,
+        data_ok,
+        clean_ok,
+        http_bad_ok,
+        http_good_ok,
+        deterministic,
+        tools_ok,
+        not rep1["live_fetch"]["fetched"],
+    ))
+    return {
+        "pass": passed,
+        "schema_version": SCHEMA_VERSION,
+        "checks": {
+            "phish_ok": phish_ok,
+            "idn_ok": idn_ok,
+            "mixed_ok": mixed_ok,
+            "data_ok": data_ok,
+            "clean_ok": clean_ok,
+            "http_bad_ok": http_bad_ok,
+            "http_good_ok": http_good_ok,
+            "deterministic": deterministic,
+            "tools_ok": tools_ok,
+            "zero_network_io": not rep1["live_fetch"]["fetched"],
+        },
+        "optional_tools": {k: bool(v["available"]) for k, v in rep1["optional_tools"].items()},
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Pure Python URL lexical/structural & optional read-only HTTP/TLS surface analyzer."
+    )
+    parser.add_argument("url", nargs="?", default=None, help="Target URL/URI to analyze")
+    parser.add_argument("--live", action="store_true", help="Enable bounded read-only HTTP/TLS inspection")
+    parser.add_argument("--timeout", type=float, default=5.0, help="Bounded live fetch timeout in seconds (max 15)")
+    parser.add_argument("--compact", action="store_true", help="Emit compact single-line JSON")
+    parser.add_argument("--self-check", action="store_true", help="Run offline zero-network self-check")
+    args = parser.parse_args(argv)
+
+    if args.self_check:
+        report = _self_check()
+        print(json.dumps(report, indent=None if args.compact else 2, sort_keys=True))
+        return 0 if report["pass"] else 1
+
+    if not args.url:
+        parser.error("url is required unless --self-check is specified")
+
+    report = inspect_url(args.url, live_fetch=args.live, timeout_s=args.timeout)
+    print(json.dumps(report, indent=None if args.compact else 2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

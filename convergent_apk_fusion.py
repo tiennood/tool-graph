@@ -188,6 +188,13 @@ def fuse_apk_branches(
     concolic_trigger = "concolic.trigger.hidden_branch_unlocked" in rules
     concolic_c2_schema = "concolic.c2.protocol_schema_inferred" in rules
     cfg_reuse = "attribution.cfg.known_malware_function_reuse" in rules
+    web_phish_url = "web.url.phishing_or_homograph" in rules
+    web_weak_hdr = "web.http.weak_security_headers" in rules
+    web_cred_harvest = "web.http.credential_harvester_or_obf_js" in rules
+    web_bad_tls = "web.tls.self_signed_or_expired" in rules
+    net_untrusted_ip = "net.ip.untrusted_public_c2_endpoint" in rules
+    net_dns_dga = "net.dns.tunneling_or_dga" in rules
+    net_dns_fastflux = "net.dns.fast_flux_or_missing_auth" in rules
 
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
@@ -242,6 +249,10 @@ def fuse_apk_branches(
         branches_active.append("concolic_c2")
     if cfg_reuse:
         branches_active.append("cfg_attribution")
+    if web_phish_url or web_weak_hdr or web_cred_harvest or web_bad_tls:
+        branches_active.append("web_surface")
+    if net_untrusted_ip or net_dns_dga or net_dns_fastflux:
+        branches_active.append("net_recon")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -1007,6 +1018,57 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 31: killchain.web.phishing_credential_harvester (T1566.002, T1056.003)
+    if web_cred_harvest and (web_phish_url or web_bad_tls or web_weak_hdr):
+        triggers = ["web.http.credential_harvester_or_obf_js"]
+        if web_phish_url:
+            triggers.append("web.url.phishing_or_homograph")
+        if web_bad_tls:
+            triggers.append("web.tls.self_signed_or_expired")
+        if web_weak_hdr:
+            triggers.append("web.http.weak_security_headers")
+        corroborated.append(
+            {
+                "rule": "killchain.web.phishing_credential_harvester",
+                "severity": "high",
+                "message": "Credential harvester/obfuscated JS corroborated by phishing/homograph URL, bad TLS, or weak headers",
+                "evidence": {
+                    "mitre": ["T1566.002", "T1056.003"],
+                    "corroborated_branches": ["web_surface"],
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 32: killchain.net.malicious_c2_infrastructure (T1071, T1583.001)
+    if (net_dns_dga or net_dns_fastflux) and (net_untrusted_ip or web_bad_tls or pcap_c2):
+        triggers = []
+        branches = ["net_recon"]
+        if net_dns_dga:
+            triggers.append("net.dns.tunneling_or_dga")
+        if net_dns_fastflux:
+            triggers.append("net.dns.fast_flux_or_missing_auth")
+        if net_untrusted_ip:
+            triggers.append("net.ip.untrusted_public_c2_endpoint")
+        if web_bad_tls:
+            triggers.append("web.tls.self_signed_or_expired")
+            branches.append("web_surface")
+        if pcap_c2:
+            triggers.append("network.pcap.c2_sni_or_beacon")
+            branches.append("kernel_pcap")
+        corroborated.append(
+            {
+                "rule": "killchain.net.malicious_c2_infrastructure",
+                "severity": "high",
+                "message": "DGA/tunneling or fast-flux DNS corroborated by untrusted public C2 IP, bad TLS, or PCAP beacon",
+                "evidence": {
+                    "mitre": ["T1071", "T1583.001"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -1108,6 +1170,10 @@ def _self_check() -> dict[str, Any]:
             {"rule": "concolic.trigger.hidden_branch_unlocked", "severity": "high", "message": "concolic_trig"},
             {"rule": "concolic.c2.protocol_schema_inferred", "severity": "medium", "message": "concolic_c2"},
             {"rule": "attribution.cfg.known_malware_function_reuse", "severity": "high", "message": "cfg_reuse"},
+            {"rule": "web.url.phishing_or_homograph", "severity": "high", "message": "web_phish"},
+            {"rule": "web.http.credential_harvester_or_obf_js", "severity": "high", "message": "web_cred"},
+            {"rule": "net.dns.tunneling_or_dga", "severity": "high", "message": "net_dga"},
+            {"rule": "net.ip.untrusted_public_c2_endpoint", "severity": "medium", "message": "net_ip"},
         ]
     )
     expected = {
@@ -1141,9 +1207,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.attribution.reused_malware_family",
         "killchain.apk.full_stack_runtime_compromise",
         "killchain.native.vmp_concolic_backdoor",
+        "killchain.web.phishing_credential_harvester",
+        "killchain.net.malicious_c2_infrastructure",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 30 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 32 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

@@ -1,0 +1,456 @@
+"""ip_domain_recon_analyzer.py -- Pure-stdlib IP, Domain & DNS Reconnaissance Analyzer.
+
+Zero third-party dependencies (`ipaddress`, `socket`, `ssl`, `math`, `urllib.parse`).
+Classifies network targets (`url`, `ipv4`, `ipv6`, `domain`, `not_network`),
+audits IP address scope (RFC1918/loopback/link-local/multicast/bogon/public),
+and performs deterministic offline (or opt-in bounded `--live`) DNS/domain
+analysis for:
+  - DNS tunneling / DGA high-entropy long labels (`net.dns.tunneling_or_dga`, `high`, `T1071.004`),
+  - Fast-flux DNS (`ttl <= 60` & `>= 6` distinct A records) and missing SPF/DMARC on
+    mail-enabled domains (`net.dns.fast_flux_or_missing_auth`, `medium`),
+  - High-abuse TLDs & raw public IP C2 endpoints (`net.ip.untrusted_public_c2_endpoint`, `medium`).
+
+Zero hand-tuned weights, zero hardcoded TOOL_P90 floats, zero PII, strictly
+read-only & offline by default (`live_probe=False` in `--self-check`).
+"""
+from __future__ import annotations
+
+import argparse
+import ipaddress
+import json
+import math
+import re
+import socket
+import ssl
+import sys
+import time
+from collections import Counter
+from collections.abc import Mapping
+from typing import Any
+from urllib.parse import urlparse
+
+__all__ = [
+    "SCHEMA_VERSION",
+    "analyze_dns_records",
+    "analyze_ip_target",
+    "analyze_network_target",
+    "classify_network_target",
+    "shannon_entropy_bits",
+]
+
+SCHEMA_VERSION = "rewb.ip_domain_recon.v1"
+
+_URL_SCHEMES = frozenset({"http", "https", "ftp", "ws", "wss"})
+_DOMAIN_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+_TLD_RE = re.compile(r"^(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{2,59})$")
+
+_FILE_LIKE_EXTS = frozenset({
+    "apk", "bin", "csv", "db", "deb", "dll", "doc", "docx", "dylib", "elf", "eml",
+    "evtx", "exe", "gif", "gz", "jar", "jpg", "jpeg", "js", "json", "jsonl", "lnk",
+    "md", "msi", "nupkg", "pcap", "pcapng", "pdf", "png", "pptx", "ps1", "py", "rtf",
+    "sarif", "sh", "so", "sqlite", "tar", "toml", "tsv", "txt", "vsix", "wasm",
+    "webp", "whl", "xapk", "xlsx", "xml", "xz", "yaml", "yml", "zip", "zst",
+})
+
+_HIGH_ABUSE_TLDS = frozenset({
+    "tk", "ml", "ga", "cf", "gq", "top", "xyz", "icu", "buzz", "click", "onion",
+})
+
+
+def shannon_entropy_bits(text: str) -> float:
+    """Exact Shannon entropy H(X) in bits per character."""
+    if not text:
+        return 0.0
+    n = len(text)
+    counts = Counter(text)
+    return -sum((c / n) * math.log2(c / n) for c in counts.values())
+
+
+def classify_network_target(target: str) -> str:
+    """Classify `target` into 'url', 'ipv4', 'ipv6', 'domain', or 'not_network'."""
+    if not isinstance(target, str):
+        return "not_network"
+    raw = target.strip()
+    if not raw or any(ch.isspace() for ch in raw):
+        return "not_network"
+    if "\\" in raw or raw.startswith(("/", "./", "../")):
+        return "not_network"
+
+    # URL check (explicit scheme://netloc)
+    if "://" in raw:
+        parsed = urlparse(raw)
+        if parsed.scheme.lower() in _URL_SCHEMES and parsed.netloc:
+            return "url"
+        return "not_network"
+
+    # Reject Windows drive-letter paths (e.g. "C:foo")
+    if len(raw) >= 2 and raw[0].isalpha() and raw[1] == ":" and raw.count(":") == 1:
+        return "not_network"
+
+    # IPv4 / IPv6 check (handle optional bracketed IPv6)
+    ip_cand = raw[1:-1] if raw.startswith("[") and raw.endswith("]") else raw
+    try:
+        ip_obj = ipaddress.ip_address(ip_cand)
+        return "ipv4" if ip_obj.version == 4 else "ipv6"
+    except ValueError:
+        pass
+
+    # Domain name check (RFC 1035/1123; exclude common file extensions)
+    host = raw.rstrip(".")
+    if len(host) > 253 or "." not in host:
+        return "not_network"
+    labels = host.split(".")
+    if len(labels) < 2:
+        return "not_network"
+    tld = labels[-1].lower()
+    if tld in _FILE_LIKE_EXTS or not _TLD_RE.match(tld):
+        return "not_network"
+    if all(_DOMAIN_LABEL_RE.match(lbl) for lbl in labels):
+        return "domain"
+    return "not_network"
+
+
+def _classify_ip_scope(ip_obj: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str:
+    if ip_obj.is_loopback:
+        return "loopback"
+    if ip_obj.is_link_local:
+        return "link_local"
+    if ip_obj.is_multicast:
+        return "multicast"
+    if ip_obj.is_unspecified:
+        return "unspecified"
+    if ip_obj.is_private:
+        return "private_rfc1918"
+    if ip_obj.is_reserved:
+        return "reserved_bogon"
+    if ip_obj.is_global:
+        return "public"
+    return "reserved_bogon"
+
+
+def _probe_tls_cert(host: str, port: int = 443, timeout_s: float = 3) -> dict[str, Any] | None:
+    ctx = ssl.create_default_context()
+    try:
+        with (
+            socket.create_connection((host, port), timeout=timeout_s) as sock,
+            ctx.wrap_socket(sock, server_hostname=host) as ssock,
+        ):
+                cert = ssock.getpeercert()
+                return {
+                    "subject": cert.get("subject", ()),
+                    "issuer": cert.get("issuer", ()),
+                    "notAfter": cert.get("notAfter"),
+                    "version": ssock.version(),
+                }
+    except Exception as exc:  # noqa: BLE001
+        return {"error": type(exc).__name__}
+
+
+def analyze_ip_target(
+    ip_str: str,
+    *,
+    live_probe: bool = False,
+    timeout_s: float = 3,
+) -> dict[str, Any]:
+    """Classify an IPv4/IPv6 target and flag untrusted public C2 endpoints."""
+    started = time.perf_counter()
+    cleaned = ip_str.strip()
+    if cleaned.startswith("[") and cleaned.endswith("]"):
+        cleaned = cleaned[1:-1]
+    ip_obj = ipaddress.ip_address(cleaned)
+    scope = _classify_ip_scope(ip_obj)
+
+    findings: list[dict[str, Any]] = []
+    if scope == "public":
+        findings.append({
+            "rule": "net.ip.untrusted_public_c2_endpoint",
+            "severity": "medium",
+            "mitre": ["T1071"],
+            "message": f"Raw public IPv{ip_obj.version} endpoint ({ip_obj}) without domain attribution",
+            "evidence": {
+                "ip": str(ip_obj),
+                "version": ip_obj.version,
+                "scope": scope,
+            },
+        })
+
+    ptr_host: str | None = None
+    tls_info: dict[str, Any] | None = None
+    if live_probe and scope == "public":
+        old_to = socket.getdefaulttimeout()
+        socket.setdefaulttimeout(timeout_s)
+        try:
+            ptr_host = socket.gethostbyaddr(str(ip_obj))[0]
+        except OSError:
+            ptr_host = None
+        finally:
+            socket.setdefaulttimeout(old_to)
+        tls_info = _probe_tls_cert(str(ip_obj), 443, timeout_s)
+
+    return {
+        "schema": SCHEMA_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "target": str(ip_obj),
+        "target_kind": f"ipv{ip_obj.version}",
+        "ip_info": {
+            "version": ip_obj.version,
+            "scope": scope,
+            "is_private": ip_obj.is_private,
+            "is_loopback": ip_obj.is_loopback,
+            "is_link_local": ip_obj.is_link_local,
+            "is_multicast": ip_obj.is_multicast,
+            "is_reserved": ip_obj.is_reserved,
+            "is_global": ip_obj.is_global,
+            "ptr": ptr_host,
+            "tls": tls_info,
+        },
+        "findings": findings,
+        "decision": _decide(findings),
+        "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
+    }
+
+
+def analyze_dns_records(
+    domain: str,
+    records: Mapping[str, Any] | None = None,
+    *,
+    live_probe: bool = False,
+    timeout_s: float = 3,
+) -> dict[str, Any]:
+    """Analyze a domain name and its DNS records for tunneling/DGA, fast-flux, and auth gaps."""
+    started = time.perf_counter()
+    host = str(domain or "").strip().lower().rstrip(".")
+    labels = [lbl for lbl in host.split(".") if lbl]
+    tld = labels[-1] if labels else ""
+
+    findings: list[dict[str, Any]] = []
+
+    # 1. DNS tunneling / DGA: high-entropy long label (>= 40 chars, H >= 3 bits/char)
+    tunnel_labels: list[dict[str, Any]] = []
+    for lbl in labels[:-1]:
+        ent = shannon_entropy_bits(lbl)
+        if len(lbl) >= 40 and ent >= 3:
+            tunnel_labels.append({"label_len": len(lbl), "entropy_bits": round(ent, 3)})
+    if tunnel_labels or (len(labels) >= 6 and len(host) >= 120):
+        findings.append({
+            "rule": "net.dns.tunneling_or_dga",
+            "severity": "high",
+            "mitre": ["T1071.004"],
+            "message": f"High-entropy long DNS label or deep subdomain tunneling pattern in {host[:64]}",
+            "evidence": {
+                "domain_len": len(host),
+                "label_count": len(labels),
+                "suspect_labels": tunnel_labels[:4],
+            },
+        })
+
+    # 2. High-abuse TLD
+    if tld in _HIGH_ABUSE_TLDS:
+        findings.append({
+            "rule": "net.ip.untrusted_public_c2_endpoint",
+            "severity": "medium",
+            "mitre": ["T1583.001"],
+            "message": f"Domain uses high-abuse TLD '.{tld}'",
+            "evidence": {"tld": tld},
+        })
+
+    rec_map: dict[str, Any] = dict(records) if isinstance(records, Mapping) else {}
+    if live_probe and not rec_map and host:
+        old_to = socket.getdefaulttimeout()
+        socket.setdefaulttimeout(timeout_s)
+        try:
+            infos = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+            a_ips = sorted({str(info[4][0]) for info in infos if info[0] == socket.AF_INET})
+            aaaa_ips = sorted({str(info[4][0]) for info in infos if info[0] == socket.AF_INET6})
+            rec_map = {"A": a_ips, "AAAA": aaaa_ips}
+        except OSError:
+            rec_map = {}
+        finally:
+            socket.setdefaulttimeout(old_to)
+
+    # 3. Fast-flux check (ttl <= 60 with >= 6 distinct A records)
+    a_records = sorted({str(x).strip() for x in (rec_map.get("A") or []) if str(x).strip()})
+    raw_ttl = rec_map.get("ttl")
+    ttl_val = int(raw_ttl) if isinstance(raw_ttl, int) and not isinstance(raw_ttl, bool) else None
+    fast_flux = ttl_val is not None and ttl_val <= 60 and len(a_records) >= 6
+
+    # 4. Missing SPF / DMARC on mail-enabled domains
+    mx_records = [str(x).strip() for x in (rec_map.get("MX") or []) if str(x).strip()]
+    has_txt_field = "TXT" in rec_map
+    txt_records = [str(x).strip().lower() for x in (rec_map.get("TXT") or []) if str(x).strip()]
+    has_spf = any("v=spf1" in t for t in txt_records)
+    has_dmarc = any("v=dmarc1" in t for t in txt_records)
+    missing_mail_auth = bool(mx_records) and has_txt_field and (not has_spf or not has_dmarc)
+
+    if fast_flux or missing_mail_auth:
+        reasons: list[str] = []
+        if fast_flux:
+            reasons.append(f"fast_flux(ttl={ttl_val},a_count={len(a_records)})")
+        if missing_mail_auth:
+            missing_parts = [p for p, ok in (("spf", has_spf), ("dmarc", has_dmarc)) if not ok]
+            reasons.append(f"missing_mail_auth({','.join(missing_parts)})")
+        findings.append({
+            "rule": "net.dns.fast_flux_or_missing_auth",
+            "severity": "medium",
+            "mitre": ["T1568.001"] if fast_flux else [],
+            "message": f"DNS anomaly detected on {host[:64]}: {', '.join(reasons)}",
+            "evidence": {
+                "fast_flux": fast_flux,
+                "ttl": ttl_val,
+                "a_count": len(a_records),
+                "missing_mail_auth": missing_mail_auth,
+                "has_spf": has_spf,
+                "has_dmarc": has_dmarc,
+            },
+        })
+
+    return {
+        "schema": SCHEMA_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "target": host,
+        "target_kind": "domain",
+        "dns_summary": {
+            "tld": tld,
+            "label_count": len(labels),
+            "a_count": len(a_records),
+            "mx_count": len(mx_records),
+            "ttl": ttl_val,
+        },
+        "findings": findings,
+        "decision": _decide(findings),
+        "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
+    }
+
+
+def _decide(findings: list[dict[str, Any]]) -> str:
+    highs = sum(1 for f in findings if f.get("severity") == "high")
+    meds = sum(1 for f in findings if f.get("severity") == "medium")
+    if highs >= 1:
+        return "block"
+    if meds >= 2:
+        return "warn"
+    return "allow"
+
+
+def analyze_network_target(
+    target: str,
+    *,
+    records: Mapping[str, Any] | None = None,
+    live_probe: bool = False,
+    timeout_s: float = 3,
+) -> dict[str, Any]:
+    """Classify and analyze any URL, IPv4, IPv6, or domain target."""
+    kind = classify_network_target(target)
+    if kind == "url":
+        parsed = urlparse(target.strip())
+        host = parsed.hostname or ""
+        sub_kind = classify_network_target(host)
+        if sub_kind in ("ipv4", "ipv6"):
+            res = analyze_ip_target(host, live_probe=live_probe, timeout_s=timeout_s)
+            res["target_kind"] = "url"
+            return res
+        if sub_kind == "domain":
+            res = analyze_dns_records(host, records=records, live_probe=live_probe, timeout_s=timeout_s)
+            res["target_kind"] = "url"
+            return res
+    if kind in ("ipv4", "ipv6"):
+        return analyze_ip_target(target, live_probe=live_probe, timeout_s=timeout_s)
+    if kind == "domain":
+        return analyze_dns_records(target, records=records, live_probe=live_probe, timeout_s=timeout_s)
+    return {
+        "schema": SCHEMA_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "target": str(target),
+        "target_kind": "not_network",
+        "findings": [],
+        "decision": "inconclusive",
+        "elapsed_ms": 0,
+    }
+
+
+def _run_self_check() -> dict[str, Any]:
+    started = time.perf_counter()
+
+    # 1. Target classification (zero network I/O)
+    assert classify_network_target("https://example.org/login") == "url"
+    assert classify_network_target("198.51.100.42") == "ipv4"
+    assert classify_network_target("2001:db8::1") == "ipv6"
+    assert classify_network_target("api.example.org") == "domain"
+    assert classify_network_target("sample.exe") == "not_network"
+    assert classify_network_target("/var/data/file.pdf") == "not_network"
+
+    # 2. IP scope checks (RFC1918 vs loopback vs public)
+    r_priv = analyze_ip_target("10.0.0.5", live_probe=False)
+    assert r_priv["ip_info"]["scope"] == "private_rfc1918" and r_priv["findings"] == []
+    r_loop = analyze_ip_target("127.0.0.1", live_probe=False)
+    assert r_loop["ip_info"]["scope"] == "loopback" and r_loop["findings"] == []
+    r_pub = analyze_ip_target("1.1.1.1", live_probe=False)
+    assert r_pub["ip_info"]["scope"] == "public"
+    assert [f["rule"] for f in r_pub["findings"]] == ["net.ip.untrusted_public_c2_endpoint"]
+
+    # 3. DNS tunneling + high-abuse TLD + fast-flux + missing SPF/DMARC (offline!)
+    tunnel_dom = "a9f4c2e8b1d7036f5a2c8e1d9b4f7a0e3c6d8b2f1a9e.beacon.xyz"
+    ff_records = {
+        "A": [f"198.51.100.{i}" for i in range(1, 8)],
+        "ttl": 30,
+        "MX": ["10 mail.beacon.xyz"],
+        "TXT": ["google-site-verification=none"],
+    }
+    r_dns = analyze_dns_records(tunnel_dom, records=ff_records, live_probe=False)
+    rules = sorted({f["rule"] for f in r_dns["findings"]})
+    assert r_dns["decision"] == "block", r_dns
+    assert "net.dns.tunneling_or_dga" in rules
+    assert "net.dns.fast_flux_or_missing_auth" in rules
+    assert "net.ip.untrusted_public_c2_endpoint" in rules
+
+    # 4. Clean domain with valid SPF+DMARC and normal TTL
+    clean_records = {
+        "A": ["93.184.216.34"],
+        "ttl": 3600,
+        "MX": ["10 mx.example.org"],
+        "TXT": ["v=spf1 -all", "v=DMARC1; p=reject"],
+    }
+    r_clean = analyze_dns_records("example.org", records=clean_records, live_probe=False)
+    assert r_clean["decision"] == "allow" and r_clean["findings"] == []
+
+    return {
+        "self_check": "PASS",
+        "schema": SCHEMA_VERSION,
+        "classifications_ok": True,
+        "ip_scopes_ok": True,
+        "dns_rules_fired": rules,
+        "clean_findings": len(r_clean["findings"]),
+        "elapsed_ms": round((time.perf_counter() - started) * 1000, 3),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Pure-stdlib IP, Domain & DNS Reconnaissance Analyzer.",
+    )
+    parser.add_argument("target", nargs="?", help="URL, IPv4, IPv6, or domain name to analyze.")
+    parser.add_argument("--live", action="store_true", help="Enable bounded live DNS/PTR/TLS probes (off by default).")
+    parser.add_argument("--timeout", type=float, default=3, help="Socket timeout in seconds for --live probes.")
+    parser.add_argument("--compact", action="store_true", help="Emit compact single-line JSON.")
+    parser.add_argument("--self-check", action="store_true", help="Run offline deterministic self-check.")
+    opts = parser.parse_args(argv)
+
+    if opts.self_check:
+        report = _run_self_check()
+    else:
+        if not opts.target:
+            parser.error("target IP or domain is required unless --self-check is specified")
+        report = analyze_network_target(opts.target, live_probe=opts.live, timeout_s=opts.timeout)
+
+    rendered = (
+        json.dumps(report, ensure_ascii=False, separators=(",", ":")) + "\n"
+        if opts.compact
+        else json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+    )
+    sys.stdout.write(rendered)
+    sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

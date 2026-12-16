@@ -1151,6 +1151,16 @@ def main(argv: list[str]) -> int:
 
         return int(cross_binary_cfg_fingerprint.main(rest))
 
+    if cmd == "web-scan":
+        import web_url_surface_analyzer  # noqa: PLC0415
+
+        return int(web_url_surface_analyzer.main(rest))
+
+    if cmd == "net-recon":
+        import ip_domain_recon_analyzer  # noqa: PLC0415
+
+        return int(ip_domain_recon_analyzer.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 
