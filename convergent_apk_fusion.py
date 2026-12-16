@@ -172,7 +172,11 @@ def fuse_apk_branches(
     jni_dyn_reg = "apk.jni.dynamic_register_natives" in rules
     jni_hooked = "apk.jni.hooked_native_bridge" in rules
     cert_resigned = "apk.cert.debug_or_resigned" in rules
+    cert_forged_repackage = "apk.cert.suspicious_self_signed_repackage" in rules
     c2_endpoint = "apk.c2.hardcoded_endpoint_or_webhook" in rules
+    frida_rwx_unpack = "runtime.frida.rwx_mprotect_or_unpack" in rules
+    frida_dyn_load = "runtime.frida.dynamic_dex_or_so_load" in rules
+    frida_c2_plain = "runtime.frida.c2_plaintext_endpoint" in rules
 
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
@@ -211,8 +215,10 @@ def fuse_apk_branches(
         branches_active.append("arm64_disasm")
     if jni_dyn_reg or jni_hooked:
         branches_active.append("jni_bridge")
-    if cert_resigned or c2_endpoint:
+    if cert_resigned or cert_forged_repackage or c2_endpoint:
         branches_active.append("cert_c2")
+    if frida_rwx_unpack or frida_dyn_load or frida_c2_plain:
+        branches_active.append("runtime_frida")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -714,6 +720,58 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 21: killchain.runtime.frida_unpacked_c2 (T1027.002, T1071)
+    if (frida_rwx_unpack or frida_dyn_load) and (frida_c2_plain or c2_endpoint):
+        triggers = []
+        branches = ["runtime_frida"]
+        if frida_rwx_unpack:
+            triggers.append("runtime.frida.rwx_mprotect_or_unpack")
+        if frida_dyn_load:
+            triggers.append("runtime.frida.dynamic_dex_or_so_load")
+        if frida_c2_plain:
+            triggers.append("runtime.frida.c2_plaintext_endpoint")
+        if c2_endpoint:
+            triggers.append("apk.c2.hardcoded_endpoint_or_webhook")
+            branches.append("cert_c2")
+        corroborated.append(
+            {
+                "rule": "killchain.runtime.frida_unpacked_c2",
+                "severity": "high",
+                "message": "Frida runtime RWX unpack/dynamic load corroborated by plaintext C2 or hardcoded endpoint",
+                "evidence": {
+                    "mitre": ["T1027.002", "T1071"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 22: killchain.apk.forged_cert_hook_mod (T1553.002, T1574)
+    if cert_forged_repackage and (jni_hooked or native_trampoline_or_hook or arm64_hook):
+        triggers = ["apk.cert.suspicious_self_signed_repackage"]
+        branches = ["cert_c2"]
+        if jni_hooked:
+            triggers.append("apk.jni.hooked_native_bridge")
+            branches.append("jni_bridge")
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        if arm64_hook:
+            triggers.append("apk.arm64.inline_hook_trampoline")
+            branches.append("arm64_disasm")
+        corroborated.append(
+            {
+                "rule": "killchain.apk.forged_cert_hook_mod",
+                "severity": "high",
+                "message": "Forged self-signed repackage certificate corroborated by JNI, native, or ARM64 inline hook",
+                "evidence": {
+                    "mitre": ["T1553.002", "T1574"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -801,7 +859,10 @@ def _self_check() -> dict[str, Any]:
             {"rule": "apk.arm64.inline_hook_trampoline", "severity": "high", "message": "arm64"},
             {"rule": "apk.jni.hooked_native_bridge", "severity": "high", "message": "jni"},
             {"rule": "apk.cert.debug_or_resigned", "severity": "medium", "message": "cert"},
+            {"rule": "apk.cert.suspicious_self_signed_repackage", "severity": "high", "message": "forged_cert"},
             {"rule": "apk.c2.hardcoded_endpoint_or_webhook", "severity": "high", "message": "c2"},
+            {"rule": "runtime.frida.rwx_mprotect_or_unpack", "severity": "high", "message": "frida_rwx"},
+            {"rule": "runtime.frida.c2_plaintext_endpoint", "severity": "high", "message": "frida_c2"},
         ]
     )
     expected = {
@@ -825,9 +886,11 @@ def _self_check() -> dict[str, Any]:
         "killchain.diff.backdoored_binary_patch",
         "killchain.apk.arm64_inline_hook_jni",
         "killchain.apk.resigned_c2_dropper",
+        "killchain.runtime.frida_unpacked_c2",
+        "killchain.apk.forged_cert_hook_mod",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 20 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 22 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

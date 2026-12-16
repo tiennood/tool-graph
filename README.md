@@ -14,11 +14,11 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 |---|---|---|
 | **Routing & Soundness** | Hand-written format dispatch & ad-hoc heuristics | **Typed product lattice** (`Type × Domain`) + strict verdict authority isolation (`format` vs `enrichment` vs `signature`) |
 | **Planner Pricing** | Static priority numbers that drift from real latency | **Zero hand-tuned weights**: every tool is priced strictly as `log2(1 + empirical_p90)` from `latency_ledger.jsonl` (**0 Kendall inversions**) |
-| **Cross-Branch Reasoning** | Isolated flat list of findings | **Unconditional 8-Layer `--deep` Convergent Kill-Chain DAG**: pure Boolean set-algebra MITRE ATT&CK corroboration across PE/ELF/Mach-O/Doc/OCI/Pkg/WASM/FW + 8-layer APK (`.dex`/`.so`/ARM64/JNI/Cert-C2/APKiD/JADX) |
+| **Cross-Branch Reasoning** | Isolated flat list of findings | **Unconditional 13-Branch / 9-Layer `--deep` Convergent Kill-Chain DAG**: pure Boolean set-algebra MITRE ATT&CK corroboration across PE/ELF/Mach-O/Doc/OCI/Pkg/WASM/FW + 9-layer APK (`.dex`/`.so`/ARM64 `.init_array`/JNI/Cert-C2/APKiD/37.8× JADX/ADB-Frida) |
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
 | **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
-| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `40/40` rules) & Proof-Carrying Verdicts (`pcv-prove`, `23.9 ms`)**: proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), Authority Isolation, and per-verdict `evasion_k` optimality + Ed25519 signature |
+| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `42/42` rules) & Proof-Carrying Verdicts (`pcv-prove`, `23.9 ms`)**: proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), Authority Isolation, and per-verdict `evasion_k` optimality + Ed25519 signature |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
 | **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v5 (`GET /ui`, 9 tabs)** + **25-Route OpenAPI 3.1.0 & Py/TS SDK v2** + **20-Tool MCP `2024-11-05`** + **Campaign Correlator (`0.50 ms`) & Evasion Audit (`130 µs`)** |
 
@@ -189,6 +189,7 @@ python entrypoint.py apk-core ./sample.apk
 python entrypoint.py apk-arm64 ./sample.apk
 python entrypoint.py apk-jni ./sample.apk
 python entrypoint.py apk-cert-c2 ./sample.apk
+python entrypoint.py frida-probe ./sample.apk
 python entrypoint.py apkid-scan ./sample.apk
 python entrypoint.py magika-verify ./invoice.pdf
 python entrypoint.py sbom-scan ./sample.apk --budget-s 10

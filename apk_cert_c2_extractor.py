@@ -5,6 +5,9 @@ Block v2/v3 magic `"APK Sig Block 42"`) and scans all `classes*.dex` and `lib/*/
 in-memory (bounded reads, zero unbounded disk extraction, zero hand-tuned weights, zero PII):
   * `apk.cert.debug_or_resigned` (`medium`): Android Debug signing key (`CN=Android Debug`)
     or v1-only APK missing APK Signing Block v2/v3 with self-signed dev certificate.
+  * `apk.cert.suspicious_self_signed_repackage` (`high`, MITRE `T1553.002`): self-signed
+    certificate whose Subject/Org contradicts a known official vendor package namespace
+    from `AndroidManifest.xml`, or a debug signing key on a release-named package.
   * `apk.c2.hardcoded_endpoint_or_webhook` (`high`): Discord webhooks, Telegram bot API URLs,
     raw non-private IPv4:port C2 endpoints, or hardcoded executor/key-bypass API endpoints
     embedded inside `.dex` or `.so` binaries (filtering standard Android/W3C/Google namespaces).
@@ -39,6 +42,31 @@ _MAX_DEX_FILES = 16
 _MAX_SO_FILES = 32
 _MAX_MEMBER_BYTES = 16 * 1024 * 1024
 _MAX_CERT_BYTES = 512 * 1024
+_MAX_MANIFEST_BYTES = 2 * 1024 * 1024
+
+_PKG_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+$")
+_PLAIN_MANIFEST_PKG_RE = re.compile(
+    rb'<manifest\b[^>]*\bpackage\s*=\s*["\']([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)["\']'
+)
+_FALLBACK_DN_RE = re.compile(r"(CN=[A-Za-z0-9 ._-]{2,64}(?:,[A-Z]{1,2}=[A-Za-z0-9 ._-]{1,64}){0,5})")
+
+_KNOWN_VENDOR_CERT_TOKENS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("com.roblox.", ("roblox",)),
+    ("com.google.", ("google", "android")),
+    ("com.whatsapp", ("whatsapp", "meta", "facebook")),
+    ("com.facebook.", ("facebook", "meta")),
+    ("com.instagram.", ("instagram", "facebook", "meta")),
+    ("com.microsoft.", ("microsoft",)),
+    ("com.mojang.", ("mojang", "microsoft")),
+    ("com.supercell.", ("supercell",)),
+    ("com.tencent.", ("tencent",)),
+    ("com.garena.", ("garena", "sea")),
+    ("com.activision.", ("activision", "blizzard")),
+    ("com.spotify.", ("spotify",)),
+    ("org.telegram.", ("telegram",)),
+    ("com.discord", ("discord",)),
+)
+_DEBUG_PKG_TOKENS = ("debug", "example", "sample", "demo", "dev", "local", "sandbox")
 
 _URL_RE = re.compile(rb"(?:https?|wss?)://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{6,220}")
 _RAW_IPV4_PORT_RE = re.compile(
@@ -100,6 +128,141 @@ def _check_apk_sig_block_v2_v3(path: Path) -> bool:
         return False
 
 
+def _decode_axml_string_pool(raw: bytes, chunk_start: int, header_size: int, chunk_size: int) -> list[str]:
+    """Decode Android binary XML (AXML) ResStringPool chunk into a list of strings."""
+    if chunk_start + 28 > len(raw) or chunk_size < 28:
+        return []
+    str_count, _style_count, flags, strings_start = struct.unpack_from("<IIII", raw, chunk_start + 8)
+    if str_count > 200_000:
+        return []
+    offsets_pos = chunk_start + header_size
+    if offsets_pos + str_count * 4 > len(raw):
+        return []
+    is_utf8 = bool(flags & 0x0100)
+    data_base = chunk_start + strings_start
+    chunk_end = min(len(raw), chunk_start + chunk_size)
+    out: list[str] = []
+    for i in range(str_count):
+        rel_off = struct.unpack_from("<I", raw, offsets_pos + i * 4)[0]
+        pos = data_base + rel_off
+        if pos >= chunk_end:
+            out.append("")
+            continue
+        if is_utf8:
+            b0 = raw[pos]
+            pos += 2 if (b0 & 0x80) else 1
+            if pos >= chunk_end:
+                out.append("")
+                continue
+            b1 = raw[pos]
+            if b1 & 0x80:
+                if pos + 1 >= chunk_end:
+                    out.append("")
+                    continue
+                byte_len = ((b1 & 0x7F) << 8) | raw[pos + 1]
+                pos += 2
+            else:
+                byte_len = b1
+                pos += 1
+            out.append(raw[pos : min(chunk_end, pos + byte_len)].decode("utf-8", errors="replace"))
+        else:
+            if pos + 2 > chunk_end:
+                out.append("")
+                continue
+            c0 = struct.unpack_from("<H", raw, pos)[0]
+            if c0 & 0x8000:
+                if pos + 4 > chunk_end:
+                    out.append("")
+                    continue
+                c1 = struct.unpack_from("<H", raw, pos + 2)[0]
+                char_len = ((c0 & 0x7FFF) << 16) | c1
+                pos += 4
+            else:
+                char_len = c0
+                pos += 2
+            out.append(raw[pos : min(chunk_end, pos + char_len * 2)].decode("utf-16-le", errors="replace"))
+    return out
+
+
+def _extract_package_from_manifest(raw: bytes) -> str:
+    """Extract `<manifest package="...">` from Android binary XML (AXML) or plain XML."""
+    if not raw or len(raw) < 8:
+        return ""
+    if raw[:4] == b"\x03\x00\x08\x00":
+        strings: list[str] = []
+        pos = 8
+        total = len(raw)
+        while pos + 8 <= total:
+            ctype, chdr, csize = struct.unpack_from("<HHI", raw, pos)
+            if csize < 8 or pos + csize > total:
+                break
+            if ctype == 0x0001 and not strings:
+                strings = _decode_axml_string_pool(raw, pos, chdr, csize)
+            elif ctype == 0x0102 and strings and pos + 36 <= total:
+                name_idx = struct.unpack_from("<i", raw, pos + 20)[0]
+                if 0 <= name_idx < len(strings) and strings[name_idx] == "manifest":
+                    attr_start, attr_size, attr_count = struct.unpack_from("<HHH", raw, pos + 24)
+                    if attr_size >= 20 and attr_count <= 256:
+                        abase = pos + 16 + attr_start
+                        for idx in range(attr_count):
+                            aoff = abase + idx * attr_size
+                            if aoff + 20 > pos + csize:
+                                break
+                            aname_idx = struct.unpack_from("<i", raw, aoff + 4)[0]
+                            if 0 <= aname_idx < len(strings) and strings[aname_idx] == "package":
+                                raw_val = struct.unpack_from("<i", raw, aoff + 8)[0]
+                                dtype = raw[aoff + 15]
+                                data_val = struct.unpack_from("<i", raw, aoff + 16)[0]
+                                cand = ""
+                                if 0 <= raw_val < len(strings):
+                                    cand = strings[raw_val].strip()
+                                elif dtype == 3 and 0 <= data_val < len(strings):
+                                    cand = strings[data_val].strip()
+                                if _PKG_RE.fullmatch(cand):
+                                    return cand
+            pos += csize
+        return ""
+    m = _PLAIN_MANIFEST_PKG_RE.search(raw[:8192])
+    if m:
+        cand = m.group(1).decode("ascii", errors="ignore").strip()
+        if _PKG_RE.fullmatch(cand):
+            return cand
+    return ""
+
+
+def _check_repackage_mismatch(package_name: str, cert_info: dict[str, Any]) -> dict[str, Any] | None:
+    """Return structured evidence if cert Subject/Org contradicts vendor package or uses debug cert on release pkg."""
+    pkg = package_name.strip().lower()
+    if not pkg:
+        return None
+    subj = str(cert_info.get("subject") or "")
+    iss = str(cert_info.get("issuer") or "")
+    cert_text = f"{subj} {iss}".lower()
+    if cert_info.get("present") and cert_info.get("is_self_signed"):
+        for prefix, expected_tokens in _KNOWN_VENDOR_CERT_TOKENS:
+            if pkg == prefix.rstrip(".") or pkg.startswith(prefix):
+                if not any(tok in cert_text for tok in expected_tokens):
+                    return {
+                        "reason": "self_signed_vendor_mismatch",
+                        "package_name": package_name,
+                        "matched_prefix": prefix,
+                        "expected_vendor_tokens": list(expected_tokens),
+                        "subject": subj,
+                        "sha256": str(cert_info.get("sha256") or "")[:32],
+                        "mitre": ["T1553.002"],
+                    }
+                break
+    if cert_info.get("is_debug_cert") and not any(tok in pkg for tok in _DEBUG_PKG_TOKENS):
+        return {
+            "reason": "debug_cert_on_release_package",
+            "package_name": package_name,
+            "subject": subj,
+            "sha256": str(cert_info.get("sha256") or "")[:32],
+            "mitre": ["T1553.002"],
+        }
+    return None
+
+
 def _parse_pkcs7_cert(raw_cert: bytes) -> dict[str, Any]:
     """Parse DER PKCS#7 certificate block via cryptography (with pure-stdlib fallback)."""
     cert_sha256 = hashlib.sha256(raw_cert).hexdigest()
@@ -122,7 +285,12 @@ def _parse_pkcs7_cert(raw_cert: bytes) -> dict[str, Any]:
     except Exception:
         # Pure-stdlib fallback: inspect printable ASCII tokens in DER bytes
         ascii_blob = raw_cert.decode("latin-1", errors="ignore")
-        if "Android Debug" in ascii_blob:
+        dn_match = _FALLBACK_DN_RE.search(ascii_blob)
+        if dn_match:
+            subject = dn_match.group(1)
+            issuer = subject
+            is_self_signed = True
+        elif "Android Debug" in ascii_blob:
             subject = "CN=Android Debug"
             issuer = "CN=Android Debug"
             is_self_signed = True
@@ -236,6 +404,7 @@ def extract_apk_cert_and_c2(
     all_ext_urls: set[str] = set()
     dex_scanned = 0
     so_scanned = 0
+    package_name = ""
 
     with zipfile.ZipFile(target, "r") as zf:
         infos = zf.infolist()
@@ -243,6 +412,8 @@ def extract_apk_cert_and_c2(
             norm = info.filename.replace("\\", "/")
             if ".." in norm.split("/"):
                 continue
+            if not package_name and norm == "AndroidManifest.xml" and 0 < info.file_size <= _MAX_MANIFEST_BYTES:
+                package_name = _extract_package_from_manifest(zf.read(info)[:_MAX_MANIFEST_BYTES])
             up = norm.upper()
             if (
                 not cert_info["present"]
@@ -290,6 +461,15 @@ def extract_apk_cert_and_c2(
             },
         })
 
+    repack_ev = _check_repackage_mismatch(package_name, cert_info)
+    if repack_ev is not None:
+        findings.append({
+            "rule": "apk.cert.suspicious_self_signed_repackage",
+            "severity": "high",
+            "message": f"APK {basename} ({package_name}) signed with suspicious self-signed or debug certificate mismatching vendor",
+            "evidence": repack_ev,
+        })
+
     if all_webhooks or all_telegram or all_executor or all_ip_ports:
         ev: dict[str, Any] = {}
         if all_webhooks:
@@ -311,6 +491,7 @@ def extract_apk_cert_and_c2(
         "schema": SCHEMA_VERSION,
         "schema_version": SCHEMA_VERSION,
         "artifact_name": basename,
+        "package_name": package_name,
         "certificate": cert_info,
         "dex_scanned": dex_scanned,
         "so_scanned": so_scanned,
@@ -336,22 +517,40 @@ def _self_check() -> dict[str, Any]:
         )
         so_blob = b"\x7fELF\x02\x01\x01" + b"\x00" * 32 + b"198.51.100.42:4444\x00127.0.0.1:8080\x00"
         with zipfile.ZipFile(mal_apk, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("AndroidManifest.xml", b'<manifest package="com.vendor.releaseapp"></manifest>')
             zf.writestr("META-INF/CERT.RSA", b"\x30\x82\x00\x20CN=Android Debug\x00")
             zf.writestr("classes.dex", dex_blob)
             zf.writestr("lib/arm64-v8a/libnet.so", so_blob)
         mal_res = extract_apk_cert_and_c2(mal_apk)
         mal_rules = {f["rule"] for f in mal_res["findings"]}
 
-        # 2. Clean APK (no debug cert, only benign Android schema URL)
+        # 2. Repackaged official-vendor APK signed by unrelated self-signed cert
+        repack_apk = tmp / "repackaged_vendor.apk"
+        with zipfile.ZipFile(repack_apk, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("AndroidManifest.xml", b'<manifest package="com.roblox.client"></manifest>')
+            zf.writestr("META-INF/CERT.RSA", b"\x30\x82\x00\x20CN=Unofficial Modder,O=ModOrg\x00")
+            zf.writestr("classes.dex", b"dex\n035\x00" + b"\x00" * 32)
+        repack_res = extract_apk_cert_and_c2(repack_apk)
+        repack_rules = {f["rule"] for f in repack_res["findings"]}
+
+        # 3. Clean APK matching official vendor org (0 FP)
         clean_apk = tmp / "clean_release.apk"
         with zipfile.ZipFile(clean_apk, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("AndroidManifest.xml", b'<manifest package="com.roblox.client"></manifest>')
             zf.writestr("classes.dex", b"dex\n035\x00" + b"\x00" * 32 + b"http://schemas.android.com/apk/res/android\x00")
         clean_res = extract_apk_cert_and_c2(clean_apk)
 
         pii_clean = td not in json.dumps(mal_res) and "syntheticPlaceholderToken" not in json.dumps(mal_res)
         ok = (
             mal_res["schema"] == SCHEMA_VERSION
-            and {"apk.cert.debug_or_resigned", "apk.c2.hardcoded_endpoint_or_webhook"} <= mal_rules
+            and {
+                "apk.cert.debug_or_resigned",
+                "apk.cert.suspicious_self_signed_repackage",
+                "apk.c2.hardcoded_endpoint_or_webhook",
+            }
+            <= mal_rules
+            and "apk.cert.suspicious_self_signed_repackage" in repack_rules
+            and repack_res["package_name"] == "com.roblox.client"
             and len(clean_res["findings"]) == 0
             and pii_clean
         )
@@ -359,6 +558,7 @@ def _self_check() -> dict[str, Any]:
             "schema": SCHEMA_VERSION,
             "pass": ok,
             "malicious_rules": sorted(mal_rules),
+            "repack_rules": sorted(repack_rules),
             "clean_findings": len(clean_res["findings"]),
             "pii_clean": pii_clean,
             "elapsed_ms": mal_res["elapsed_ms"],

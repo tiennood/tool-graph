@@ -1116,6 +1116,11 @@ def main(argv: list[str]) -> int:
 
         return int(apk_cert_c2_extractor.main(rest))
 
+    if cmd == "frida-probe":
+        import adb_frida_dynamic_bridge  # noqa: PLC0415
+
+        return int(adb_frida_dynamic_bridge.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

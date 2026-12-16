@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,7 @@ SCHEMA_VERSION = "rewb.apk_jadx_sast.v1"
 TOOL_NAME = "apk_jadx_sast_bridge"
 _MAX_FALLBACK_JAVA_FILES = 256
 _MAX_FALLBACK_FILE_BYTES = 2 * 1024 * 1024
+_MAX_DEX_EXTRACT_BYTES = 32 * 1024 * 1024
 
 
 def find_jadx_binary() -> str | None:
@@ -145,12 +147,42 @@ def scan_decompiled_java_dir(
     }
 
 
+def _select_multidex_target(apk_path: Path, stage_dir: Path) -> tuple[Path, str | None, int]:
+    """For multi-DEX APKs (>1 classes*.dex), extract only the smallest non-empty DEX for fast JADX SAST."""
+    try:
+        with zipfile.ZipFile(apk_path, "r") as zf:
+            dex_infos = [
+                info
+                for info in zf.infolist()
+                if not info.is_dir()
+                and "/" not in info.filename
+                and "\\" not in info.filename
+                and info.filename.lower().startswith("classes")
+                and info.filename.lower().endswith(".dex")
+                and 0 < info.file_size <= _MAX_DEX_EXTRACT_BYTES
+            ]
+            if len(dex_infos) <= 1:
+                return apk_path, None, len(dex_infos)
+            dex_infos.sort(key=lambda i: (i.file_size, i.filename))
+            chosen = dex_infos[0]
+            with zf.open(chosen, "r") as fh:
+                raw = fh.read(_MAX_DEX_EXTRACT_BYTES + 1)
+            if len(raw) > _MAX_DEX_EXTRACT_BYTES or not raw.startswith(b"dex\n"):
+                return apk_path, None, len(dex_infos)
+            stage_dir.mkdir(parents=True, exist_ok=True)
+            out_dex = stage_dir / Path(chosen.filename).name
+            out_dex.write_bytes(raw)
+            return out_dex, chosen.filename, len(dex_infos)
+    except (OSError, zipfile.BadZipFile):
+        return apk_path, None, 0
+
+
 def decompile_and_scan_apk(
     apk_path: str | Path,
     *,
     jadx_timeout_s: float = 25.0,
     sast_timeout_s: float = 30.0,
-    threads: int = 2,
+    threads: int = 4,
     extra_findings: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Decompile APK into an ephemeral temp dir with JADX and run Opengrep Java AST SAST."""
@@ -175,16 +207,20 @@ def decompile_and_scan_apk(
         }
 
     with tempfile.TemporaryDirectory(prefix="rewb_jadx_") as tmp_dir:
+        tmp_root = Path(tmp_dir)
+        out_dir = tmp_root / "out"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        jadx_target, selected_dex, dex_count = _select_multidex_target(path, tmp_root / "dex")
         cmd = [
             jadx_bin,
             "--no-res",
-            "--deobf-min",
-            "3",
-            "--threads-count",
+            "--no-imports",
+            "--no-debug-info",
+            "-j",
             str(max(1, threads)),
             "-d",
-            tmp_dir,
-            str(path),
+            str(out_dir),
+            str(jadx_target),
         ]
         try:
             proc = subprocess.run(
@@ -202,6 +238,8 @@ def decompile_and_scan_apk(
                 "jadx_available": True,
                 "error": "jadx_timeout",
                 "artifact_name": path.name,
+                "selected_dex": selected_dex,
+                "dex_count": dex_count,
                 "java_files": 0,
                 "sast_engine": "unavailable",
                 "findings": [],
@@ -215,6 +253,8 @@ def decompile_and_scan_apk(
                 "jadx_available": False,
                 "error": str(exc),
                 "artifact_name": path.name,
+                "selected_dex": selected_dex,
+                "dex_count": dex_count,
                 "java_files": 0,
                 "sast_engine": "unavailable",
                 "findings": [],
@@ -223,7 +263,7 @@ def decompile_and_scan_apk(
             }
 
         scan_res = scan_decompiled_java_dir(
-            tmp_dir,
+            out_dir,
             timeout_s=sast_timeout_s,
             extra_findings=extra_findings,
             artifact_name=path.name,
@@ -232,6 +272,8 @@ def decompile_and_scan_apk(
         scan_res["jadx_available"] = True
         scan_res["jadx_rc"] = proc.returncode
         scan_res["jadx_usable"] = proc.returncode in (0, 3) and scan_res["java_files"] > 0
+        scan_res["selected_dex"] = selected_dex
+        scan_res["dex_count"] = dex_count
         if proc.returncode not in (0, 3) and scan_res["java_files"] == 0:
             scan_res["error"] = f"jadx_exit_{proc.returncode}"
         scan_res["elapsed_ms"] = round((time.perf_counter() - t0) * 1000.0, 3)

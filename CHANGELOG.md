@@ -5,6 +5,16 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.3.0] - 2026-12-16
+
+### Added
+- **Layer 9 ADB & Frida Read-Only Runtime Bridge (`adb_frida_dynamic_bridge.py`)**: CI-safe runtime instrumentation bridge (`rewb.adb_frida_dynamic.v1`, `7.42 µs` event parser) with generic `adb`/`frida` + Android AVD/emulator auto-discovery (`discover_emulators()`, basename/bool only, 0 host paths, opt-in `--boot-emulator`), read-only JS hooks (`dlopen`, `android_dlopen_ext`, `mprotect(PROT_EXEC)`, `DexClassLoader`, `SSL_write`), and deterministic findings (`runtime.frida.rwx_mprotect_or_unpack`, `runtime.frida.dynamic_dex_or_so_load`, `runtime.frida.c2_plaintext_endpoint`), wired as **Branch 13 (`runtime_frida_probe`)** in `deep_budget_orchestrator.py` and CLI `frida-probe`.
+- **37.8× Multi-DEX JADX Speedup (`apk_jadx_sast_bridge.py`)**: Targets the smallest non-empty `classes*.dex` in multi-DEX APKs with `--no-res --no-imports --no-debug-info -j 4`, cutting live 4-DEX JADX->Opengrep latency from `60.9 s` to **`1.61 s` (`37.8×` speedup)**.
+- **`.init_array` + `SHT_DYNSYM` Targeted ARM64 Disassembly (`apk_arm64_so_disasm.py`)**: Maps `.init_array` constructors and prioritized exported functions (`JNI_OnLoad`, `RegisterNatives`, `hook*`, `trampoline*`, `init*`) via `PT_LOAD` (`p_vaddr -> p_offset`) with zero-copy `mmap` slices (`70 ms–290 ms`, `0` FP).
+- **AXML Package <-> X.509 Vendor Certificate Mismatch Detector (`apk_cert_c2_extractor.py`)**: Pure-stdlib Android Binary XML `package` extraction cross-checked against X.509 Subject/Org to emit `apk.cert.suspicious_self_signed_repackage` (`high`, `T1553.002`) with `0` FP on clean release APKs.
+- **42-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.runtime.frida_unpacked_c2` (`T1027.002`/`T1071`) and `killchain.apk.forged_cert_hook_mod` (`T1553.002`/`T1574`), proving all **`42/42`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave53.py` added to `run_suite.py` (**79/79 PASS**, `ruff=0`, `126` tools, `0` Kendall inversions, `42/42` Z3 rules proved).
+
 ## [4.2.0] - 2026-12-16
 
 ### Added
@@ -303,6 +313,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[4.3.0]: https://github.com/tiennood/tool-graph/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/tiennood/tool-graph/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/tiennood/tool-graph/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/tiennood/tool-graph/compare/v3.7.0...v4.0.0

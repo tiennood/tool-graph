@@ -315,6 +315,17 @@ def _run_apk_jadx_sast_branch(target: Path, *, jadx_timeout_s: float) -> tuple[b
     return True, findings
 
 
+def _run_runtime_frida_probe_branch(target: Path, *, duration_s: float) -> tuple[str, list[dict[str, Any]]]:
+    try:
+        import adb_frida_dynamic_bridge as afdb  # noqa: PLC0415
+    except ImportError:
+        return "skipped", []
+    res = afdb.run_dynamic_frida_probe(target, duration_s=duration_s, auto_boot=False)
+    status = str(res.get("status") or ("ok" if res.get("available") else "skipped_no_device"))
+    findings = [n for n in (_normalize_finding(x) for x in (res.get("findings") or [])) if n is not None]
+    return status, findings
+
+
 def _select_pareto_targets(
     target: Path,
     domain: str,
@@ -466,6 +477,12 @@ def run_deep_scan(
                 None,
                 lambda: _run_apk_jadx_sast_branch(target, jadx_timeout_s=min(20.0, budget_s)),
             ))
+        # Wave 53: Branch 13 (Layer 9) runtime ADB/Frida probe (auto_boot=False -> ~5ms skip if no device).
+        tasks.append((
+            "runtime_frida_probe",
+            None,
+            lambda: _run_runtime_frida_probe_branch(target, duration_s=min(10.0, budget_s)),
+        ))
         if budget_s >= 8.0:
             tasks.append((
                 "apkid_layer",
@@ -582,6 +599,10 @@ def run_deep_scan(
             if not avail:
                 b_status = "skipped"
             elif b_name not in all_steps:
+                all_steps.append(b_name)
+        elif b_name == "runtime_frida_probe" and isinstance(b_out, tuple):
+            b_status, b_findings = b_out
+            if b_status == "ok" and b_name not in all_steps:
                 all_steps.append(b_name)
         elif b_name == "syft_sbom" and isinstance(b_out, tuple):
             avail, sbom_doc, b_findings = b_out

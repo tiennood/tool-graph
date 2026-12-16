@@ -105,6 +105,7 @@ CORE_NAMES = frozenset({
     "policy_proof_carrying_verdict.py", "universal_artifact_router.py", "community_health_audit.py",
     "adversarial_evasion_audit.py", "binary_patch_diff_analyzer.py",
     "apk_arm64_so_disasm.py", "apk_jni_bridge_tracer.py", "apk_cert_c2_extractor.py",
+    "adb_frida_dynamic_bridge.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe
