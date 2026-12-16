@@ -76,20 +76,63 @@ Measured on a 12C/16T x86_64 Windows workstation (Python 3.12, isolated temp sta
 
 ---
 
-## Quickstart
+## Quickstart (30 Seconds)
 
-### 1. Install
+### 1. Install or Run Immediately
 
 ```bash
-# Core installation (pure Python + Pydantic)
-pip install -e .
+# Option A — Docker (GHCR, zero local Python setup)
+docker pull ghcr.io/tiennood/tool-graph:latest
+docker run --rm -v "$PWD:/samples:ro" ghcr.io/tiennood/tool-graph:latest \
+  python entrypoint.py auto-deep /samples/target.apk
 
-# Recommended: native Rust/C++/SIMD accelerators (LIEF, yara-x, orjson, xxhash, blake3,
-# ahocorasick-rs, pymupdf, isal, zlib-ng, lz4, msgspec, rapidfuzz, zstandard, watchdog)
+# Option B — Prebuilt wheel from GitHub Releases (no git clone needed)
+pip install "https://github.com/tiennood/tool-graph/releases/latest/download/tool_graph-7.1.1-py3-none-any.whl"
+
+# Option C — From source (with native Rust/C++/SIMD accelerators)
 pip install -e ".[all]"
 ```
 
-### 2. Optional External Engines (`setup-tools`) & Portable Vendor Tools
+### 2. Instant Real-World Usage (`auto-deep` & GitHub SARIF)
+
+```bash
+# Universal auto-deep scan (APK, PE/ELF/Mach-O, PDF/OOXML, .zip/.deb, .sol, .eml, IaC, URL/IP, SQLite/regf)
+tool-graph auto-deep ./sample.apk
+tool-graph auto-deep https://example.com --budget 20
+tool-graph auto-deep ./suspicious.pdf --envelope-only
+
+# Export OASIS SARIF 2.1.0 for GitHub Code Scanning (zero host-path PII)
+python entrypoint.py auto-deep ./target --json > scan.json
+python sarif_stix_exporter.py scan.json --sarif results.sarif
+```
+
+Drop into any GitHub Actions workflow to surface findings in the **Security → Code scanning** tab:
+
+```yaml
+- name: Triage artifacts with tool-graph (SARIF 2.1.0)
+  run: |
+    python entrypoint.py auto-deep ./dist --json > scan.json
+    python sarif_stix_exporter.py scan.json --sarif tool-graph.sarif
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: tool-graph.sarif
+```
+
+### Real-World External Corpus Evaluation (`v7.1.1`, 52 SHA-256-Unique Samples)
+
+Measured offline via `python corpus_eval.py` against 52 non-duplicate public samples (PyPI, Debian, F-Droid, OpenZeppelin, SWC-Registry, SpamAssassin, HuggingFace, W3C/Mozilla, Plaso, Corkami, Snyk ZipSlip/TarSlip, EICAR):
+
+| Primitive / Surface | N | TP | FP | TN | FN | Precision | Recall | F1 | p50 | p90 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| P1 Recursive Unpacker | 12 | 6 | 1 | 5 | 0 | `0.857` | `1.000` | `0.923` | `16 ms` | `208 ms` |
+| P2 Declarative / IaC | 14 | 6 | 2 | 5 | 1 | `0.750` | `0.857` | `0.800` | `9 ms` | `15 ms` |
+| P3 Solidity / Email / ML | 14 | 6 | 0 | 7 | 1 | `1.000` | `0.857` | `0.923` | `9 ms` | `15 ms` |
+| P4/P5 Binary / PDF / Regf | 12 | 4 | 0 | 6 | 2 | `1.000` | `0.667` | `0.800` | `17 ms` | `1.48 s` |
+| **OVERALL (`v7.1.1`)** | **52** | **22** | **3** | **23** | **4** | **`0.880`** | **`0.846`** | **`0.863`** | **`11 ms`** | **`1.10 s`** |
+
+*Note: **0 benign files blocked** (`3` FPs are valid `warn` hardening advisories: root container user, unpinned GitHub Action tag, exported Android component). GitHub Actions CI (`ubuntu-latest`, 58 checks): **`89.0 s`** end-to-end.*
+
+### 3. Optional External Engines (`setup-tools`) & Portable Vendor Tools
 
 Install the 12 pinned, SHA-256-verified cross-OS external engines (`rg`, `fd`, `gitleaks`, `trivy`, `syft`, `httpx`, `nuclei`, `subfinder`, `dnsx`, `tlsx`, `katana`, `opengrep`, plus optional `--with-jadx`) into `%LOCALAPPDATA%\tool-graph\bin` (Windows) or `~/.local/share/tool-graph/bin` (Linux/macOS):
 
