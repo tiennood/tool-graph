@@ -1,4 +1,4 @@
-﻿"""ed25519_signer.py -- Ed25519 Signed Evidence Bundles & Policy Receipts (`rewb.attestation.v1`).
+"""ed25519_signer.py -- Ed25519 Signed Evidence Bundles & Policy Receipts (`rewb.attestation.v1`).
 
 Provides cryptographic non-repudiation for `rewb.bundle.v1` evidence bundles,
 `rewb.policy_eval.v1` policy receipts, `rewb.supply_chain_diff.v1` diffs, and

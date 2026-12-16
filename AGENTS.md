@@ -1,0 +1,36 @@
+# AGENTS.md — Onboarding Guide for AI Coding Agents
+
+Read this file and [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md) **before** modifying any code in `toolgraph-sec` (`tool-graph`).
+
+## 1. What This Repo Is
+`toolgraph-sec` (`pip install toolgraph-sec`, CLI `tool-graph`) is a **zero-weight, empirically priced, multi-branch security triage & decision engine** (`p50 = 11ms`). It routes any artifact through 5 Universal Primitives + 14 vertical analyzers, fuses findings via Z3-proved Boolean kill-chain rules, and serves decisions over CLI, HTTP daemon, MCP (`31` tools), SARIF 2.1.0 / STIX 2.1 / OCSF 2004, and 5 inline Capture/Enforce adapters.
+
+## 2. Core Entrypoints & Data Flow
+1. **CLI**: `entrypoint.py:main(argv=None)` (`scan`, `auto-deep`, `setup-tools`, `verify-formal`, `--mcp`).
+2. **HTTP Daemon**: `warm_daemon.py` (`WarmDaemonServer`, 256-bit Bearer auth): `/scan`, `/auto-deep`, `/v1/k8s/validate`, `/v1/proxy/scan`, `/v1/capture/triage`, `/v1/edr/event`.
+3. **Universal Router**: `universal_artifact_router.py:auto_deep_scan()` — content-first magic + extension dispatch across all 5 primitives and vertical analyzers.
+4. **Core Planner**: `typed_graph.py` (memoized `is_subtype`/`supertypes`) + `planner_runtime.py` + `cost_model.py` (`log2(1 + empirical_p90)`).
+5. **5 Primitives**: `primitive_recursive_unpacker.py`, `primitive_declarative_text.py` (`rules/declarative_formats.toml`), `primitive_live_resolver.py`, `primitive_forensic_binary.py`, plus unknown-blob fallback.
+6. **Schema & Exporters**: `models.py` (`normalize_finding`, `strip_host_path`, `normalize_verdict_envelope`), `sarif_stix_exporter.py`, `ocsf_event_exporter.py`.
+7. **5-Layer Capture/Enforce Adapters**: `enforcement_adapters.py` + drop-in configs in `integrations/` (Falco/Tetragon/Wazuh EDR, Squid ICAP/1.0, mitmproxy, PE-sieve/CAPE, K8s ValidatingWebhook, Git pre-receive).
+
+## 3. Non-Negotiable Invariants (NEVER Break)
+1. **Zero Hand-Tuned Weights / Hardcoded `TOOL_P90`**: Every tool cost is strictly `log2(1 + p90)` from `latency_ledger.jsonl` (**0 Kendall inversions**).
+2. **Zero `*test*` Filenames**: Never name files `test_*.py` or `*_test.py` (use `verify_*.py` and print `PASS=True` on stdout for `ci_runner.py`).
+3. **Zero Host-Path PII & Zero Secrets**: Never leak `C:\Users\...`, `/home/...`, or `/Users/...` in outputs/SARIF/OCSF. Always pass paths through `models.strip_host_path()`.
+4. **Zero `pickle` Execution**: Use `pickletools.genops()` only; never `import pickle` to deserialize untrusted inputs.
+5. **Schema Contract Separation**: Internal analyzer bugs (missing `rule`, non-canonical `severity`, host-path leak) must fail fast (`strict_internal=True` -> `SchemaContractError`); untrusted external input errors must never crash (`strict_internal=False` -> `evidence["_input_warnings"]`).
+6. **4-Key Envelope Compatibility**: `scan` and `normalize_verdict_envelope()` preserve the exact 4 top-level keys (`execution`, `findings`, `route`, `verdict`).
+7. **Circular Import Discipline**: See [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md) §3B — 3 existing SCCs rely on lazy in-function imports (`# noqa: PLC0415`). Do NOT hoist those imports to module top-level.
+
+## 4. Mandatory Verification Commands Before Commit
+```bash
+ruff check . --no-cache              # Must be 0 errors
+python benchmark_gate.py             # Must be 7/7 gates PASS
+python ci_runner.py                  # Must be 59/59 PASS (Linux + Windows)
+python generate_arch_map.py --write  # Refresh AST map if modules/imports changed
+```
+
+## 5. External Tools Available for Deep Graph Inspection
+- `python -m tach ...` (Rust AST dependency & boundary checker)
+- `python corpus_eval.py` (Real-world 52-sample external SHA-256 Precision/Recall benchmark in `.corpus_cache/`, git-ignored)
