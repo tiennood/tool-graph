@@ -1076,6 +1076,21 @@ def main(argv: list[str]) -> int:
 
         return int(document_payload_deep_extractor.main(rest))
 
+    if cmd == "pcv-prove":
+        import policy_proof_carrying_verdict  # noqa: PLC0415
+
+        return int(policy_proof_carrying_verdict.main(rest))
+
+    if cmd == "auto-deep":
+        import universal_artifact_router  # noqa: PLC0415
+
+        return int(universal_artifact_router.main(rest))
+
+    if cmd == "health-audit":
+        import community_health_audit  # noqa: PLC0415
+
+        return int(community_health_audit.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

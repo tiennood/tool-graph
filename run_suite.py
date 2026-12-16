@@ -184,6 +184,8 @@ SUITE = [
     ("verify_wave48.py", []),
     # Wave 49 (v3.7.0): Campaign Correlator Graph, PDF/OOXML Stage-2 Extractor, 25-Route SDK v2 & 36/36 Z3 Proof.
     ("verify_wave49.py", []),
+    # Wave 50 (v4.0.0): Proof-Carrying Verdicts, Universal auto-deep Router, Community Health Auditor & V4 Architecture Guide.
+    ("verify_wave50.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
