@@ -177,6 +177,18 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "frida_rwx_unpack": b("frida_rwx_unpack"),
         "frida_dyn_load": b("frida_dyn_load"),
         "frida_c2_plain": b("frida_c2_plain"),
+        # Wave 54: Layers 10-15 complete exhaustive stack rules
+        "unpack_dex": b("unpack_dex"),
+        "unpack_elf": b("unpack_elf"),
+        "deobf_str": b("deobf_str"),
+        "deobf_opaque_nat": b("deobf_opaque_nat"),
+        "kernel_syscall": b("kernel_syscall"),
+        "pcap_c2": b("pcap_c2"),
+        "vm_dispatch": b("vm_dispatch"),
+        "vm_key": b("vm_key"),
+        "concolic_trigger": b("concolic_trigger"),
+        "concolic_c2_schema": b("concolic_c2_schema"),
+        "cfg_reuse": b("cfg_reuse"),
     }
 
     iv = info_vars
@@ -380,6 +392,30 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["cert_forged_repackage"],
         z3.Or(tv["jni_hooked"], tv["apk_native_hook"], tv["arm64_hook"]),
     )
+    unpack_inmemory_payload_exec = z3.And(
+        z3.Or(tv["unpack_dex"], tv["unpack_elf"]),
+        z3.Or(tv["frida_rwx_unpack"], tv["apk_native_hook"], tv["apk_apkid_packer"]),
+    )
+    deobf_unicorn_hidden_c2 = z3.And(
+        tv["deobf_str"],
+        z3.Or(tv["deobf_opaque_nat"], tv["arm64_hook"], tv["apk_native_hook"]),
+    )
+    kernel_syscall_c2_exfil = z3.And(
+        tv["kernel_syscall"],
+        z3.Or(tv["pcap_c2"], tv["frida_c2_plain"]),
+    )
+    vm_devirtualized_key_dropper = z3.And(
+        tv["vm_dispatch"],
+        z3.Or(tv["vm_key"], tv["deobf_str"]),
+    )
+    concolic_unlocked_c2_trigger = z3.And(
+        tv["concolic_trigger"],
+        z3.Or(tv["concolic_c2_schema"], tv["pcap_c2"], tv["c2_endpoint"]),
+    )
+    attribution_reused_malware_family = z3.And(
+        tv["cfg_reuse"],
+        z3.Or(tv["cert_forged_repackage"], tv["apk_native_hook"], tv["native_cfg_inj"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -424,6 +460,12 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.apk.resigned_c2_dropper": ("convergent_apk_fusion", "high", apk_resigned_c2_dropper),
         "killchain.runtime.frida_unpacked_c2": ("convergent_apk_fusion", "high", runtime_frida_unpacked_c2),
         "killchain.apk.forged_cert_hook_mod": ("convergent_apk_fusion", "high", apk_forged_cert_hook_mod),
+        "killchain.unpack.inmemory_payload_exec": ("convergent_apk_fusion", "high", unpack_inmemory_payload_exec),
+        "killchain.deobf.unicorn_hidden_c2": ("convergent_apk_fusion", "high", deobf_unicorn_hidden_c2),
+        "killchain.kernel.syscall_c2_exfil": ("convergent_apk_fusion", "high", kernel_syscall_c2_exfil),
+        "killchain.vm.devirtualized_key_dropper": ("convergent_apk_fusion", "high", vm_devirtualized_key_dropper),
+        "killchain.concolic.unlocked_c2_trigger": ("convergent_apk_fusion", "high", concolic_unlocked_c2_trigger),
+        "killchain.attribution.reused_malware_family": ("convergent_apk_fusion", "high", attribution_reused_malware_family),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

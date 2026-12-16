@@ -177,6 +177,17 @@ def fuse_apk_branches(
     frida_rwx_unpack = "runtime.frida.rwx_mprotect_or_unpack" in rules
     frida_dyn_load = "runtime.frida.dynamic_dex_or_so_load" in rules
     frida_c2_plain = "runtime.frida.c2_plaintext_endpoint" in rules
+    unpack_dex = "runtime.unpack.inmemory_dex_carved" in rules
+    unpack_elf = "runtime.unpack.inmemory_elf_carved" in rules
+    deobf_str = "native.deobf.encrypted_string_recovered" in rules
+    deobf_opaque = "native.deobf.opaque_predicate_detected" in rules
+    kernel_syscall = "kernel.syscall.raw_exec_or_ptrace" in rules
+    pcap_c2 = "network.pcap.c2_sni_or_beacon" in rules
+    vm_dispatch = "vm.devirt.dispatch_loop_detected" in rules
+    vm_key = "vm.devirt.symbolic_key_recovered" in rules
+    concolic_trigger = "concolic.trigger.hidden_branch_unlocked" in rules
+    concolic_c2_schema = "concolic.c2.protocol_schema_inferred" in rules
+    cfg_reuse = "attribution.cfg.known_malware_function_reuse" in rules
 
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
@@ -219,6 +230,18 @@ def fuse_apk_branches(
         branches_active.append("cert_c2")
     if frida_rwx_unpack or frida_dyn_load or frida_c2_plain:
         branches_active.append("runtime_frida")
+    if unpack_dex or unpack_elf:
+        branches_active.append("runtime_unpack")
+    if deobf_str or deobf_opaque:
+        branches_active.append("unicorn_deobf")
+    if kernel_syscall or pcap_c2:
+        branches_active.append("kernel_pcap")
+    if vm_dispatch or vm_key:
+        branches_active.append("vm_devirt")
+    if concolic_trigger or concolic_c2_schema:
+        branches_active.append("concolic_c2")
+    if cfg_reuse:
+        branches_active.append("cfg_attribution")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -772,6 +795,156 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 23: killchain.unpack.inmemory_payload_exec (T1027.002)
+    if (unpack_dex or unpack_elf) and (frida_rwx_unpack or native_trampoline_or_hook or apkid_packer):
+        triggers = []
+        branches = ["runtime_unpack"]
+        if unpack_dex:
+            triggers.append("runtime.unpack.inmemory_dex_carved")
+        if unpack_elf:
+            triggers.append("runtime.unpack.inmemory_elf_carved")
+        if frida_rwx_unpack:
+            triggers.append("runtime.frida.rwx_mprotect_or_unpack")
+            branches.append("runtime_frida")
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        if apkid_packer:
+            triggers.append("apk.apkid.packer_or_protector")
+            branches.append("apkid")
+        corroborated.append(
+            {
+                "rule": "killchain.unpack.inmemory_payload_exec",
+                "severity": "high",
+                "message": "In-memory carved DEX/ELF payload corroborated by RWX unpack, hook, or packer",
+                "evidence": {
+                    "mitre": ["T1027.002"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 24: killchain.deobf.unicorn_hidden_c2 (T1140)
+    if deobf_str and (deobf_opaque or arm64_hook or native_trampoline_or_hook):
+        triggers = ["native.deobf.encrypted_string_recovered"]
+        branches = ["unicorn_deobf"]
+        if deobf_opaque:
+            triggers.append("native.deobf.opaque_predicate_detected")
+        if arm64_hook:
+            triggers.append("apk.arm64.inline_hook_trampoline")
+            branches.append("arm64_disasm")
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        corroborated.append(
+            {
+                "rule": "killchain.deobf.unicorn_hidden_c2",
+                "severity": "high",
+                "message": "Unicorn-emulated encrypted string corroborated by opaque predicate or native hook",
+                "evidence": {
+                    "mitre": ["T1140"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 25: killchain.kernel.syscall_c2_exfil (T1106, T1071)
+    if kernel_syscall and (pcap_c2 or frida_c2_plain):
+        triggers = ["kernel.syscall.raw_exec_or_ptrace"]
+        branches = ["kernel_pcap"]
+        if pcap_c2:
+            triggers.append("network.pcap.c2_sni_or_beacon")
+        if frida_c2_plain:
+            triggers.append("runtime.frida.c2_plaintext_endpoint")
+            branches.append("runtime_frida")
+        corroborated.append(
+            {
+                "rule": "killchain.kernel.syscall_c2_exfil",
+                "severity": "high",
+                "message": "Kernel raw exec/ptrace syscall corroborated by PCAP or Frida C2 exfiltration",
+                "evidence": {
+                    "mitre": ["T1106", "T1071"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 26: killchain.vm.devirtualized_key_dropper (T1027.002, T1140)
+    if vm_dispatch and (vm_key or deobf_str):
+        triggers = ["vm.devirt.dispatch_loop_detected"]
+        branches = ["vm_devirt"]
+        if vm_key:
+            triggers.append("vm.devirt.symbolic_key_recovered")
+        if deobf_str:
+            triggers.append("native.deobf.encrypted_string_recovered")
+            branches.append("unicorn_deobf")
+        corroborated.append(
+            {
+                "rule": "killchain.vm.devirtualized_key_dropper",
+                "severity": "high",
+                "message": "Virtualized VM dispatch loop corroborated by Z3 symbolic key or decrypted string",
+                "evidence": {
+                    "mitre": ["T1027.002", "T1140"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 27: killchain.concolic.unlocked_c2_trigger (T1497, T1071)
+    if concolic_trigger and (concolic_c2_schema or pcap_c2 or c2_endpoint):
+        triggers = ["concolic.trigger.hidden_branch_unlocked"]
+        branches = ["concolic_c2"]
+        if concolic_c2_schema:
+            triggers.append("concolic.c2.protocol_schema_inferred")
+        if pcap_c2:
+            triggers.append("network.pcap.c2_sni_or_beacon")
+            branches.append("kernel_pcap")
+        if c2_endpoint:
+            triggers.append("apk.c2.hardcoded_endpoint_or_webhook")
+            branches.append("cert_c2")
+        corroborated.append(
+            {
+                "rule": "killchain.concolic.unlocked_c2_trigger",
+                "severity": "high",
+                "message": "Concolic Z3-unlocked trigger branch corroborated by C2 protocol schema or beacon",
+                "evidence": {
+                    "mitre": ["T1497", "T1071"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 28: killchain.attribution.reused_malware_family (T1587.001)
+    if cfg_reuse and (cert_forged_repackage or native_trampoline_or_hook or native_cfg_inj):
+        triggers = ["attribution.cfg.known_malware_function_reuse"]
+        branches = ["cfg_attribution"]
+        if cert_forged_repackage:
+            triggers.append("apk.cert.suspicious_self_signed_repackage")
+            branches.append("cert_c2")
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        if native_cfg_inj:
+            triggers.append("native.cfg.process_injection_chain")
+            branches.append("native_cfg")
+        corroborated.append(
+            {
+                "rule": "killchain.attribution.reused_malware_family",
+                "severity": "high",
+                "message": "WL-2 CFG malware function reuse corroborated by forged cert, hook, or injection chain",
+                "evidence": {
+                    "mitre": ["T1587.001"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -863,6 +1036,16 @@ def _self_check() -> dict[str, Any]:
             {"rule": "apk.c2.hardcoded_endpoint_or_webhook", "severity": "high", "message": "c2"},
             {"rule": "runtime.frida.rwx_mprotect_or_unpack", "severity": "high", "message": "frida_rwx"},
             {"rule": "runtime.frida.c2_plaintext_endpoint", "severity": "high", "message": "frida_c2"},
+            {"rule": "runtime.unpack.inmemory_dex_carved", "severity": "high", "message": "unpack_dex"},
+            {"rule": "native.deobf.encrypted_string_recovered", "severity": "high", "message": "deobf_str"},
+            {"rule": "native.deobf.opaque_predicate_detected", "severity": "medium", "message": "deobf_op"},
+            {"rule": "kernel.syscall.raw_exec_or_ptrace", "severity": "high", "message": "kernel_sc"},
+            {"rule": "network.pcap.c2_sni_or_beacon", "severity": "high", "message": "pcap_c2"},
+            {"rule": "vm.devirt.dispatch_loop_detected", "severity": "high", "message": "vm_disp"},
+            {"rule": "vm.devirt.symbolic_key_recovered", "severity": "high", "message": "vm_key"},
+            {"rule": "concolic.trigger.hidden_branch_unlocked", "severity": "high", "message": "concolic_trig"},
+            {"rule": "concolic.c2.protocol_schema_inferred", "severity": "medium", "message": "concolic_c2"},
+            {"rule": "attribution.cfg.known_malware_function_reuse", "severity": "high", "message": "cfg_reuse"},
         ]
     )
     expected = {
@@ -888,9 +1071,15 @@ def _self_check() -> dict[str, Any]:
         "killchain.apk.resigned_c2_dropper",
         "killchain.runtime.frida_unpacked_c2",
         "killchain.apk.forged_cert_hook_mod",
+        "killchain.unpack.inmemory_payload_exec",
+        "killchain.deobf.unicorn_hidden_c2",
+        "killchain.kernel.syscall_c2_exfil",
+        "killchain.vm.devirtualized_key_dropper",
+        "killchain.concolic.unlocked_c2_trigger",
+        "killchain.attribution.reused_malware_family",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 22 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 28 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

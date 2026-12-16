@@ -192,6 +192,8 @@ SUITE = [
     ("verify_wave52.py", []),
     # Wave 53 (v4.3.0): 37.8x JADX Speedup, .init_array ARM64, Cert Mismatch, Layer 9 ADB/Frida & 42/42 Z3 Proof.
     ("verify_wave53.py", []),
+    # Wave 54 (v4.4.0): 80/80 Milestone -- Complete 15-Layer Exhaustive Stack (Layers 10-15) & 48/48 Z3 Proof.
+    ("verify_wave54.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

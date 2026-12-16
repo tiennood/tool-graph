@@ -1121,6 +1121,36 @@ def main(argv: list[str]) -> int:
 
         return int(adb_frida_dynamic_bridge.main(rest))
 
+    if cmd == "unpack-ram":
+        import runtime_memory_unpacker  # noqa: PLC0415
+
+        return int(runtime_memory_unpacker.main(rest))
+
+    if cmd == "deobf-unicorn":
+        import native_unicorn_z3_deobf  # noqa: PLC0415
+
+        return int(native_unicorn_z3_deobf.main(rest))
+
+    if cmd == "kernel-pcap":
+        import kernel_pcap_trace_analyzer  # noqa: PLC0415
+
+        return int(kernel_pcap_trace_analyzer.main(rest))
+
+    if cmd == "vm-devirt":
+        import vm_handler_devirt_analyzer  # noqa: PLC0415
+
+        return int(vm_handler_devirt_analyzer.main(rest))
+
+    if cmd == "concolic-c2":
+        import concolic_c2_protocol_fuzzer  # noqa: PLC0415
+
+        return int(concolic_c2_protocol_fuzzer.main(rest))
+
+    if cmd == "cfg-fingerprint":
+        import cross_binary_cfg_fingerprint  # noqa: PLC0415
+
+        return int(cross_binary_cfg_fingerprint.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

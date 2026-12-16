@@ -5,6 +5,18 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [4.4.0] - 2026-12-16
+
+### Added
+- **Layer 10 — Runtime Memory Unpacker (`runtime_memory_unpacker.py`)**: Read-only Frida memory-scanner JS + pure-Python RAM carver (`rewb.runtime_unpack.v1`, `273.8 µs` median) carving validated DEX (`035`..`040`) and ELF32/64 blobs from memory dumps and re-feeding carved ELFs into `apk_native_so_analyzer` & `apk_arm64_so_disasm` (`runtime.unpack.inmemory_dex_carved`, `runtime.unpack.inmemory_elf_carved`) via CLI `unpack-ram`.
+- **Layer 11 — Unicorn CPU Micro-Emulator & Z3 BitVec Opaque-Predicate Prover (`native_unicorn_z3_deobf.py`)**: Bounded ARM64 & x86_64 decryptor-stub micro-emulation (`unicorn 2.1.4`, `15.88 ms` warm) recovering encrypted strings/URLs (`native.deobf.encrypted_string_recovered`, `T1140`) + Z3 `BitVec` opaque-predicate proof (`15.03 ms`, `native.deobf.opaque_predicate_detected`, `T1027.009`) via CLI `deobf-unicorn`.
+- **Layer 12 — Pure-Python PCAP & Kernel `strace` Analyzer (`kernel_pcap_trace_analyzer.py`)**: Zero-dependency classic PCAP parser (TLS ClientHello SNI, DNS QNAME, HTTP `Host:`, raw public IPv4 beacons -> `network.pcap.c2_sni_or_beacon`, `T1071`) + `strace` syscall log analyzer (`memfd_create`, `ptrace`, `mprotect(PROT_EXEC)`, staging `execve`, external `connect` -> `kernel.syscall.raw_exec_or_ptrace`, `T1106`, `169 µs` self-check) via CLI `kernel-pcap`.
+- **Layer 13 — VM Handler Lifting & Devirtualizer (`vm_handler_devirt_analyzer.py`)**: Capstone ARM64/x86_64 indirect-jump dispatch-loop detector (`vm.devirt.dispatch_loop_detected`, `T1027.002`) + stack-VM bytecode lifter to Z3 `BitVec` symbolic expressions for constant/symbolic key recovery (`vm.devirt.symbolic_key_recovered`, `T1140`) via CLI `vm-devirt`.
+- **Layer 14 — Z3 Concolic Trigger Solver & Offline Mock C2 Responder (`concolic_c2_protocol_fuzzer.py`)**: Z3 `BitVec` path-constraint solver (`18.88 ms` warm median) synthesizing verified concrete witnesses for hidden magic/epoch/XOR trigger gates (`concolic.trigger.hidden_branch_unlocked`, `T1497`) + zero-network-I/O `OfflineMockC2Responder` (`concolic.c2.protocol_schema_inferred`, `T1071`) via CLI `concolic-c2`.
+- **Layer 15 — Cross-Binary Weisfeiler-Lehman (WL-2) CFG Fingerprinter (`cross_binary_cfg_fingerprint.py`)**: Register- and address-agnostic WL-2 CFG graph hashing (`rewb.cfg_fingerprint.v1`, exact `fractions.Fraction` multiset Jaccard `1/1` across renamed/re-addressed ARM64 & x86_64 functions vs `0/1` unrelated) emitting `attribution.cfg.known_malware_function_reuse` (`T1587.001`) via CLI `cfg-fingerprint`.
+- **48-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added 6 Layer 10–15 cross-branch kill-chain rules (`killchain.unpack.inmemory_payload_exec`, `killchain.deobf.unicorn_hidden_c2`, `killchain.kernel.syscall_c2_exfil`, `killchain.vm.devirtualized_key_dropper`, `killchain.concolic.unlocked_c2_trigger`, `killchain.attribution.reused_malware_family`), proving all **`48/48`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation.
+- **Verification**: `verify_wave54.py` added to `run_suite.py` (**80/80 PASS milestone**, `ruff=0`, `126` tools, `0` Kendall inversions, `48/48` Z3 rules proved).
+
 ## [4.3.0] - 2026-12-16
 
 ### Added
@@ -313,6 +325,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **High-Throughput Runtime & Exporters**: Authenticated `127.0.0.1` HTTP/1.1 Keep-Alive `warm_daemon.py` + `WarmDaemonClient` (`async_daemon_client.py`), `parallel_batch.py`, `watch_daemon.py`, LZ4/msgpack disk-backed `content_cas.py`, SARIF 2.1.0 / STIX 2.1 (`sarif_stix_exporter.py`), self-contained HTML dashboard (`html_report_generator.py`), and MCP server (`entrypoint.py --mcp`).
   - **Community Packaging & Governance**: `pyproject.toml`, `LICENSE` (MIT), `.gitignore`, `SECURITY.md`, `CONTRIBUTING.md`, `vendor_bootstrap.py`, `README.md`, and `.github/workflows/ci.yml` (**43/43 PASS**, `ruff=0`).
 
+[4.4.0]: https://github.com/tiennood/tool-graph/compare/v4.3.0...v4.4.0
 [4.3.0]: https://github.com/tiennood/tool-graph/compare/v4.2.0...v4.3.0
 [4.2.0]: https://github.com/tiennood/tool-graph/compare/v4.1.0...v4.2.0
 [4.1.0]: https://github.com/tiennood/tool-graph/compare/v4.0.0...v4.1.0
