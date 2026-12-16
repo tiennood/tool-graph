@@ -14,7 +14,9 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import os
+import re
 import shutil
 import struct
 import sys
@@ -52,6 +54,7 @@ _DOCUMENT_EXTS = frozenset({".pdf", ".docx", ".docm", ".xlsx", ".pptx"})
 _ML_MODEL_EXTS = frozenset({".pkl", ".pt", ".pth", ".ckpt", ".safetensors", ".gguf", ".onnx"})
 _EVM_EXTS = frozenset({".sol", ".vy", ".evm"})
 _EMAIL_EXTS = frozenset({".eml", ".mht", ".mhtml"})
+_CONTAINER_EXTS = frozenset({".asar", ".ipa", ".deb", ".iso"})
 _FIRMWARE_EXTS = frozenset({".bin", ".img", ".rom", ".fw", ".squashfs"})
 _NATIVE_EXTS = frozenset({".exe", ".dll", ".so", ".sys", ".dylib", ".elf"})
 _SOURCE_EXTS = frozenset({
@@ -260,6 +263,95 @@ def _classify_email_target(target: Path) -> str:
         return "not_email"
 
 
+def _classify_live_ref(raw_target: str) -> str:
+    """Classify git/oci/purl live references without touching network."""
+    try:
+        import primitive_live_resolver
+    except Exception:
+        return "not_live_ref"
+    try:
+        return str(primitive_live_resolver.classify_live_ref(raw_target))
+    except Exception:
+        return "not_live_ref"
+
+
+def _classify_container_target(target: Path, head: bytes) -> str:
+    """Classify recursive containers (.asar/.ipa/.deb/.iso)."""
+    try:
+        import primitive_recursive_unpacker
+    except Exception:
+        return "not_container"
+    try:
+        return str(primitive_recursive_unpacker.classify_container(target, header=head))
+    except Exception:
+        return "not_container"
+
+
+def _classify_forensic_target(target: Path, head: bytes) -> str:
+    """Classify forensic binaries (SQLite, Windows registry hive, MDMP minidump)."""
+    try:
+        import primitive_forensic_binary
+    except Exception:
+        return "not_forensic"
+    try:
+        return str(primitive_forensic_binary.classify_forensic_binary(target, header=head))
+    except Exception:
+        return "not_forensic"
+
+
+def _classify_declarative_target(target: Path) -> str:
+    """Classify declarative TOML-driven text/markup/log formats."""
+    try:
+        import primitive_declarative_text
+    except Exception:
+        return "not_declarative"
+    try:
+        return str(primitive_declarative_text.classify_declarative_artifact(target))
+    except Exception:
+        return "not_declarative"
+
+
+def _run_universal_unknown_blob_fallback(target: Path) -> dict[str, Any]:
+    """Primitive 5: bounded entropy + embedded magic carver + IOC extractor for any unknown file."""
+    max_read = 4 * 1024 * 1024
+    try:
+        with target.open("rb") as fh:
+            data = fh.read(max_read)
+    except OSError:
+        data = b""
+
+    size = len(data)
+    entropy_bits = 0.0
+    if size > 0:
+        counts = [0] * 256
+        for b in data:
+            counts[b] += 1
+        inv = 1.0 / size
+        for c in counts:
+            if c:
+                p = c * inv
+                entropy_bits -= p * math.log2(p)
+
+    carved_magics: list[str] = []
+    for label, sig in (
+        ("pe", b"MZ"),
+        ("elf", b"\x7fELF"),
+        ("zip", b"PK\x03\x04"),
+        ("pdf", b"%PDF-"),
+        ("sqlite", b"SQLite format 3\x00"),
+    ):
+        if sig in data:
+            carved_magics.append(label)
+
+    urls = re.findall(rb"https?://[A-Za-z0-9._:/?&=%-]{6,120}", data)
+    return {
+        "size_bytes": size,
+        "entropy_bits": round(entropy_bits, 4),
+        "embedded_magics": carved_magics,
+        "ioc_url_count": len(urls),
+    }
+
+
 def _classify_iac_target(target: Path) -> str:
     """Classify Dockerfile, Kubernetes YAML, Terraform, or GitHub Actions workflow files."""
     try:
@@ -288,8 +380,16 @@ def _resolve_network_kind(raw_target: str) -> str:
 
 
 def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], list[dict[str, Any]]]:
-    """Classify a URL, domain, IP, file, or directory target into a deterministic routing family."""
+    """Classify a live ref, URL, domain, IP, file, or directory target into a deterministic routing family."""
     raw_target = str(target_path).strip()
+    live_kind = _classify_live_ref(raw_target)
+    if live_kind != "not_live_ref":
+        return (
+            "live_ref",
+            {"target_kind": live_kind, "ext": "", "magic": live_kind, "magika": {"available": False}},
+            [],
+        )
+
     net_kind = _resolve_network_kind(raw_target)
     if net_kind == "url":
         return (
@@ -328,6 +428,12 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
     is_zip_magic = head.startswith(b"PK\x03\x04")
     is_tar_magic = len(head) >= 263 and head[257:262] == b"ustar"
     is_firmware_magic = any(head.startswith(m) for m in _SQUASHFS_MAGICS) or head.startswith(_UBOOT_MAGIC)
+    is_forensic_magic = (
+        head.startswith(b"SQLite format 3\x00")
+        or head.startswith(b"regf")
+        or head.startswith(b"MDMP")
+    )
+    is_deb_magic = head.startswith(b"!<arch>\n")
 
     magic_tag = "unknown"
     route_family = "generic"
@@ -336,6 +442,14 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
     if is_pe or is_elf or is_macho:
         route_family = "native_binary"
         magic_tag = "pe" if is_pe else ("elf" if is_elf else "macho")
+    elif is_forensic_magic:
+        f_kind = _classify_forensic_target(target, head)
+        route_family = "forensic_binary"
+        magic_tag = f_kind if f_kind != "not_forensic" else "forensic"
+    elif is_deb_magic or ext in _CONTAINER_EXTS:
+        c_kind = _classify_container_target(target, head)
+        route_family = "recursive_container"
+        magic_tag = c_kind if c_kind != "not_container" else ext.lstrip(".") or "container"
     elif is_wasm:
         route_family = "wasm"
         magic_tag = "wasm"
@@ -355,6 +469,9 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
         if ext == ".apk" or magika_label == "apk":
             route_family = "apk"
             magic_tag = "apk_zip"
+        elif ext == ".ipa":
+            route_family = "recursive_container"
+            magic_tag = "ipa"
         elif ext in _PACKAGE_EXTS:
             route_family = "package"
             magic_tag = "zip_package"
@@ -413,9 +530,14 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
         if iac_kind != "not_iac":
             route_family = "iac_cicd"
             magic_tag = iac_kind
-        elif ext in _SOURCE_EXTS or magika_group in {"code", "text"}:
-            route_family = "source_code"
-            magic_tag = "source_text"
+        else:
+            decl_kind = _classify_declarative_target(target)
+            if decl_kind != "not_declarative":
+                route_family = "declarative_text"
+                magic_tag = decl_kind
+            elif ext in _SOURCE_EXTS or magika_group in {"code", "text"}:
+                route_family = "source_code"
+                magic_tag = "source_text"
 
     meta = {
         "target_kind": "file",
@@ -757,6 +879,81 @@ def _attach_setup_metadata(out: dict[str, Any], missing: list[str]) -> dict[str,
     return out
 
 
+def _auto_deep_scan_live_ref(
+    raw_target: str,
+    *,
+    live_kind: str,
+    budget_s: float,
+    sign_pack: bool,
+    live_network: bool,
+    t_start: float,
+) -> dict[str, Any]:
+    """Primitive 3: Route git/oci/purl live references without touching local disk."""
+    telemetry: list[dict[str, Any]] = []
+    scanners_invoked = ["primitive_live_resolver"]
+    san_path = Path(raw_target[:120])
+
+    import primitive_live_resolver
+
+    _, ref_findings = _run_branch(
+        "primitive_live_resolver",
+        lambda: primitive_live_resolver.resolve_live_ref(
+            raw_target,
+            live_network=live_network,
+            timeout_s=min(15.0, float(budget_s)),
+        ),
+        san_path,
+        telemetry,
+    )
+    all_findings = _dedup_findings(ref_findings)
+    all_findings = _fuse_findings(all_findings, san_path, telemetry)
+    verdict_dict = _compute_verdict(all_findings, budget_s)
+    explanation = _explain_verdict(all_findings, verdict_dict, telemetry)
+    evasion_k = int((explanation.get("resilience") or {}).get("evasion_k", 0))
+    signed_pack = (
+        _maybe_sign_pack(
+            artifact_name=raw_target[:120],
+            route_family="live_ref",
+            findings=all_findings,
+            verdict_dict=verdict_dict,
+            explanation=explanation,
+            telemetry=telemetry,
+        )
+        if sign_pack
+        else None
+    )
+    elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 3)
+    out: dict[str, Any] = {
+        "schema": SCHEMA_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "artifact_name": raw_target[:120],
+        "target_kind": live_kind,
+        "route_family": "live_ref",
+        "classification": {
+            "target_kind": live_kind,
+            "ext": "",
+            "magic": live_kind,
+            "magika": {"available": False},
+        },
+        "scanners_invoked": scanners_invoked,
+        "branch_telemetry": telemetry,
+        "findings": {"items": all_findings},
+        "verdict": verdict_dict,
+        "explanation": explanation,
+        "evasion_k": evasion_k,
+        "execution": {
+            "target": raw_target[:120],
+            "budget_s": float(budget_s),
+            "elapsed_ms": elapsed_ms,
+            "route_family": "live_ref",
+            "live_network": bool(live_network),
+        },
+    }
+    if signed_pack is not None:
+        out["signed_pack"] = signed_pack
+    return out
+
+
 def auto_deep_scan(
     target_path: str | Path,
     *,
@@ -765,7 +962,7 @@ def auto_deep_scan(
     live_network: bool = False,
     auto_setup: bool = False,
 ) -> dict[str, Any]:
-    """Unified zero-config deep scanner routing any URL, domain, IP, file, or directory target."""
+    """Unified zero-config deep scanner routing any live ref, URL, domain, IP, file, or directory target."""
     t_start = time.perf_counter()
     if auto_setup:
         try:
@@ -777,6 +974,18 @@ def auto_deep_scan(
     missing_tools = _detect_missing_optional_tools()
 
     raw_target = str(target_path).strip()
+    live_kind = _classify_live_ref(raw_target)
+    if live_kind != "not_live_ref":
+        ref_out = _auto_deep_scan_live_ref(
+            raw_target,
+            live_kind=live_kind,
+            budget_s=budget_s,
+            sign_pack=sign_pack,
+            live_network=live_network,
+            t_start=t_start,
+        )
+        return _attach_setup_metadata(ref_out, missing_tools)
+
     net_kind = _resolve_network_kind(raw_target)
     if net_kind in {"url", "domain", "ipv4", "ipv6"}:
         net_out = _auto_deep_scan_network(
@@ -877,6 +1086,7 @@ def auto_deep_scan(
     })
     scanners_invoked.append("magika_content_verifier")
     all_findings.extend(magika_findings)
+    fallback_summary: dict[str, Any] | None = None
 
     # Dispatch to specialized deep stack
     if route_family == "apk":
@@ -1007,6 +1217,42 @@ def auto_deep_scan(
         )
         all_findings.extend(f_email)
 
+    elif route_family == "recursive_container":
+        import primitive_recursive_unpacker
+
+        scanners_invoked.append("primitive_recursive_unpacker")
+        _, f_cont = _run_branch(
+            "primitive_recursive_unpacker",
+            lambda: primitive_recursive_unpacker.unpack_and_inspect(target, max_depth=3),
+            target,
+            telemetry,
+        )
+        all_findings.extend(f_cont)
+
+    elif route_family == "forensic_binary":
+        import primitive_forensic_binary
+
+        scanners_invoked.append("primitive_forensic_binary")
+        _, f_for = _run_branch(
+            "primitive_forensic_binary",
+            lambda: primitive_forensic_binary.analyze_forensic_binary(target),
+            target,
+            telemetry,
+        )
+        all_findings.extend(f_for)
+
+    elif route_family == "declarative_text":
+        import primitive_declarative_text
+
+        scanners_invoked.append("primitive_declarative_text")
+        _, f_decl = _run_branch(
+            "primitive_declarative_text",
+            lambda: primitive_declarative_text.analyze_declarative_artifact(target),
+            target,
+            telemetry,
+        )
+        all_findings.extend(f_decl)
+
     elif route_family == "iac_cicd":
         import iac_cicd_supplychain_analyzer
 
@@ -1045,9 +1291,18 @@ def auto_deep_scan(
         all_findings.extend(f_gl)
 
     else:
+        # Primitive 5: Universal Unknown-Blob Fallback (magic/Magika + entropy + YARA-X + IOC/carver).
         import deep_budget_orchestrator
 
-        scanners_invoked.append("deep_budget_orchestrator")
+        scanners_invoked.extend(["universal_unknown_blob_fallback", "deep_budget_orchestrator"])
+        t_fb = time.perf_counter()
+        fallback_summary = _run_universal_unknown_blob_fallback(target)
+        telemetry.append({
+            "branch": "universal_unknown_blob_fallback",
+            "status": "ok",
+            "elapsed_ms": round((time.perf_counter() - t_fb) * 1000.0, 3),
+            "finding_count": 0,
+        })
         _, f_list = _run_branch(
             "deep_budget_orchestrator",
             lambda: deep_budget_orchestrator.run_deep_scan(target, budget_s=budget_s),
@@ -1075,6 +1330,14 @@ def auto_deep_scan(
     )
 
     elapsed_ms = round((time.perf_counter() - t_start) * 1000.0, 3)
+    exec_block: dict[str, Any] = {
+        "target": artifact_name,
+        "budget_s": float(budget_s),
+        "elapsed_ms": elapsed_ms,
+        "route_family": route_family,
+    }
+    if fallback_summary is not None:
+        exec_block["universal_fallback"] = fallback_summary
     out = {
         "schema": SCHEMA_VERSION,
         "schema_version": SCHEMA_VERSION,
@@ -1088,12 +1351,7 @@ def auto_deep_scan(
         "verdict": verdict_dict,
         "explanation": explanation,
         "evasion_k": evasion_k,
-        "execution": {
-            "target": artifact_name,
-            "budget_s": float(budget_s),
-            "elapsed_ms": elapsed_ms,
-            "route_family": route_family,
-        },
+        "execution": exec_block,
     }
     if signed_pack is not None:
         out["signed_pack"] = signed_pack
@@ -1219,6 +1477,22 @@ def _self_check() -> dict[str, Any]:
         ascii_pth.write_text("import os; os.system('id')\n", encoding="utf-8")
         pth_fam, _, _ = classify_artifact(ascii_pth)
 
+        # Primitive 1 (recursive_container): synthetic .deb archive header
+        deb_p = root / "pkg.deb"
+        deb_p.write_bytes(b"!<arch>\ndebian-binary   0           0     0     644     4         `\n2.0\n")
+
+        # Primitive 2 (declarative_text): synthetic XSS SVG
+        svg_p = root / "icon.svg"
+        svg_p.write_text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>\n', encoding="utf-8")
+
+        # Primitive 4 (forensic_binary): synthetic regf hive with Run key
+        reg_p = root / "NTUSER.DAT"
+        reg_p.write_bytes(b"regf" + b"\x00" * 28 + b"Software\\Microsoft\\Windows\\CurrentVersion\\Run\x00cmd.exe")
+
+        # Primitive 5 (unknown-blob fallback): opaque custom extension
+        unk_p = root / "opaque.xyz999"
+        unk_p.write_bytes(bytes(range(256)) * 4 + b"https://example.invalid/beacon")
+
         r_wasm = auto_deep_scan(wasm_p, budget_s=5.0)
         r_whl = auto_deep_scan(whl_p, budget_s=5.0)
         r_pdf = auto_deep_scan(pdf_p, budget_s=5.0, sign_pack=True)
@@ -1227,6 +1501,11 @@ def _self_check() -> dict[str, Any]:
         r_ml = auto_deep_scan(pkl_p, budget_s=5.0)
         r_evm = auto_deep_scan(sol_p, budget_s=5.0)
         r_email = auto_deep_scan(eml_p, budget_s=5.0)
+        r_cont = auto_deep_scan(deb_p, budget_s=5.0)
+        r_decl = auto_deep_scan(svg_p, budget_s=5.0)
+        r_for = auto_deep_scan(reg_p, budget_s=5.0)
+        r_ref = auto_deep_scan("pkg:pypi/reqeusts@2.31.0", budget_s=5.0, live_network=False)
+        r_unk = auto_deep_scan(unk_p, budget_s=5.0)
         r_url = auto_deep_scan("https://xn--pple-43d.com/login", budget_s=5.0, live_network=False)
         r_dom = auto_deep_scan("xj9k2m8p4q7z.tk", budget_s=5.0, live_network=False)
         r_ip = auto_deep_scan("198.51.100.42", budget_s=5.0, live_network=False)
@@ -1236,7 +1515,10 @@ def _self_check() -> dict[str, Any]:
             and signed_deep_verdict_pack.verify_signed_deep_pack(r_pdf["signed_pack"]).get("valid")
         )
 
-        serialized = json.dumps([r_wasm, r_whl, r_pdf, r_dir, r_iac, r_ml, r_evm, r_email, r_url, r_dom, r_ip])
+        serialized = json.dumps([
+            r_wasm, r_whl, r_pdf, r_dir, r_iac, r_ml, r_evm, r_email,
+            r_cont, r_decl, r_for, r_ref, r_unk, r_url, r_dom, r_ip,
+        ])
         tmp_norm = str(root).replace("\\", "/")
         pii_clean = (
             str(root) not in serialized
@@ -1250,6 +1532,9 @@ def _self_check() -> dict[str, Any]:
         ml_rules = sorted({f["rule"] for f in r_ml["findings"]["items"]})
         evm_rules = sorted({f["rule"] for f in r_evm["findings"]["items"]})
         email_rules = sorted({f["rule"] for f in r_email["findings"]["items"]})
+        decl_rules = sorted({f["rule"] for f in r_decl["findings"]["items"]})
+        for_rules = sorted({f["rule"] for f in r_for["findings"]["items"]})
+        ref_rules = sorted({f["rule"] for f in r_ref["findings"]["items"]})
         checks = {
             "wasm_route_ok": r_wasm["route_family"] == "wasm" and "wasm_bytecode_deep_analyzer" in r_wasm["scanners_invoked"],
             "whl_route_ok": r_whl["route_family"] == "package" and "package_ecosystem_deep_scanner" in r_whl["scanners_invoked"],
@@ -1284,6 +1569,33 @@ def _self_check() -> dict[str, Any]:
                 and "email_phishing_forensics" in r_email["scanners_invoked"]
                 and "killchain.email.spoofed_credential_phish" in email_rules
                 and r_email["verdict"]["decision"] == "block"
+            ),
+            "p1_container_route_ok": (
+                r_cont["route_family"] == "recursive_container"
+                and "primitive_recursive_unpacker" in r_cont["scanners_invoked"]
+            ),
+            "p2_declarative_route_ok": (
+                r_decl["route_family"] == "declarative_text"
+                and "primitive_declarative_text" in r_decl["scanners_invoked"]
+                and "markup.svg.script_or_event_xss" in decl_rules
+            ),
+            "p3_live_ref_route_ok": (
+                r_ref["route_family"] == "live_ref"
+                and "primitive_live_resolver" in r_ref["scanners_invoked"]
+                and "ref.purl.typosquat_or_malicious_pattern" in ref_rules
+                and not r_ref["execution"].get("live_network", True)
+            ),
+            "p4_forensic_route_ok": (
+                r_for["route_family"] == "forensic_binary"
+                and "primitive_forensic_binary" in r_for["scanners_invoked"]
+                and "forensic.reg.run_key_or_ifeo_persistence" in for_rules
+            ),
+            "p5_unknown_fallback_ok": (
+                r_unk["route_family"] == "generic"
+                and "universal_unknown_blob_fallback" in r_unk["scanners_invoked"]
+                and isinstance(r_unk["execution"].get("universal_fallback"), dict)
+                and r_unk["execution"]["universal_fallback"].get("entropy_bits", 0.0) > 7.0
+                and r_unk["execution"]["universal_fallback"].get("ioc_url_count", 0) >= 1
             ),
             "url_route_ok": (
                 r_url["route_family"] == "web_url"
@@ -1329,6 +1641,11 @@ def _self_check() -> dict[str, Any]:
                 "ml_model": r_ml["route_family"],
                 "evm": r_evm["route_family"],
                 "email": r_email["route_family"],
+                "container": r_cont["route_family"],
+                "declarative": r_decl["route_family"],
+                "live_ref": r_ref["route_family"],
+                "forensic": r_for["route_family"],
+                "unknown": r_unk["route_family"],
                 "url": r_url["route_family"],
                 "domain": r_dom["route_family"],
                 "ip": r_ip["route_family"],

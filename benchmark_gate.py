@@ -324,6 +324,10 @@ def check_fusion_parity_gate(repo_dir: str | Path | None = None) -> dict[str, An
         if p.name.startswith(_FUSION_EXCLUDE_PREFIXES) or p.name == "benchmark_gate.py":
             continue
         prod_texts[p.name] = _strip_self_check_bodies(p.read_text(encoding="utf-8", errors="replace"))
+    rules_dir = root / "rules"
+    if rules_dir.is_dir():
+        for tp in sorted(rules_dir.glob("*.toml")):
+            prod_texts[f"rules/{tp.name}"] = tp.read_text(encoding="utf-8", errors="replace")
 
     phantoms: list[dict[str, Any]] = []
     for ln, rule, kind in predicates:

@@ -17,6 +17,10 @@ py_modules = sorted(
     and p.name not in _EXCLUDE_NAMES
 )
 
-data_files = [("", ["tool_manifest.json"])] if (_HERE / "tool_manifest.json").is_file() else []
+data_files: list[tuple[str, list[str]]] = []
+if (_HERE / "tool_manifest.json").is_file():
+    data_files.append(("", ["tool_manifest.json"]))
+if (_HERE / "rules" / "declarative_formats.toml").is_file():
+    data_files.append(("rules", ["rules/declarative_formats.toml"]))
 
 setup(py_modules=py_modules, data_files=data_files)

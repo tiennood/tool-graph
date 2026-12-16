@@ -231,6 +231,23 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "email_spoof": b("email_spoof"),
         "email_phish_link": b("email_phish_link"),
         "email_exec_attach": b("email_exec_attach"),
+        # Wave 68 (v7.0.0): 5-Primitive Universal Decomposition Engine rules
+        "cont_asar": b("cont_asar"),
+        "cont_ipa": b("cont_ipa"),
+        "cont_deb": b("cont_deb"),
+        "cont_iso": b("cont_iso"),
+        "markup_svg_xss": b("markup_svg_xss"),
+        "log_har_cred": b("log_har_cred"),
+        "crypto_priv_key": b("crypto_priv_key"),
+        "crypto_jwt_weak": b("crypto_jwt_weak"),
+        "log_cloudtrail_iam": b("log_cloudtrail_iam"),
+        "log_sysmon_lsass": b("log_sysmon_lsass"),
+        "ref_purl_typo": b("ref_purl_typo"),
+        "ref_git_untrusted": b("ref_git_untrusted"),
+        "ref_oci_unpinned": b("ref_oci_unpinned"),
+        "forensic_sqlite": b("forensic_sqlite"),
+        "forensic_reg_persist": b("forensic_reg_persist"),
+        "forensic_dmp_lsass": b("forensic_dmp_lsass"),
     }
 
     iv = info_vars
@@ -538,6 +555,28 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         tv["email_exec_attach"],
         z3.Or(tv["email_auth_fail"], tv["email_spoof"], tv["email_phish_link"]),
     )
+    container_trojanized_app_bundle = z3.And(
+        z3.Or(tv["cont_asar"], tv["cont_ipa"], tv["cont_deb"], tv["cont_iso"]),
+        z3.Or(
+            tv["secret_cred_leak"],
+            tv["apk_native_hook"],
+            tv["web_phish_url"],
+            tv["iac_pipe_exec"],
+            tv["crypto_priv_key"],
+        ),
+    )
+    markup_svg_or_har_credential_theft = z3.And(
+        z3.Or(tv["markup_svg_xss"], tv["log_har_cred"]),
+        z3.Or(tv["crypto_priv_key"], tv["crypto_jwt_weak"], tv["web_phish_url"], tv["web_cred_harvest"]),
+    )
+    forensic_persistence_and_credential_dump = z3.And(
+        z3.Or(tv["forensic_reg_persist"], tv["log_cloudtrail_iam"]),
+        z3.Or(tv["forensic_dmp_lsass"], tv["forensic_sqlite"], tv["log_sysmon_lsass"]),
+    )
+    ref_supply_chain_typosquat_install = z3.And(
+        z3.Or(tv["ref_purl_typo"], tv["ref_git_untrusted"], tv["ref_oci_unpinned"]),
+        z3.Or(tv["pkg_pth_exec"], tv["cicd_pipe_exec"], tv["cont_deb"], tv["secret_cred_leak"]),
+    )
 
     rules: dict[str, tuple[str, str, z3.BoolRef]] = {
         "killchain.pe.packed_injector": ("convergent_pe_fusion", "high", pe_packed_injector),
@@ -608,6 +647,10 @@ def _build_killchain_model(ctx: Any) -> tuple[dict[str, Any], dict[str, Any], di
         "killchain.omni.supply_chain_backdoor_deploy": ("convergent_apk_fusion", "high", omni_supply_chain_backdoor_deploy),
         "killchain.email.spoofed_credential_phish": ("convergent_apk_fusion", "high", email_spoofed_credential_phish),
         "killchain.email.malicious_attachment_dropper": ("convergent_apk_fusion", "high", email_malicious_attachment_dropper),
+        "killchain.container.trojanized_app_bundle": ("convergent_apk_fusion", "high", container_trojanized_app_bundle),
+        "killchain.markup.svg_or_har_credential_theft": ("convergent_apk_fusion", "high", markup_svg_or_har_credential_theft),
+        "killchain.forensic.persistence_and_credential_dump": ("convergent_apk_fusion", "high", forensic_persistence_and_credential_dump),
+        "killchain.ref.supply_chain_typosquat_install": ("convergent_apk_fusion", "high", ref_supply_chain_typosquat_install),
     }
     # Note: pe_tampered_signed is intentionally guarded by Not(pe_supreme_verified_malware)
     # and requires stage2_non_info (low/med) or yf_all (low/info); keep exact rule count clean.

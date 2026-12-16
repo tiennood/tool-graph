@@ -1,0 +1,121 @@
+# Declarative Text, Markup, Crypto-Artifact & Security-Log Rules (v1)
+# Consumed by `primitive_declarative_text.py` via stdlib `tomllib`.
+# Adding future text/markup/log formats requires editing ONLY this TOML file.
+
+schema_version = "rewb.declarative_formats.v1"
+
+[[formats]]
+id = "svg"
+unique_extensions = [".svg", ".svgz"]
+content_patterns = ["(?i)<svg\\b[^>]*>"]
+
+[[formats]]
+id = "har"
+unique_extensions = [".har"]
+content_patterns = ['"log"\s*:\s*\{[\s\S]{0,400}?"entries"\s*:']
+
+[[formats]]
+id = "pem_key"
+unique_extensions = [".pem", ".key", ".p8", ".ppk"]
+content_patterns = ["-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"]
+
+[[formats]]
+id = "jwt"
+unique_extensions = [".jwt"]
+content_patterns = ['(?m)^\s*eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*\s*$']
+
+[[formats]]
+id = "kubeconfig"
+unique_extensions = [".kubeconfig"]
+content_patterns = ['(?m)^\s*apiVersion\s*:\s*v1\b[\s\S]{0,400}?\bkind\s*:\s*Config\b[\s\S]{0,600}?\bclusters\s*:']
+
+[[formats]]
+id = "cloudtrail_log"
+unique_extensions = []
+content_patterns = ['"eventSource"\s*:\s*"[^"]+\.amazonaws\.com"', '"userIdentity"\s*:\s*\{[^}]{0,240}"eventName"\s*:']
+
+[[formats]]
+id = "sysmon_log"
+unique_extensions = []
+content_patterns = [
+    '"Channel"\s*:\s*"Microsoft-Windows-Sysmon/Operational"',
+    '"EventID"\s*:\s*(?:1|3|8|10|11|12|13)\b[\s\S]{0,400}?"(?:CommandLine|TargetImage|GrantedAccess)"\s*:',
+]
+
+[[formats]]
+id = "zeek_or_sbom"
+unique_extensions = []
+content_patterns = ['"bomFormat"\s*:\s*"CycloneDX"', '"spdxVersion"\s*:\s*"SPDX-', '(?m)^#fields\t']
+
+# --- Detection Rules (Zero Hand-Tuned Weights) ---
+
+[[rules]]
+id = "markup.svg.script_or_event_xss"
+formats = ["svg"]
+severity = "high"
+mitre = ["T1059.007", "T1189"]
+message = "SVG markup contains embedded <script>, javascript: URI, or inline event-handler XSS payload."
+any_patterns = [
+    '(?i)<script\b',
+    '(?i)\bon(?:load|error|click|mouseover|focus|begin)\s*=',
+    '''(?i)(?:xlink:)?href\s*=\s*['"]\s*javascript:''',
+    '(?i)<foreignObject\b[\s\S]{0,200}?<(?:iframe|script|body)\b',
+]
+
+[[rules]]
+id = "log.har.credential_or_bearer_leak"
+formats = ["har"]
+severity = "high"
+mitre = ["T1528", "T1552.001"]
+message = "HAR HTTP archive leaks Authorization Bearer/Basic credentials, session cookies, or API tokens."
+any_patterns = [
+    '(?i)"name"\s*:\s*"authorization"\s*,\s*"value"\s*:\s*"(?:Bearer|Basic|Token)\s+[^"]{6,}"',
+    '(?i)"name"\s*:\s*"(?:x-api-key|cookie|set-cookie)"\s*,\s*"value"\s*:\s*"[^"]*(?:session|token|auth|jwt|sid)=[^"]{6,}"',
+    '(?i)"(?:password|passwd|access_token|refresh_token|client_secret)"\s*:\s*"[^"]{4,}"',
+]
+
+[[rules]]
+id = "crypto.key.private_key_material"
+formats = ["pem_key", "kubeconfig"]
+severity = "high"
+mitre = ["T1552.004"]
+message = "Artifact contains unencrypted PEM/SSH private key material or embedded kubeconfig client-key-data."
+any_patterns = [
+    '-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----',
+    '(?m)^\s*client-key-data\s*:\s*[A-Za-z0-9+/=]{24,}',
+    '(?m)^\s*token\s*:\s*[A-Za-z0-9._-]{20,}',
+]
+
+[[rules]]
+id = "crypto.jwt.alg_none_or_weak_secret"
+formats = ["jwt", "har", "kubeconfig"]
+severity = "high"
+mitre = ["T1550.001"]
+message = "JWT token uses insecure alg:none header, empty signature, or weak secret marker."
+any_patterns = [
+    '(?i)"alg"\s*:\s*"none"',
+    '''(?i)\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.(?:\s|$|["',])''',
+]
+
+[[rules]]
+id = "log.cloudtrail.root_or_iam_escalation"
+formats = ["cloudtrail_log"]
+severity = "high"
+mitre = ["T1098", "T1078.004"]
+message = "CloudTrail log records Root account activity, IAM privilege escalation, or audit trail tampering."
+any_patterns = [
+    '(?i)"userIdentity"\s*:\s*\{[^}]{0,240}"type"\s*:\s*"Root"',
+    '(?i)"eventName"\s*:\s*"(?:AttachUserPolicy|AttachRolePolicy|PutUserPolicy|CreateAccessKey|CreateLoginProfile|StopLogging|DeleteTrail|UpdateAssumeRolePolicy)"',
+]
+
+[[rules]]
+id = "log.sysmon.encoded_powershell_or_lsass"
+formats = ["sysmon_log"]
+severity = "high"
+mitre = ["T1059.001", "T1003.001"]
+message = "Sysmon telemetry records encoded PowerShell execution or LSASS credential memory access."
+any_patterns = [
+    '(?i)(?:powershell|pwsh)(?:\.exe)?[^"\n]{0,160}\s-(?:enc|encodedcommand|e)\s+[A-Za-z0-9+/=]{16,}',
+    '(?i)"TargetImage"\s*:\s*"[^"]*lsass\.exe"',
+    '(?i)"GrantedAccess"\s*:\s*"0x1(?:010|410|438|43a|fffff)"',
+]

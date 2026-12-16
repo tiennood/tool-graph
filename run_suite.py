@@ -255,6 +255,8 @@ SUITE = [
     ("verify_wave66.py", []),
     # Wave 67 (v6.3.0): Cross-OS setup-tools, Pinned SHA-256 tool_manifest.json, ci_runner.py & 93/93 Suite.
     ("verify_wave67.py", []),
+    # Wave 68 (v7.0.0): MAJOR ARCHITECTURE -- 5-Primitive Universal Decomposition Engine, 72/72 Z3 & 94/94 Suite.
+    ("verify_wave68.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit

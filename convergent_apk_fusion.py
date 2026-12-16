@@ -222,6 +222,22 @@ def fuse_apk_branches(
     email_spoof = "email.header.display_name_or_replyto_spoof" in rules
     email_phish_link = "email.body.phishing_link_or_homograph" in rules
     email_exec_attach = "email.attachment.executable_or_double_ext" in rules
+    cont_asar = "container.asar.hidden_preload_or_exec" in rules
+    cont_ipa = "container.ipa.dangerous_entitlement_or_ats_bypass" in rules
+    cont_deb = "container.deb.maintainer_script_exec" in rules
+    cont_iso = "container.iso.executable_lure_dropper" in rules
+    markup_svg_xss = "markup.svg.script_or_event_xss" in rules
+    log_har_cred = "log.har.credential_or_bearer_leak" in rules
+    crypto_priv_key = "crypto.key.private_key_material" in rules
+    crypto_jwt_weak = "crypto.jwt.alg_none_or_weak_secret" in rules
+    log_cloudtrail_iam = "log.cloudtrail.root_or_iam_escalation" in rules
+    log_sysmon_lsass = "log.sysmon.encoded_powershell_or_lsass" in rules
+    ref_purl_typo = "ref.purl.typosquat_or_malicious_pattern" in rules
+    ref_git_untrusted = "ref.git.untrusted_hook_or_repo_ref" in rules
+    ref_oci_unpinned = "ref.oci.unpinned_latest_or_untrusted_registry" in rules
+    forensic_sqlite = "forensic.sqlite.credential_or_c2_table" in rules
+    forensic_reg_persist = "forensic.reg.run_key_or_ifeo_persistence" in rules
+    forensic_dmp_lsass = "forensic.dmp.lsass_or_credential_dump" in rules
 
     branches_active: list[str] = []
     if manifest_risky_perm or manifest_exported or manifest_debuggable or manifest_cleartext:
@@ -298,6 +314,21 @@ def fuse_apk_branches(
         branches_active.append("smart_contract_evm")
     if email_auth_fail or email_spoof or email_phish_link or email_exec_attach:
         branches_active.append("email_phishing")
+    if cont_asar or cont_ipa or cont_deb or cont_iso:
+        branches_active.append("recursive_container")
+    if (
+        markup_svg_xss
+        or log_har_cred
+        or crypto_priv_key
+        or crypto_jwt_weak
+        or log_cloudtrail_iam
+        or log_sysmon_lsass
+    ):
+        branches_active.append("declarative_text")
+    if ref_purl_typo or ref_git_untrusted or ref_oci_unpinned:
+        branches_active.append("live_ref")
+    if forensic_sqlite or forensic_reg_persist or forensic_dmp_lsass:
+        branches_active.append("forensic_binary")
 
     corroborated: list[dict[str, Any]] = []
 
@@ -1532,6 +1563,156 @@ def fuse_apk_branches(
             }
         )
 
+    # Rule 49: killchain.container.trojanized_app_bundle (T1195.002, T1059)
+    if (cont_asar or cont_ipa or cont_deb or cont_iso) and (
+        secret_cred_leak or native_trampoline_or_hook or web_phish_url or iac_pipe_exec or crypto_priv_key
+    ):
+        triggers = []
+        branches = ["recursive_container"]
+        if cont_asar:
+            triggers.append("container.asar.hidden_preload_or_exec")
+        if cont_ipa:
+            triggers.append("container.ipa.dangerous_entitlement_or_ats_bypass")
+        if cont_deb:
+            triggers.append("container.deb.maintainer_script_exec")
+        if cont_iso:
+            triggers.append("container.iso.executable_lure_dropper")
+        if secret_cred_leak:
+            triggers.append("secret.gitleaks.credential_leak")
+            branches.append("secrets")
+        if native_trampoline_or_hook:
+            triggers.append("apk.native.trampoline_or_hook")
+            branches.append("native_so")
+        if web_phish_url:
+            triggers.append("web.url.phishing_or_homograph")
+            branches.append("web_surface")
+        if iac_pipe_exec:
+            triggers.append("iac.container.remote_script_pipe_exec")
+            branches.append("iac_cicd")
+        if crypto_priv_key:
+            triggers.append("crypto.key.private_key_material")
+            branches.append("declarative_text")
+        corroborated.append(
+            {
+                "rule": "killchain.container.trojanized_app_bundle",
+                "severity": "high",
+                "message": "Recursive app bundle (ASAR/IPA/DEB/ISO) anomaly corroborated by secret, hook, phishing, pipe-exec, or private key",
+                "evidence": {
+                    "mitre": ["T1195.002", "T1059"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 50: killchain.markup.svg_or_har_credential_theft (T1059.007, T1528)
+    if (markup_svg_xss or log_har_cred) and (
+        crypto_priv_key or crypto_jwt_weak or web_phish_url or web_cred_harvest
+    ):
+        triggers = []
+        branches = ["declarative_text"]
+        if markup_svg_xss:
+            triggers.append("markup.svg.script_or_event_xss")
+        if log_har_cred:
+            triggers.append("log.har.credential_or_bearer_leak")
+        if crypto_priv_key:
+            triggers.append("crypto.key.private_key_material")
+        if crypto_jwt_weak:
+            triggers.append("crypto.jwt.alg_none_or_weak_secret")
+        if web_phish_url:
+            triggers.append("web.url.phishing_or_homograph")
+            branches.append("web_surface")
+        if web_cred_harvest:
+            triggers.append("web.http.credential_harvester_or_obf_js")
+            if "web_surface" not in branches:
+                branches.append("web_surface")
+        corroborated.append(
+            {
+                "rule": "killchain.markup.svg_or_har_credential_theft",
+                "severity": "high",
+                "message": "SVG XSS or HAR bearer leak corroborated by private key, weak JWT, phishing URL, or credential harvester",
+                "evidence": {
+                    "mitre": ["T1059.007", "T1528"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 51: killchain.forensic.persistence_and_credential_dump (T1003.001, T1547.001)
+    if (forensic_reg_persist or log_cloudtrail_iam) and (
+        forensic_dmp_lsass or forensic_sqlite or log_sysmon_lsass
+    ):
+        triggers = []
+        branches = []
+        if forensic_reg_persist:
+            triggers.append("forensic.reg.run_key_or_ifeo_persistence")
+            branches.append("forensic_binary")
+        if log_cloudtrail_iam:
+            triggers.append("log.cloudtrail.root_or_iam_escalation")
+            branches.append("declarative_text")
+        if forensic_dmp_lsass:
+            triggers.append("forensic.dmp.lsass_or_credential_dump")
+            if "forensic_binary" not in branches:
+                branches.append("forensic_binary")
+        if forensic_sqlite:
+            triggers.append("forensic.sqlite.credential_or_c2_table")
+            if "forensic_binary" not in branches:
+                branches.append("forensic_binary")
+        if log_sysmon_lsass:
+            triggers.append("log.sysmon.encoded_powershell_or_lsass")
+            if "declarative_text" not in branches:
+                branches.append("declarative_text")
+        corroborated.append(
+            {
+                "rule": "killchain.forensic.persistence_and_credential_dump",
+                "severity": "high",
+                "message": "Registry persistence or CloudTrail IAM escalation corroborated by LSASS dump, SQLite credential store, or Sysmon alert",
+                "evidence": {
+                    "mitre": ["T1003.001", "T1547.001"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
+    # Rule 52: killchain.ref.supply_chain_typosquat_install (T1195.002)
+    if (ref_purl_typo or ref_git_untrusted or ref_oci_unpinned) and (
+        pkg_pth_exec or cicd_pipe_exec or cont_deb or secret_cred_leak
+    ):
+        triggers = []
+        branches = ["live_ref"]
+        if ref_purl_typo:
+            triggers.append("ref.purl.typosquat_or_malicious_pattern")
+        if ref_git_untrusted:
+            triggers.append("ref.git.untrusted_hook_or_repo_ref")
+        if ref_oci_unpinned:
+            triggers.append("ref.oci.unpinned_latest_or_untrusted_registry")
+        if pkg_pth_exec:
+            triggers.append("pkg.whl.pth_code_exec")
+            branches.append("package")
+        if cicd_pipe_exec:
+            triggers.append("cicd.gha.remote_script_pipe_exec")
+            branches.append("iac_cicd")
+        if cont_deb:
+            triggers.append("container.deb.maintainer_script_exec")
+            branches.append("recursive_container")
+        if secret_cred_leak:
+            triggers.append("secret.gitleaks.credential_leak")
+            branches.append("secrets")
+        corroborated.append(
+            {
+                "rule": "killchain.ref.supply_chain_typosquat_install",
+                "severity": "high",
+                "message": "Untrusted/typosquatted live package, Git, or OCI ref corroborated by install-hook exec or secret leak",
+                "evidence": {
+                    "mitre": ["T1195.002"],
+                    "corroborated_branches": sorted(set(branches)),
+                    "trigger_rules": sorted(triggers),
+                },
+            }
+        )
+
     final_findings = _dedup_findings(upstream + corroborated)
     killchain_fired = [f["rule"] for f in corroborated]
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 4)
@@ -1657,6 +1838,12 @@ def _self_check() -> dict[str, Any]:
             {"rule": "email.auth.spf_dkim_dmarc_fail", "severity": "medium", "message": "email_auth"},
             {"rule": "email.body.phishing_link_or_homograph", "severity": "high", "message": "email_link"},
             {"rule": "email.attachment.executable_or_double_ext", "severity": "high", "message": "email_att"},
+            {"rule": "container.asar.hidden_preload_or_exec", "severity": "high", "message": "asar"},
+            {"rule": "markup.svg.script_or_event_xss", "severity": "high", "message": "svg_xss"},
+            {"rule": "crypto.key.private_key_material", "severity": "high", "message": "priv_key"},
+            {"rule": "forensic.reg.run_key_or_ifeo_persistence", "severity": "high", "message": "reg_run"},
+            {"rule": "forensic.dmp.lsass_or_credential_dump", "severity": "high", "message": "dmp_lsass"},
+            {"rule": "ref.purl.typosquat_or_malicious_pattern", "severity": "high", "message": "purl_typo"},
         ]
     )
     expected = {
@@ -1708,9 +1895,13 @@ def _self_check() -> dict[str, Any]:
         "killchain.omni.supply_chain_backdoor_deploy",
         "killchain.email.spoofed_credential_phish",
         "killchain.email.malicious_attachment_dropper",
+        "killchain.container.trojanized_app_bundle",
+        "killchain.markup.svg_or_har_credential_theft",
+        "killchain.forensic.persistence_and_credential_dump",
+        "killchain.ref.supply_chain_typosquat_install",
     }
     if set(hooked["killchain_rules_fired"]) != expected:
-        raise AssertionError(f"expected 48 killchains, got {hooked['killchain_rules_fired']}")
+        raise AssertionError(f"expected 52 killchains, got {hooked['killchain_rules_fired']}")
 
     return {
         "pass": True,

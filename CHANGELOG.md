@@ -5,6 +5,18 @@ All notable changes to `tool-graph` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.0.0] - 2026-12-16
+
+### Added
+- **5-Primitive Universal Decomposition Engine (`docs/V7_FIVE_PRIMITIVES.md`)**: Major architecture release consolidating universal artifact coverage into 5 composable primitives wired into `universal_artifact_router.py` (`auto-deep`) and locked in `plugin_loader.CORE_NAMES`:
+  1. **Primitive 1 — Recursive Container Unpacker (`primitive_recursive_unpacker.py`, `unpack-deep`, `route_family="recursive_container"`)**: Pure-stdlib ZipSlip/TarSlip-safe unpacker (`max_depth=3`, `max_members=64`, `max_total_bytes=32 MiB`) for `.asar` (Electron Chromium Pickle + JSON table), `.ipa` (`Info.plist`/entitlements/Mach-O), `.deb` (`ar` + `control.tar.*`/`data.tar.*`), `.iso` (ISO 9660), and `.zip`/`.tar`/`.tgz`, emitting `container.asar.hidden_preload_or_exec`, `container.ipa.dangerous_entitlement_or_ats_bypass`, `container.deb.maintainer_script_exec`, and `container.iso.executable_lure_dropper`.
+  2. **Primitive 2 — Declarative Text/Markup/Log Engine (`primitive_declarative_text.py` + `rules/declarative_formats.toml`, `decl-scan`, `route_family="declarative_text"`)**: Pure-stdlib `tomllib` + `re` rule engine (zero weights; future text/markup/log formats plug in via TOML only) covering `.svg`, `.har`, `.pem`/`.key`/`.jwt`/`.kubeconfig`, `CloudTrail`, `Sysmon`, `Zeek`, and SBOM logs, emitting `markup.svg.script_or_event_xss`, `log.har.credential_or_bearer_leak`, `crypto.key.private_key_material`, `crypto.jwt.alg_none_or_weak_secret`, `log.cloudtrail.root_or_iam_escalation`, and `log.sysmon.encoded_powershell_or_lsass`.
+  3. **Primitive 3 — Live Reference Resolver (`primitive_live_resolver.py`, `resolve-ref`, `route_family="live_ref"`)**: Pure-stdlib, offline-safe (`live_network=False` default, never hijacks local files) classifier/resolver for `git+https://...`, `github.com/owner/repo`, `docker://...`, `oci://...`, `pkg:pypi/...`, and `pkg:npm/...`, emitting `ref.purl.typosquat_or_malicious_pattern`, `ref.git.untrusted_hook_or_repo_ref`, and `ref.oci.unpinned_latest_or_untrusted_registry`.
+  4. **Primitive 4 — Forensic Binary Parser (`primitive_forensic_binary.py`, `forensic-scan`, `route_family="forensic_binary"`)**: Pure-stdlib `sqlite3` + `struct` magic-byte parser (`SQLite format 3\x00`, `regf`, `MDMP`), emitting `forensic.sqlite.credential_or_c2_table`, `forensic.reg.run_key_or_ifeo_persistence`, and `forensic.dmp.lsass_or_credential_dump`.
+  5. **Primitive 5 — Universal Unknown-Blob Fallback (`universal_artifact_router.py`)**: Routes any unrecognized file through magic/Magika + entropy + YARA-X + IOC/carver so no artifact is ever dropped as unsupported.
+- **72-Rule Z3 Formal Proof (`convergent_apk_fusion.py`, `convergence_formal_verifier.py`)**: Added `killchain.container.trojanized_app_bundle`, `killchain.markup.svg_or_har_credential_theft`, `killchain.forensic.persistence_and_credential_dump`, and `killchain.ref.supply_chain_typosquat_install`, formally proving all **`72/72`** rules in Z3 4.13.0 across Soundness, Monotonicity, Non-Vacuity, and Authority Isolation (`0` counterexamples).
+- **Verification**: `verify_wave68.py` added to `run_suite.py` (**94/94 PASS**) and `ci_runner.py` (**57** CI checks), `ruff=0`, `126` tools, `0` Kendall inversions, `72/72` Z3 rules proved, `6/6` `benchmark_gate.py` gates (`fusion_parity` `0` phantom).
+
 ## [6.3.0] - 2026-12-16
 
 ### Added

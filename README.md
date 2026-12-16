@@ -18,7 +18,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
 | **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
-| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `68/68` rules) & Proof-Carrying Verdicts (`pcv-prove`, `23.9 ms`)**: proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), Authority Isolation, and per-verdict `evasion_k` optimality + Ed25519 signature |
+| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `72/72` rules) & Proof-Carrying Verdicts (`pcv-prove`, `23.9 ms`)**: proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), Authority Isolation, and per-verdict `evasion_k` optimality + Ed25519 signature |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
 | **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v8 (`GET /ui`, 12 tabs)** + **35-Route OpenAPI 3.1.0 & Py/TS SDK v3** + **31-Tool MCP `2024-11-05`** + **Campaign Correlator (`0.50 ms`) & Evasion Audit (`130 µs`)** |
 
@@ -26,7 +26,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 
 ## Architecture
 
-> For formal proofs see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), for the `v6.0.0` Omni-Artifact Architecture see [docs/V6_OMNI_ARCHITECTURE.md](docs/V6_OMNI_ARCHITECTURE.md), for `v4.0.0` see [docs/V4_ARCHITECTURE_GUIDE.md](docs/V4_ARCHITECTURE_GUIDE.md), and for the `v2.0.0` operator reference see [docs/V2_PLATFORM_GUIDE.md](docs/V2_PLATFORM_GUIDE.md).
+> For the `v7.0.0` 5-Primitive Universal Decomposition Engine see [docs/V7_FIVE_PRIMITIVES.md](docs/V7_FIVE_PRIMITIVES.md), for formal proofs see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), for `v6.0.0` Omni-Artifact Architecture see [docs/V6_OMNI_ARCHITECTURE.md](docs/V6_OMNI_ARCHITECTURE.md), for `v4.0.0` see [docs/V4_ARCHITECTURE_GUIDE.md](docs/V4_ARCHITECTURE_GUIDE.md), and for the `v2.0.0` operator reference see [docs/V2_PLATFORM_GUIDE.md](docs/V2_PLATFORM_GUIDE.md).
 
 ```mermaid
 flowchart TD
@@ -190,9 +190,13 @@ python entrypoint.py export-all ./envelope.json --out-dir ./exchange_bundle
 python entrypoint.py otel-export ./envelope.json --out ./trace.otlp.json
 python entrypoint.py sarif-diff ./baseline.sarif ./candidate.sarif --out ./sarif_diff.json
 
-# v6.3.0 Omni-Artifact zero-config deep router (files, dirs, IaC/CI-CD, AI/ML models, Smart Contracts/EVM, Email/Phishing, URLs, domains, IPs), cross-OS setup-tools, PCVs & diff
+# v7.0.0 5-Primitive Universal Decomposition Engine (containers, declarative TOML text/markup/logs, live refs, forensic binaries, unknown blobs) + cross-OS setup-tools
 python entrypoint.py setup-tools --check
-python entrypoint.py auto-deep ./any_artifact_or_dir --budget-s 15 --sign-pack
+python entrypoint.py auto-deep ./any_artifact_or_ref --budget-s 15 --sign-pack
+python entrypoint.py unpack-deep ./app.asar
+python entrypoint.py decl-scan ./capture.har
+python entrypoint.py resolve-ref pkg:pypi/reqeusts@2.31.0
+python entrypoint.py forensic-scan ./NTUSER.DAT
 python entrypoint.py iac-scan ./Dockerfile
 python entrypoint.py ml-scan ./model.pt
 python entrypoint.py evm-scan ./Vault.sol
@@ -333,10 +337,10 @@ Every change is gated on **0 Kendall price/latency inversions** and full isolate
 # Audit empirical cost model (must report price_vs_latency_inversions == 0)
 python cost_model.py
 
-# Run full verification suite (93/93 checks, LPT-scheduled + AST import-closure SHA-256 cached; or --xdist via suite_xdist_plugin.py)
+# Run full verification suite (94/94 checks, LPT-scheduled + AST import-closure SHA-256 cached; or --xdist via suite_xdist_plugin.py)
 python run_suite.py --workers 8
 
-# Run standalone parallel CI runner (isolated per-check temp ledger/state + GITHUB_STEP_SUMMARY)
+# Run standalone parallel CI runner (57 isolated checks + GITHUB_STEP_SUMMARY)
 python ci_runner.py
 ```
 

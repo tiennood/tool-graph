@@ -1186,6 +1186,26 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(setup_tools.main(rest))
 
+    if cmd == "unpack-deep":
+        import primitive_recursive_unpacker  # noqa: PLC0415
+
+        return int(primitive_recursive_unpacker.main(rest))
+
+    if cmd == "decl-scan":
+        import primitive_declarative_text  # noqa: PLC0415
+
+        return int(primitive_declarative_text.main(rest))
+
+    if cmd == "resolve-ref":
+        import primitive_live_resolver  # noqa: PLC0415
+
+        return int(primitive_live_resolver.main(rest))
+
+    if cmd == "forensic-scan":
+        import primitive_forensic_binary  # noqa: PLC0415
+
+        return int(primitive_forensic_binary.main(rest))
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 
