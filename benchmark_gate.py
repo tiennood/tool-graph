@@ -44,7 +44,7 @@ _SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("github_pat", re.compile(r"\b(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20,})\b")),
     ("slack_token", re.compile(r"\bxox[baprs]-[0-9A-Za-z-]{10,}\b")),
 )
-_EXCLUDED_DIRS = frozenset({".git", "vendor", ".rewb_state", "__pycache__", ".hypothesis", "_twins", "data"})
+_EXCLUDED_DIRS = frozenset({".git", "vendor", ".rewb_state", "__pycache__", ".hypothesis", "_twins", "data", "build", "dist"})
 _TEXT_EXTS = frozenset({".py", ".toml", ".md", ".yml", ".yaml", ".json", ".jsonl", ".txt"})
 
 
@@ -115,7 +115,8 @@ def check_cost_gate() -> dict[str, Any]:
     inversions = int(report.get("inversions", 0))
     tools = int(report.get("tools", 0))
     unpriceable = list(report.get("unpriceable") or [])
-    unexpected_unpriceable = [t for t in unpriceable if t != "binwalk_extract"]
+    registered = set(_P.REG.nodes)
+    unexpected_unpriceable = [t for t in unpriceable if t in registered and t != "binwalk_extract"]
     passed = tools > 0 and inversions == 0 and not unexpected_unpriceable
     return {
         "passed": passed,

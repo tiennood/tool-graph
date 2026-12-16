@@ -584,9 +584,9 @@ def serve_mcp() -> None:
 # --------------------------------------------------------------------------- #
 
 
-def main(argv: list[str]) -> int:
+def main(argv: list[str] | None = None) -> int:
     _silence_libraries()
-    args = list(argv)
+    args = list(sys.argv[1:] if argv is None else argv)
     if "--mcp" in args:
         serve_mcp()
         return 0

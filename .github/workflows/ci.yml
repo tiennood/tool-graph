@@ -55,6 +55,32 @@ jobs:
       - name: Run unified zero-drift regression gate
         run: python benchmark_gate.py
 
+      - name: Verify non-editable wheel install and CLI smoke
+        run: |
+          python -c "
+          import os, subprocess, sys, tempfile, venv
+          from pathlib import Path
+
+          repo = Path.cwd()
+          with tempfile.TemporaryDirectory(prefix='tg_wheel_') as tmp:
+              vdir = Path(tmp) / 'venv'
+              venv.create(vdir, with_pip=True)
+              bindir = vdir / ('Scripts' if os.name == 'nt' else 'bin')
+              vpy = bindir / ('python.exe' if os.name == 'nt' else 'python')
+              cli = bindir / ('tool-graph.exe' if os.name == 'nt' else 'tool-graph')
+              subprocess.run([str(vpy), '-m', 'pip', 'install', '-q', str(repo)], check=True)
+              for cmd in (
+                  ['email-scan', '--self-check', '--compact'],
+                  ['ml-scan', '--self-check', '--compact'],
+                  ['evm-scan', '--self-check', '--compact'],
+                  ['iac-scan', '--self-check', '--compact'],
+                  ['web-scan', '--self-check', '--compact'],
+                  ['net-recon', '--self-check', '--compact'],
+                  ['auto-deep', 'https://xn--pple-43d.com/login', '--compact'],
+              ):
+                  subprocess.run([str(cli), *cmd], cwd=tmp, check=True)
+          "
+
       - name: Run isolated verification checks
         run: |
           python -c "

@@ -1,0 +1,20 @@
+"""setup.py -- dynamic flat-layout py_modules discovery for wheel & editable installs."""
+
+from pathlib import Path
+
+from setuptools import setup
+
+_HERE = Path(__file__).resolve().parent
+_EXCLUDE_PREFIXES = ("verify_", "bench_", "elite_", "_")
+_EXCLUDE_SUFFIXES = ("_probe.py",)
+_EXCLUDE_NAMES = {"setup.py", "gen_domains.py"}
+
+py_modules = sorted(
+    p.stem
+    for p in _HERE.glob("*.py")
+    if not p.name.startswith(_EXCLUDE_PREFIXES)
+    and not p.name.endswith(_EXCLUDE_SUFFIXES)
+    and p.name not in _EXCLUDE_NAMES
+)
+
+setup(py_modules=py_modules)
