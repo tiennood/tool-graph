@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **321** top-level `.py` modules · **1452** local import edges · **61** CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **323** top-level `.py` modules · **1463** local import edges · **62** CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Derived from Real AST Imports)
 
@@ -31,7 +31,7 @@ flowchart TD
 |---|---:|---|---|
 | `typed_graph.py` | 129 | `L1_Core_Planner` | Product lattice (`Type x Domain`), memoized `is_subtype`/`supertypes` |
 | `tools_re.py` | 102 | `L1_Core_Planner` | Tool registry (`@REG.tool`, `TOOL_P90` empirical pricing) |
-| `models.py` | 98 | `L1_Core_Planner` | Pydantic schemas, `normalize_finding()`, `strip_host_path()`, 4-key envelope |
+| `models.py` | 99 | `L1_Core_Planner` | Pydantic schemas, `normalize_finding()`, `strip_host_path()`, 4-key envelope |
 | `consumers.py` | 76 | `L1_Core_Planner` | Downstream verdict & consumer contracts |
 | `planner_runtime.py` | 69 | `L1_Core_Planner` | 64-bit Steiner/RPG hypergraph planner (`plan`, `_rpg`) |
 | `cost_model.py` | 48 | `L1_Core_Planner` | Zero-weight `log2(1 + empirical_p90)` costing + Kendall audit |
@@ -40,9 +40,9 @@ flowchart TD
 | `convergent_apk_fusion.py` | 30 | `L4_Fusion_Z3` | Multi-branch Boolean MITRE ATT&CK kill-chain fusion |
 | `router.py` | 27 | `L1_Core_Planner` | Core hypergraph routing & guard checks |
 | `verdict.py` | 27 | `L1_Core_Planner` | Deterministic count-based verdict engine (`high>=1 -> block`, `med>=2 -> warn`) |
+| `warm_daemon.py` | 20 | `L0_Entrypoints` | Core subsystem |
 | `ed25519_signer.py` | 19 | `L5_Exporters_Enforce` | Ed25519 DSSE signing for audit packs & proof-carrying verdicts |
 | `hashing.py` | 19 | `L1_Core_Planner` | Core subsystem |
-| `warm_daemon.py` | 19 | `L0_Entrypoints` | Core subsystem |
 | `latency_ledger.py` | 16 | `L6_Aux` | Core subsystem |
 
 ## 3. Hidden Architectural Issues Detected by AST Audit
@@ -57,12 +57,12 @@ These cycles currently survive only via **lazy in-function imports** (`# noqa: P
 1. **Cycle (2 modules)**: `yara_builtin_rules`, `yara_rule_compiler_cache`
 2. **Cycle (10 modules)**: `advanced_planner`, `cold_probe`, `compiled_hypergraph`, `cost_model`, `online_adaptation`, `planner_runtime`, `plugin_loader`, `retrieval_scaling`, `router`, `runtime_healing`
 3. **Cycle (2 modules)**: `bitmask_fusion_engine`, `convergent_apk_fusion`
-4. **Cycle (11 modules)**: `benchmark_gate`, `community_health_audit`, `deep_budget_orchestrator`, `enforcement_adapters`, `entrypoint`, `mcp_server_stdio`, `streaming_pipeline`, `universal_artifact_router`, `verify_schema_contract`, `warm_daemon`, `watch_daemon`
+4. **Cycle (12 modules)**: `benchmark_gate`, `community_health_audit`, `datalog_poc_reasoner`, `deep_budget_orchestrator`, `enforcement_adapters`, `entrypoint`, `mcp_server_stdio`, `streaming_pipeline`, `universal_artifact_router`, `verify_schema_contract`, `warm_daemon`, `watch_daemon`
 
 ### C. Zero-Indegree Scratch / Orphan Scripts (4)
 Unreferenced by any production module (candidates for archival/cleanup in `v8.0`):
 - `bench_heuristic`, `diag_androguard`, `measure_unseen`, `mime_spine`
 
-### D. Verification Coverage Split (`61` CI vs `38` Local-Only)
-- **`ci_runner.py` (`61` checks)**: Runs on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
+### D. Verification Coverage Split (`62` CI vs `38` Local-Only)
+- **`ci_runner.py` (`62` checks)**: Runs on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
 - **Local-only `verify_*.py` (`38` scripts)**: Legacy/hardware-dependent checks (e.g. Ghidra/WSL/local fixtures) run via `run_suite.py` but excluded from clean-machine CI.

@@ -89,6 +89,7 @@ CI_CHECKS: list[str] = [
     "verify_enforcement_adapters.py",
     "verify_perf_v73.py",
     "verify_v74_ecosystem.py",
+    "verify_datalog_poc.py",
 ]
 
 

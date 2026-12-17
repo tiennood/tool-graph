@@ -1,7 +1,7 @@
 """mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
-`stdin`/`stdout`, exposing 31 native `tool-graph` analysis, attribution,
+`stdin`/`stdout`, exposing 32 native `tool-graph` analysis, attribution,
 policy-SMT, formal-verification, topology, deep-core, PCV, Layers 10-15,
 Web/URL/Network reconnaissance, IaC/CI-CD, AI/ML model, Smart Contract/EVM,
 Email/Phishing Forensics, and Omni Auto-Deep tools:
@@ -489,6 +489,30 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "rewb_datalog_poc",
+        "description": "Multi-hop Z3 Datalog proof-chain reasoner, root-cause dominator cut solver, and non-destructive Python PoC regression verifier generator.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "target": {"type": "string", "description": "Target artifact path on disk to reason over and generate PoC verifiers."},
+                "path": {"type": "string", "description": "Optional alias for target artifact path on disk."},
+                "report": {"type": "object", "description": "Optional pre-computed scan or relational fact report dict (alternative to target)."},
+                "budget_s": {"type": "number", "minimum": 0.1, "default": 15, "description": "Analysis budget in seconds."},
+                "profile": {
+                    "type": "string",
+                    "enum": ["balanced", "strict", "malware-only"],
+                    "default": "balanced",
+                    "description": "Verdict policy profile.",
+                },
+                "write_dir": {
+                    "type": "string",
+                    "description": "Optional directory to write proof_trace.json, reproducer_<idx>.py, and domain_companion files.",
+                },
+            },
+            "additionalProperties": False,
+        },
+    },
 ]
 
 _TOOL_NAMES: frozenset[str] = frozenset(t["name"] for t in TOOL_DEFINITIONS)
@@ -862,6 +886,35 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
         return email_phishing_forensics.analyze_email_artifact(path)
 
+    if name == "rewb_datalog_poc":
+        report_arg = args.get("report")
+        target_arg = args.get("target") or args.get("path")
+        if report_arg is not None:
+            if not isinstance(report_arg, dict):
+                raise ValueError("rewb_datalog_poc 'report' must be an object when provided")
+            subject: str | dict[str, Any] = report_arg
+        elif isinstance(target_arg, str) and target_arg.strip():
+            subject = target_arg.strip()
+        else:
+            raise ValueError("rewb_datalog_poc requires non-empty string 'target' (or 'path') or object 'report'")
+        budget_s = float(args.get("budget_s", 15.0))
+        if budget_s <= 0:
+            raise ValueError("rewb_datalog_poc 'budget_s' must be > 0")
+        profile = str(args.get("profile", "balanced"))
+        write_dir = args.get("write_dir")
+        if write_dir is not None and (not isinstance(write_dir, str) or not write_dir.strip()):
+            raise ValueError("rewb_datalog_poc 'write_dir' must be a non-empty string when provided")
+        import datalog_poc_reasoner  # noqa: PLC0415
+
+        poc_out = datalog_poc_reasoner.reason_and_generate_poc(
+            subject,
+            budget_s=budget_s,
+            profile=profile,
+        )
+        if isinstance(write_dir, str) and write_dir.strip():
+            poc_out["written_bundle"] = datalog_poc_reasoner.write_poc_bundle(poc_out, write_dir.strip())
+        return poc_out
+
     raise KeyError(name)
 
 
@@ -961,8 +1014,8 @@ def _run_self_check() -> int:
     if not ping_resp or ping_resp.get("result") != {}:
         raise AssertionError(f"bad ping response: {ping_resp}")
     list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    if not list_resp or len(list_resp["result"]["tools"]) != 31:
-        raise AssertionError(f"expected 31 tools, got: {list_resp}")
+    if not list_resp or len(list_resp["result"]["tools"]) != 32:
+        raise AssertionError(f"expected 32 tools, got: {list_resp}")
 
     sample_env = {
         "verdict": {"decision": "block", "reasons": ["pe.injection"]},
@@ -1089,6 +1142,31 @@ def _run_self_check() -> int:
     )
     if not email_resp or email_resp["result"]["isError"] is not False:
         raise AssertionError(f"rewb_email_scan failed: {email_resp}")
+    poc_resp = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 59,
+            "method": "tools/call",
+            "params": {
+                "name": "rewb_datalog_poc",
+                "arguments": {
+                    "report": {
+                        "root_entity": "outer.zip",
+                        "contains": [["outer.zip", "app.apk"], ["app.apk", "evil.so"]],
+                        "finding_on": [["evil.so", "elf.rwx_segment", "high", "native_elf"]],
+                    },
+                    "profile": "balanced",
+                },
+            },
+        }
+    )
+    if (
+        not poc_resp
+        or poc_resp["result"]["isError"] is not False
+        or poc_resp["result"]["structuredContent"].get("engine") != "z3-datalog"
+        or poc_resp["result"]["structuredContent"].get("parity_verified") is not True
+    ):
+        raise AssertionError(f"rewb_datalog_poc failed: {poc_resp}")
 
     bad_method = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 6, "method": "unknown/method"})
     if not bad_method or bad_method["error"]["code"] != ERR_METHOD_NOT_FOUND:

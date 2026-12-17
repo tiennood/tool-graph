@@ -1,7 +1,8 @@
 """granian_server.py -- Rust-backed ASGI server (Granian) exposing all tool-graph HTTP routes.
 
-Preserves the 6 ultra-fast lock-free direct ASGI routes (`/health`, `/auto-deep`,
-`/v1/k8s/validate`, `/v1/proxy/scan`, `/v1/capture/triage`, `/v1/edr/event`) and
+Preserves the 7 ultra-fast lock-free direct ASGI routes (`/health`, `/auto-deep`,
+`/v1/k8s/validate`, `/v1/proxy/scan`, `/v1/capture/triage`, `/v1/edr/event`,
+`/v1/reason/poc`) and
 dispatches all remaining ``warm_daemon.py`` routes with identical 256-bit Bearer
 token auth (``secrets.compare_digest`` via ``REWB_DAEMON_TOKEN``) and graceful
 fallback to ``warm_daemon.serve()`` if ``granian`` is absent.
@@ -285,6 +286,10 @@ def _post_edr_event(body: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _post_reason_poc(body: dict[str, Any]) -> dict[str, Any]:
+    return warm_daemon._dispatch_reason_poc(body)
+
+
 def _post_diff(body: dict[str, Any]) -> dict[str, Any]:
     import supply_chain_diff  # noqa: PLC0415
 
@@ -494,12 +499,13 @@ def _post_k8s_admission(body: dict[str, Any]) -> dict[str, Any]:
 
 
 _POST_HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
-    # 5 ultra-fast lock-free direct ASGI POST routes (+ GET /health = 6 fast-path routes)
+    # 6 ultra-fast lock-free direct ASGI POST routes (+ GET /health = 7 fast-path routes)
     "/auto-deep": _post_auto_deep,
     "/v1/k8s/validate": _post_k8s_validate,
     "/v1/proxy/scan": _post_proxy_scan,
     "/v1/capture/triage": _post_capture_triage,
     "/v1/edr/event": _post_edr_event,
+    "/v1/reason/poc": _post_reason_poc,
     # Extended warm_daemon POST routes
     "/scan": warm_daemon._dispatch_scan,
     "/scan_batch": warm_daemon._dispatch_scan_batch,
@@ -739,10 +745,30 @@ def _self_check() -> int:
                 s_iac, r_iac = await _call_asgi("POST", "/iac-scan", body={"path": str(iac_file)}, token=tok)
                 s_evm, r_evm = await _call_asgi("POST", "/evm-scan", body={"path": str(evm_file)}, token=tok)
                 s_eml, r_eml = await _call_asgi("POST", "/email-scan", body={"path": str(eml_file)}, token=tok)
+                s_poc_400, _ = await _call_asgi("POST", "/v1/reason/poc", body={}, token=tok)
+                s_poc_t, r_poc_t = await _call_asgi(
+                    "POST",
+                    "/v1/reason/poc",
+                    body={"target": str(evm_file), "budget_s": 10.0, "profile": "balanced"},
+                    token=tok,
+                )
+                s_poc_r, r_poc_r = await _call_asgi(
+                    "POST",
+                    "/v1/reason/poc",
+                    body={
+                        "report": {
+                            "root_entity": "outer.zip",
+                            "contains": [["outer.zip", "evil.so"]],
+                            "finding_on": [["evil.so", "elf.hook", "high", "binary"]],
+                        }
+                    },
+                    token=tok,
+                )
                 a_ok, a_bad = (r_ok.get("response") or {}).get("allowed"), (r_bad.get("response") or {}).get("allowed")
                 ok = (
                     (s401, s401_bad, s200, s_status, s404, s_oa, sk_ok, sk_bad, s_iac, s_evm, s_eml)
                     == (401, 401, 200, 200, 404, 200, 200, 200, 200, 200, 200)
+                    and (s_poc_400, s_poc_t, s_poc_r) == (400, 200, 200)
                     and health.get("ok") is True
                     and status_body.get("running") is True
                     and isinstance(oa, dict)
@@ -752,6 +778,10 @@ def _self_check() -> int:
                     and isinstance(r_iac, dict)
                     and isinstance(r_evm, dict)
                     and isinstance(r_eml, dict)
+                    and isinstance(r_poc_t, dict)
+                    and r_poc_t.get("engine") == "z3-datalog"
+                    and isinstance(r_poc_r, dict)
+                    and r_poc_r.get("engine") == "z3-datalog"
                 )
                 return {
                     "ok": ok,
@@ -768,6 +798,9 @@ def _self_check() -> int:
                     "iac_scan_200": s_iac,
                     "evm_scan_200": s_evm,
                     "email_scan_200": s_eml,
+                    "reason_poc_400": s_poc_400,
+                    "reason_poc_200": s_poc_t,
+                    "reason_poc_report_200": s_poc_r,
                 }
 
             report = asyncio.run(_run())

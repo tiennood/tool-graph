@@ -1211,6 +1211,63 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(primitive_forensic_binary.main(rest))
 
+    if cmd == "gen-poc":
+        import argparse  # noqa: PLC0415
+
+        import datalog_poc_reasoner  # noqa: PLC0415
+        import models as _models  # noqa: PLC0415
+
+        gp = argparse.ArgumentParser(
+            prog="entrypoint.py gen-poc",
+            description="Unified Z3 Datalog multi-hop proof reasoner & non-destructive PoC generator.",
+        )
+        gp.add_argument("target", nargs="?", help="Target artifact path to analyze.")
+        gp.add_argument(
+            "--profile",
+            choices=sorted(_models.POLICY_PROFILES),
+            default="balanced",
+            help="Policy profile (balanced, strict, malware-only).",
+        )
+        gp.add_argument(
+            "--budget-s",
+            "--budget",
+            dest="budget_s",
+            type=float,
+            default=15.0,
+            help="Scan budget in seconds.",
+        )
+        gp.add_argument(
+            "--write-dir",
+            dest="write_dir",
+            default=None,
+            help="Optional directory to write proof_trace.json, reproducer_<idx>.py, and domain_companion files.",
+        )
+        gp.add_argument("--json", dest="as_json", action="store_true", help="Emit JSON report to stdout.")
+        gp.add_argument("--compact", action="store_true", help="Emit compact single-line JSON.")
+        gp.add_argument("--self-check", dest="self_check", action="store_true", help="Run built-in Z3 Datalog & PoC self-check.")
+        gp_opts = gp.parse_args(rest)
+        if gp_opts.self_check:
+            sc_args = ["--self-check"] + (["--compact"] if (gp_opts.compact or gp_opts.as_json) else [])
+            return int(datalog_poc_reasoner.main(sc_args))
+        if not gp_opts.target:
+            sys.stderr.write(
+                "gen-poc: usage: gen-poc <target> [--profile balanced] [--budget-s 15] [--write-dir <dir>] [--json]\n"
+            )
+            return 64
+        poc_res = datalog_poc_reasoner.reason_and_generate_poc(
+            gp_opts.target,
+            budget_s=float(gp_opts.budget_s),
+            profile=str(gp_opts.profile),
+        )
+        if gp_opts.write_dir:
+            poc_res["written_bundle"] = datalog_poc_reasoner.write_poc_bundle(poc_res, gp_opts.write_dir)
+        if gp_opts.compact or gp_opts.as_json:
+            sys.stdout.write(_fast_dumps(poc_res) + "\n")
+        else:
+            sys.stdout.write(json.dumps(poc_res, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+        return 0
+
     if cmd == "tlog-append":
         import evidence_transparency_log  # noqa: PLC0415
 

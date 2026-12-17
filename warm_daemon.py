@@ -332,6 +332,41 @@ def _dispatch_scan_batch(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _dispatch_reason_poc(payload: dict[str, Any]) -> dict[str, Any]:
+    import datalog_poc_reasoner as dpr  # noqa: PLC0415
+
+    raw_report = payload.get("report")
+    if not isinstance(raw_report, dict):
+        for alt in ("envelope", "result"):
+            if isinstance(payload.get(alt), dict):
+                raw_report = payload[alt]
+                break
+    raw_target = payload.get("target") if payload.get("target") is not None else payload.get("path")
+    if isinstance(raw_report, dict):
+        target_or_report: str | dict[str, Any] = raw_report
+    elif isinstance(raw_target, str) and raw_target.strip():
+        target_or_report = raw_target.strip()
+    else:
+        raise ValueError("missing required non-empty 'target' string or 'report' object")
+
+    raw_budget = payload.get("budget_s", 15.0)
+    budget_s = float(15.0 if raw_budget is None else raw_budget)
+    if not math.isfinite(budget_s) or budget_s <= 0.0:
+        raise ValueError("budget_s must be a positive finite number")
+    raw_profile = payload.get("profile", "balanced")
+    if raw_profile is not None and not isinstance(raw_profile, str):
+        raise ValueError("profile must be a string")
+    profile = (raw_profile or "balanced").strip() or "balanced"
+    try:
+        return dpr.reason_and_generate_poc(
+            target_or_report,
+            budget_s=budget_s,
+            profile=profile,
+        )
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(dpr._scrub_text_pii(str(exc))) from exc
+
+
 class _WarmDaemonHandler(BaseHTTPRequestHandler):
     server: WarmDaemonServer
     protocol_version = "HTTP/1.1"
@@ -1165,6 +1200,14 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                 )
                 self._send_json(200, out)
             except (TypeError, ValueError) as exc:
+                self._send_json(400, {"error": str(exc)})
+            except Exception as exc:  # noqa: BLE001
+                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
+            return
+        if self.path.partition("?")[0] == "/v1/reason/poc":
+            try:
+                self._send_json(200, _dispatch_reason_poc(body))
+            except (TypeError, ValueError, FileNotFoundError) as exc:
                 self._send_json(400, {"error": str(exc)})
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
