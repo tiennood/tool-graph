@@ -1629,22 +1629,23 @@ def auto_deep_scan(
             )
             all_findings.extend(f_sa)
 
-        sub_timeout = max(2.0, min(float(budget_s) * 0.5, 15.0))
-        scanners_invoked.extend(["opengrep_ast_scanner", "gitleaks_secret_scanner"])
-        _, f_og = _run_branch(
-            "opengrep_ast_scanner",
-            lambda: opengrep_ast_scanner.scan_opengrep_ast(target, timeout_s=sub_timeout),
-            target,
-            telemetry,
-        )
-        all_findings.extend(f_og)
-        _, f_gl = _run_branch(
-            "gitleaks_secret_scanner",
-            lambda: gitleaks_secret_scanner.scan_gitleaks(target, timeout_s=sub_timeout),
-            target,
-            telemetry,
-        )
-        all_findings.extend(f_gl)
+        if _reentry_depth == 0:
+            sub_timeout = max(2.0, min(float(budget_s) * 0.5, 15.0))
+            scanners_invoked.extend(["opengrep_ast_scanner", "gitleaks_secret_scanner"])
+            _, f_og = _run_branch(
+                "opengrep_ast_scanner",
+                lambda: opengrep_ast_scanner.scan_opengrep_ast(target, timeout_s=sub_timeout),
+                target,
+                telemetry,
+            )
+            all_findings.extend(f_og)
+            _, f_gl = _run_branch(
+                "gitleaks_secret_scanner",
+                lambda: gitleaks_secret_scanner.scan_gitleaks(target, timeout_s=sub_timeout),
+                target,
+                telemetry,
+            )
+            all_findings.extend(f_gl)
 
     else:
         # Primitive 5: Universal Unknown-Blob Fallback (magic/Magika + entropy + YARA-X + IOC/carver).
@@ -1659,13 +1660,21 @@ def auto_deep_scan(
             "elapsed_ms": round((time.perf_counter() - t_fb) * 1000.0, 3),
             "finding_count": 0,
         })
-        _, f_list = _run_branch(
-            "deep_budget_orchestrator",
-            lambda: deep_budget_orchestrator.run_deep_scan(target, budget_s=budget_s),
-            target,
-            telemetry,
+        # For re-entered unknown child blobs (e.g. plain README/good.txt inside archives),
+        # only escalate to heavy deep_budget_orchestrator when high-entropy or containing binary magic.
+        needs_deep = (
+            _reentry_depth == 0
+            or float(fallback_summary.get("entropy_bits") or 0.0) >= 6.8
+            or bool(fallback_summary.get("embedded_magics"))
         )
-        all_findings.extend(f_list)
+        if needs_deep:
+            _, f_list = _run_branch(
+                "deep_budget_orchestrator",
+                lambda: deep_budget_orchestrator.run_deep_scan(target, budget_s=budget_s),
+                target,
+                telemetry,
+            )
+            all_findings.extend(f_list)
 
     # Secondary polyglot fan-out: inspect EOF-appended archive overlays on non-zip primary formats.
     if route_family != "recursive_container" and _reentry_depth < _MAX_REENTRY_DEPTH:
@@ -1697,6 +1706,8 @@ def auto_deep_scan(
         t_fxp = time.perf_counter()
 
         def _scan_fixpoint_child(child_target: str | Path, child_kind: str) -> list[dict[str, Any]]:
+            if child_kind != "live_ref" and Path(str(child_target)).name.lower() in _REENTRY_SKIP_NAMES:
+                return []
             sub_res = auto_deep_scan(
                 child_target,
                 budget_s=max(1.5, min(float(budget_s) * 0.4, 8.0)),
