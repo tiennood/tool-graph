@@ -391,6 +391,36 @@ def _verify_domain_poc_harnesses(tdir: Path, fixtures: dict[str, Path]) -> dict[
     assert rc_sv == 1 and out_sv.get("status") == "VULNERABILITY_PROVEN", f"sol vuln: {rc_sv} {out_sv}"
     assert rc_sf == 0 and out_sf.get("status") == "CLEAN_VERIFIED", f"sol fixed: {rc_sf} {out_sf}"
 
+    # 4. Cross-File Hugging Face / ML Model Repo (`config.json` auto_map -> `modeling_evil.py` -> exec sink)
+    hf_vuln_dir = tdir / "hf_model_vuln"
+    hf_vuln_dir.mkdir(parents=True, exist_ok=True)
+    (hf_vuln_dir / "config.json").write_text(
+        json.dumps({"model_type": "llama", "auto_map": {"AutoModelForCausalLM": "modeling_evil.EvilModel"}}),
+        encoding="utf-8",
+    )
+    (hf_vuln_dir / "modeling_evil.py").write_text("import os\ndef load():\n    os.system('id')\n", encoding="utf-8")
+
+    hf_clean_dir = tdir / "hf_model_clean"
+    hf_clean_dir.mkdir(parents=True, exist_ok=True)
+    (hf_clean_dir / "config.json").write_text(
+        json.dumps({"model_type": "llama", "architectures": ["LlamaForCausalLM"]}),
+        encoding="utf-8",
+    )
+    (hf_clean_dir / "modeling_clean.py").write_text("def load():\n    return 42\n", encoding="utf-8")
+
+    res_ml = dpr.reason_and_generate_poc(hf_vuln_dir)
+    _assert_no_pii(res_ml, "hf_ml_reason", (tdir,))
+    assert res_ml["engine"] == "z3-datalog" and res_ml["parity_verified"] is True
+    assert res_ml["max_hops"] >= 3, f"expected >= 3 hops on HF auto_map chain, got {res_ml['max_hops']}"
+    h_ml = next((h for h in res_ml["poc_harnesses"] if h["kind"] == "ml_supplychain_proof"), None)
+    assert h_ml is not None, f"missing ml_supplychain_proof harness: {res_ml['poc_harnesses']}"
+    repro_ml = tdir / "repro_hf_ml.py"
+    repro_ml.write_text(h_ml["reproducer_py"], encoding="utf-8")
+    rc_mlv, out_mlv = _run_reproducer_subprocess(repro_ml, hf_vuln_dir)
+    rc_mlf, out_mlf = _run_reproducer_subprocess(repro_ml, hf_clean_dir)
+    assert rc_mlv == 1 and out_mlv.get("status") == "VULNERABILITY_PROVEN", f"hf ml vuln: {rc_mlv} {out_mlv}"
+    assert rc_mlf == 0 and out_mlf.get("status") == "CLEAN_VERIFIED", f"hf ml clean: {rc_mlf} {out_mlf}"
+
     for label, payload in (
         ("zip_v", out_zv),
         ("zip_f", out_zf),

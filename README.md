@@ -111,27 +111,27 @@ python sarif_stix_exporter.py scan.json --sarif results.sarif
 Drop into any GitHub Actions workflow in one line to gate PRs and upload SARIF 2.1.0 to **Security → Code scanning**:
 
 ```yaml
-- uses: tiennood/tool-graph@v7.5.3
+- uses: tiennood/tool-graph@v7.6.0
   with:
     target: ./dist
     profile: malware-only
     upload-sarif: "true"
 ```
 
-### Real-World External Corpus Evaluation (`v7.5.3`, 52 SHA-256-Unique Samples)
+### Real-World External Corpus Evaluation (`v7.6.0`, 52 SHA-256-Unique Samples)
 
 Measured offline via `python corpus_eval.py` against 52 non-duplicate public samples (`0` cross-bucket SHA-256 duplicates, `0` errors) from PyPI, Debian, F-Droid, OpenZeppelin, SmartBugs/SWC-Registry, Apache SpamAssassin, HuggingFace, W3C/Mozilla, Google Plaso, Corkami, Snyk ZipSlip/TarSlip, and PayloadsAllTheThings:
 
 | Primitive / Surface | N | TP | FP | TN | FN | Precision | Recall | F1 | p50 | p90 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| P1 Recursive Unpacker | 12 | 6 | 1 | 5 | 0 | `0.857` | `1.000` | `0.923` | `20 ms` | `524 ms` |
-| P2 Declarative / IaC | 14 | 7 | 2 | 5 | 0 | `0.778` | `1.000` | `0.875` | `9 ms` | `14 ms` |
-| P3 Solidity / Email / ML | 14 | 7 | 0 | 7 | 0 | `1.000` | `1.000` | `1.000` | `8 ms` | `13 ms` |
-| P4/P5 Binary / PDF / Regf | 12 | 6 | 0 | 6 | 0 | `1.000` | `1.000` | `1.000` | `22 ms` | `1.52 s` |
-| **OVERALL (`balanced`, `v7.5.3`)** | **52** | **26** | **3** | **23** | **0** | **`0.897`** | **`1.000`** | **`0.946`** | **`11 ms`** | **`524 ms`** |
-| **MALWARE-ONLY (`--profile malware-only`)** | **52** | **23** | **0** | **26** | **3** | **`1.000`** | **`0.885`** | **`0.939`** | **`11 ms`** | **`524 ms`** |
+| P1 Recursive Unpacker | 12 | 6 | 1 | 5 | 0 | `0.857` | `1.000` | `0.923` | `16 ms` | `5.94 s` |
+| P2 Declarative / IaC | 14 | 7 | 0 | 7 | 0 | `1.000` | `1.000` | `1.000` | `12 ms` | `24 ms` |
+| P3 Solidity / Email / ML | 14 | 7 | 0 | 7 | 0 | `1.000` | `1.000` | `1.000` | `10 ms` | `12 ms` |
+| P4/P5 Binary / PDF / Regf | 12 | 6 | 0 | 6 | 0 | `1.000` | `1.000` | `1.000` | `23 ms` | `1.49 s` |
+| **OVERALL (`balanced`, `v7.6.0`)** | **52** | **26** | **1** | **25** | **0** | **`0.963`** | **`1.000`** | **`0.981`** | **`13 ms`** | **`1.29 s`** |
+| **MALWARE-ONLY (`--profile malware-only`)** | **52** | **26** | **0** | **26** | **0** | **`1.000`** | **`1.000`** | **`1.000`** | **`13 ms`** | **`1.29 s`** |
 
-*Note: **0 benign files blocked** (`3` `balanced` FPs are `warn`-only hardening advisories: root container user, unpinned GitHub Action tag, exported Android component; `--profile malware-only` achieves **`1.000` Precision / `0` FP**). Verified by **`8/8` `benchmark_gate.py` gates** and **`68/68` cross-OS CI checks** (`ubuntu-latest` + `windows-latest`, `FULL-ENV` & `CLEAN-ENV`).*
+*Note: **0 benign files blocked** (the single `balanced` FP is a `warn`-only Android hardening advisory; `--profile malware-only` achieves **`1.000` Precision, `1.000` Recall, `1.000` F1 — `0` FP, `0` FN**). Verified by **`8/8` `benchmark_gate.py` gates** (`129` `@REG.tool` nodes, `0` Kendall inversions) and **`69/69` cross-OS CI checks** (`ubuntu-latest` + `windows-latest`, `FULL-ENV` & `CLEAN-ENV`).*
 
 ### 3. Optional External Engines (`setup-tools`) & Portable Vendor Tools
 

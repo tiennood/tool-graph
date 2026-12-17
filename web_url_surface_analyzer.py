@@ -35,12 +35,17 @@ import shutil
 import socket
 import ssl
 import subprocess
+import tempfile
 import time
 import unicodedata
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import parse_qs, urlsplit
+
+import tools_re
+from models import Finding, FindingsDoc
+from typed_graph import REG, Domain
 
 SCHEMA_VERSION = "rewb.web_url_surface.v1"
 
@@ -855,6 +860,74 @@ def inspect_url(
     }
 
 
+_FILE_HTTP_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+_VALID_SEVERITIES = frozenset({"info", "low", "medium", "high"})
+
+
+def _extract_url_target(raw_input: str) -> str:
+    candidate = str(raw_input or "").strip()
+    if not candidate:
+        return "https://example.com"
+    p = Path(candidate)
+    try:
+        is_reg = p.is_file()
+    except OSError:
+        is_reg = False
+    if not is_reg:
+        return candidate
+    try:
+        with p.open("rb") as fh:
+            raw_head = fh.read(4096)
+    except OSError:
+        return "https://example.com"
+    text = raw_head.decode("utf-8", errors="ignore")
+    m = _FILE_HTTP_URL_RE.search(text)
+    if m:
+        cleaned = m.group(0).rstrip(".,;\"')>}]")
+        if cleaned:
+            return cleaned
+    if b"\x00" in raw_head:
+        return "https://example.com"
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if line and all(ch >= " " for ch in line):
+            return line
+    return "https://example.com"
+
+
+def _to_findings(raw_items: Any) -> list[Finding]:
+    out: list[Finding] = []
+    for item in raw_items or ():
+        if not isinstance(item, dict):
+            continue
+        rule = str(item.get("rule") or "web.unknown").strip() or "web.unknown"
+        raw_sev = str(item.get("severity") or "info").strip().lower()
+        sev = "high" if raw_sev == "critical" else (raw_sev if raw_sev in _VALID_SEVERITIES else "info")
+        msg = str(item.get("message") or "").strip() or f"{rule} matched"
+        raw_ev = item.get("evidence")
+        ev: dict[str, Any] = dict(raw_ev) if isinstance(raw_ev, dict) else {}
+        if item.get("mitre") and "mitre" not in ev:
+            ev["mitre"] = item["mitre"]
+        out.append(Finding(rule=rule, severity=sev, message=msg, evidence=ev))
+    return out
+
+
+@REG.tool
+def audit_web_url_surface(
+    f: Annotated[tools_re.ArtifactPath, Domain("urlhttp")],
+) -> Annotated[FindingsDoc, Domain("enrich:findings:web_surface")]:
+    """Offline lexical & structural URL/URI surface analyzer (`live_fetch=False`)."""
+    url_str = _extract_url_target(str(f))
+    try:
+        report = inspect_url(url_str, live_fetch=False)
+    except ValueError:
+        report = inspect_url("https://example.com", live_fetch=False)
+    return FindingsDoc(findings=_to_findings(report.get("findings")), authority="enrichment")
+
+
+tools_re.TOOL_P90["audit_web_url_surface"] = None
+
+
 def _self_check() -> dict[str, Any]:
     """Offline zero-network self-check covering lexical, HTTP/HTML/JS, TLS, tools, and determinism."""
     # 1. Phishing / homograph URLs (punycode, mixed-script Cyrillic+Latin, raw IPv4, @ userinfo, redirect/data URI)
@@ -949,6 +1022,23 @@ def _self_check() -> dict[str, Any]:
     )
     hidden_js_ok = any(f["rule"] == "web.crawl.hidden_js_endpoint" for f in r_js_ep["findings"])
 
+    with tempfile.TemporaryDirectory() as tmp_d:
+        url_file = Path(tmp_d) / "target.url"
+        url_file.write_text(f"URL={idn_url}\n", encoding="utf-8")
+        bin_file = Path(tmp_d) / "probe.bin"
+        bin_file.write_bytes(b"\x7fELF\x02\x01\x01\x00")
+        doc_file = audit_web_url_surface(tools_re.ArtifactPath(str(url_file)))
+        doc_bin = audit_web_url_surface(tools_re.ArtifactPath(str(bin_file)))
+        doc_raw = audit_web_url_surface(tools_re.ArtifactPath(idn_url))
+    reg_ok = (
+        "audit_web_url_surface" in REG.nodes
+        and "audit_web_url_surface" in tools_re.TOOL_P90
+        and getattr(doc_file, "authority", None) == "enrichment"
+        and any(f.rule == "web.url.phishing_or_homograph" for f in doc_file.findings)
+        and doc_bin.findings == []
+        and any(f.rule == "web.url.phishing_or_homograph" for f in doc_raw.findings)
+    )
+
     passed = all((
         phish_ok,
         idn_ok,
@@ -962,6 +1052,7 @@ def _self_check() -> dict[str, Any]:
         katana_offline_ok,
         ssrf_ok,
         hidden_js_ok,
+        reg_ok,
         not rep1["live_fetch"]["fetched"],
     ))
     return {

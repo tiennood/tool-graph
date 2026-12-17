@@ -21,19 +21,24 @@ import email.policy
 import json
 import re
 import sys
+import tempfile
 import time
 from collections.abc import Sequence
 from email.utils import parseaddr
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
+import tools_re
 import web_url_surface_analyzer
+from models import Finding, FindingsDoc
+from typed_graph import REG, Domain
 
 __all__ = [
     "SCHEMA_VERSION",
     "TOOL_NAME",
     "analyze_email_artifact",
     "analyze_email_bytes",
+    "audit_email_phishing",
     "classify_email_artifact",
     "main",
 ]
@@ -343,6 +348,38 @@ def analyze_email_artifact(path: str | Path) -> dict[str, Any]:
     return res
 
 
+_VALID_SEVERITIES = frozenset({"info", "low", "medium", "high"})
+
+
+def _to_findings(raw_items: Any) -> list[Finding]:
+    out: list[Finding] = []
+    for item in raw_items or ():
+        if not isinstance(item, dict):
+            continue
+        rule = str(item.get("rule") or "email.unknown").strip() or "email.unknown"
+        raw_sev = str(item.get("severity") or "info").strip().lower()
+        sev = "high" if raw_sev == "critical" else (raw_sev if raw_sev in _VALID_SEVERITIES else "info")
+        msg = str(item.get("message") or "").strip() or f"{rule} matched"
+        raw_ev = item.get("evidence")
+        ev: dict[str, Any] = dict(raw_ev) if isinstance(raw_ev, dict) else {}
+        if item.get("mitre") and "mitre" not in ev:
+            ev["mitre"] = item["mitre"]
+        out.append(Finding(rule=rule, severity=sev, message=msg, evidence=ev))
+    return out
+
+
+@REG.tool
+def audit_email_phishing(
+    f: Annotated[tools_re.ArtifactPath, Domain("eml")],
+) -> Annotated[FindingsDoc, Domain("findings:email_phishing")]:
+    """Offline static email & phishing forensics analyzer (`authority="format"`)."""
+    report = analyze_email_artifact(str(f))
+    return FindingsDoc(findings=_to_findings(report.get("findings")), authority="format")
+
+
+tools_re.TOOL_P90["audit_email_phishing"] = None
+
+
 def _run_self_check() -> dict[str, Any]:
     started = time.perf_counter()
 
@@ -424,6 +461,16 @@ def _run_self_check() -> dict[str, Any]:
     )
     r_inline = analyze_email_bytes(inline_upper_eml, kind="eml", artifact_name="inline.eml")
     assert any(f["rule"] == "email.body.phishing_link_or_homograph" for f in r_inline["findings"]), r_inline
+
+    assert "audit_email_phishing" in REG.nodes
+    assert "audit_email_phishing" in tools_re.TOOL_P90
+    with tempfile.TemporaryDirectory() as tmp_d:
+        p_eml = Path(tmp_d) / "phish.eml"
+        p_eml.write_bytes(phish_eml)
+        doc = audit_email_phishing(tools_re.ArtifactPath(str(p_eml)))
+        assert isinstance(doc, FindingsDoc) and getattr(doc, "authority", None) == "format"
+        assert sorted(f.rule for f in doc.findings) == expected_all_4
+        assert all(f.message and isinstance(f.evidence, dict) for f in doc.findings)
 
     payload = {
         "self_check": "PASS",

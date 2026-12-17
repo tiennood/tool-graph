@@ -23,20 +23,33 @@ import argparse
 import io
 import json
 import pickletools
+import posixpath
 import re
 import struct
 import sys
 import time
+import urllib.error
+import urllib.request
 import zipfile
-from collections.abc import Sequence
+import zlib
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+from urllib.parse import unquote, urlparse
+
+import tools_re
+from models import Finding, FindingsDoc, strip_host_path
+from typed_graph import REG, Domain
 
 __all__ = [
     "SCHEMA_VERSION",
     "TOOL_NAME",
+    "analyze_hf_model_repo",
+    "analyze_local_model_dir",
     "analyze_ml_model_artifact",
     "analyze_ml_model_bytes",
+    "audit_ml_supplychain",
     "classify_ml_model_artifact",
     "main",
 ]
@@ -118,6 +131,23 @@ def classify_ml_model_artifact(path: str | Path, *, data: bytes | None = None) -
         return "pickle"
     if suffix == ".bin" and head.startswith(b"PK\x03\x04"):
         return "pytorch_zip"
+    if suffix == ".jinja":
+        return "jinja_template"
+    name_low = p.name.lower()
+    if name_low == "tokenizer_config.json":
+        return "hf_tokenizer_config"
+    if name_low.endswith((".safetensors.index.json", ".bin.index.json")):
+        return "hf_weight_index"
+    if name_low == "config.json":
+        sample_raw = data[:65536] if data is not None else b""
+        if not sample_raw and p.is_file():
+            try:
+                sample_raw = p.read_bytes()[:65536]
+            except OSError:
+                sample_raw = b""
+        sample_txt = sample_raw.decode("utf-8", errors="ignore")
+        if any(k in sample_txt for k in ('"architectures"', '"model_type"', '"auto_map"')):
+            return "hf_config"
     return "not_ml_model"
 
 
@@ -327,20 +357,21 @@ def _analyze_gguf(data: bytes, safe_name: str) -> list[dict[str, Any]]:
     if not data.startswith(b"GGUF"):
         return []
     text = data[:_MAX_READ_BYTES].decode("latin-1", errors="ignore")
-    if "tokenizer.chat_template" in text:
-        idx = text.find("tokenizer.chat_template")
-        window = text[idx : idx + 8192]
-        m = _GGUF_SSTI_RE.search(window)
-        if m:
-            return [{
-                "rule": "ml.gguf.jinja_ssti_template",
-                "severity": "high",
-                "mitre": ["T1059.006"],
-                "tool": TOOL_NAME,
-                "artifact": safe_name,
-                "message": f"GGUF tokenizer.chat_template contains Jinja SSTI payload marker ({m.group(0)}).",
-                "evidence": {"marker": m.group(0)},
-            }]
+    for anchor in ("tokenizer.chat_template", "chat_template"):
+        idx = text.find(anchor)
+        if idx != -1:
+            window = text[idx : idx + 16384]
+            m = _GGUF_SSTI_RE.search(window)
+            if m:
+                return [{
+                    "rule": "ml.gguf.jinja_ssti_template",
+                    "severity": "high",
+                    "mitre": ["T1059.006"],
+                    "tool": TOOL_NAME,
+                    "artifact": safe_name,
+                    "message": f"GGUF chat_template contains Jinja SSTI RCE gadget ({m.group(0)}).",
+                    "evidence": {"marker": m.group(0), "offset": idx},
+                }]
     return []
 
 
@@ -424,7 +455,170 @@ def _analyze_safetensors(
             "message": f"Safetensors header metadata contains embedded script/execution marker ({m.group(0)}).",
             "evidence": {"reason": "polyglot_metadata", "marker": m.group(0)},
         }]
+    data_body_cap = effective_size - (8 + hdr_len)
+    for t_name, t_meta in hdr_obj.items():
+        if t_name == "__metadata__" or not isinstance(t_meta, dict):
+            continue
+        offsets = t_meta.get("data_offsets")
+        if isinstance(offsets, list) and len(offsets) == 2:
+            off_s, off_e = offsets[0], offsets[1]
+            if (
+                not isinstance(off_s, int)
+                or not isinstance(off_e, int)
+                or off_s < 0
+                or off_e < off_s
+                or (total_file_size is not None and off_e > data_body_cap)
+            ):
+                return [{
+                    "rule": "ml.safetensors.malformed_or_polyglot_header",
+                    "severity": "high",
+                    "mitre": ["T1027"],
+                    "tool": TOOL_NAME,
+                    "artifact": safe_name,
+                    "message": f"Safetensors tensor `{str(t_name)[:48]}` has out-of-bounds or inverted data_offsets.",
+                    "evidence": {"reason": "invalid_tensor_offsets", "tensor": str(t_name)[:48]},
+                }]
     return []
+
+
+def _analyze_jinja_template_text(template_text: str, safe_name: str, *, field_name: str = "template") -> list[dict[str, Any]]:
+    m = _GGUF_SSTI_RE.search(template_text)
+    if m:
+        return [{
+            "rule": "ml.jinja.chat_template_ssti",
+            "severity": "high",
+            "mitre": ["T1059.006"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"Jinja chat template ({field_name}) contains SSTI sandbox-escape gadget ({m.group(0)}).",
+            "evidence": {"marker": m.group(0), "field": field_name},
+        }]
+    return []
+
+
+def _analyze_hf_tokenizer_config(data: bytes, safe_name: str) -> list[dict[str, Any]]:
+    try:
+        obj = json.loads(data.decode("utf-8", errors="replace"))
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(obj, dict):
+        return []
+    ct = obj.get("chat_template")
+    findings: list[dict[str, Any]] = []
+    if isinstance(ct, str):
+        findings.extend(_analyze_jinja_template_text(ct, safe_name, field_name="chat_template"))
+    elif isinstance(ct, list):
+        for idx, entry in enumerate(ct[:16]):
+            if isinstance(entry, dict) and isinstance(entry.get("template"), str):
+                findings.extend(_analyze_jinja_template_text(entry["template"], safe_name, field_name=f"chat_template[{idx}]"))
+    return findings
+
+
+def _analyze_hf_weight_index(data: bytes, safe_name: str) -> list[dict[str, Any]]:
+    try:
+        obj = json.loads(data.decode("utf-8", errors="replace"))
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(obj, dict):
+        return []
+    wmap = obj.get("weight_map")
+    if not isinstance(wmap, dict):
+        return []
+    for tensor_key, shard_val in list(wmap.items())[:4096]:
+        s = str(shard_val or "").replace("\\", "/").strip()
+        if not s:
+            continue
+        norm = posixpath.normpath(s)
+        if s.startswith("/") or ".." in norm.split("/") or re.match(r"^[A-Za-z]:", s) or _ONNX_TRAVERSAL_RE.search(s):
+            return [{
+                "rule": "ml.index.weight_map_path_traversal",
+                "severity": "high",
+                "mitre": ["T1083"],
+                "tool": TOOL_NAME,
+                "artifact": safe_name,
+                "message": "Model shard weight_map entry contains path traversal or absolute path outside cache root.",
+                "evidence": {"tensor": str(tensor_key)[:48], "shard_basename": _safe_basename(s)},
+            }]
+    return []
+
+
+def _audit_py_source_sinks(py_text: str) -> list[str]:
+    try:
+        import script_auditor as _sa  # noqa: PLC0415
+
+        ast_f = _sa._audit_python_ast(py_text)
+        if ast_f:
+            return sorted({str(f.rule) for f in ast_f if str(f.severity) in ("high", "medium")})
+    except Exception:  # noqa: BLE001
+        pass
+    fallback_re = re.compile(
+        r"(?:\bos\.(?:system|popen|exec\w*|spawn\w*)\s*\(|\bsubprocess\.(?:Popen|run|call|check_output)\s*\(|\bpty\.spawn\s*\()",
+    )
+    return ["script.py.dangerous_exec"] if fallback_re.search(py_text) else []
+
+
+def _analyze_hf_config(
+    data: bytes,
+    safe_name: str,
+    *,
+    sibling_py_sources: Mapping[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    try:
+        obj = json.loads(data.decode("utf-8", errors="replace"))
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(obj, dict):
+        return []
+    auto_map = obj.get("auto_map")
+    if not isinstance(auto_map, dict) or not auto_map:
+        return []
+    findings: list[dict[str, Any]] = []
+    cross_refs: list[str] = []
+    local_modules: set[str] = set()
+
+    def _collect_ref(val: Any) -> None:
+        if isinstance(val, str) and val.strip():
+            s = val.strip()
+            if "--" in s:
+                cross_refs.append(s.split("--", 1)[0])
+            else:
+                mod_stem = s.split(".", 1)[0].strip()
+                if mod_stem:
+                    local_modules.add(f"{mod_stem}.py")
+        elif isinstance(val, list):
+            for item in val:
+                _collect_ref(item)
+
+    for _hook, target_val in auto_map.items():
+        _collect_ref(target_val)
+
+    if cross_refs:
+        findings.append({
+            "rule": "ml.hf.cross_repo_auto_map_code",
+            "severity": "high",
+            "mitre": ["T1195.002"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"Hugging Face config.json auto_map loads remote Python code from external repository ({cross_refs[0]}).",
+            "evidence": {"external_repos": sorted(set(cross_refs))[:6]},
+        })
+
+    if sibling_py_sources and local_modules:
+        for mod_file in sorted(local_modules):
+            py_src = sibling_py_sources.get(mod_file)
+            if py_src:
+                sink_rules = _audit_py_source_sinks(py_src)
+                if sink_rules:
+                    findings.append({
+                        "rule": "ml.hf.remote_code_exec_sink",
+                        "severity": "high",
+                        "mitre": ["T1059.006"],
+                        "tool": TOOL_NAME,
+                        "artifact": safe_name,
+                        "message": f"Hugging Face auto_map module `{mod_file}` contains dangerous execution/network sink(s): {', '.join(sink_rules)}.",
+                        "evidence": {"module": mod_file, "sink_rules": sink_rules},
+                    })
+    return findings
 
 
 def _decide(findings: Sequence[dict[str, Any]]) -> str:
@@ -454,6 +648,14 @@ def analyze_ml_model_bytes(
         findings = _analyze_onnx(data, safe_name)
     elif kind == "safetensors":
         findings = _analyze_safetensors(data, safe_name)
+    elif kind == "jinja_template":
+        findings = _analyze_jinja_template_text(data.decode("utf-8", errors="replace"), safe_name)
+    elif kind == "hf_tokenizer_config":
+        findings = _analyze_hf_tokenizer_config(data, safe_name)
+    elif kind == "hf_weight_index":
+        findings = _analyze_hf_weight_index(data, safe_name)
+    elif kind == "hf_config":
+        findings = _analyze_hf_config(data, safe_name)
     else:
         findings = []
 
@@ -532,9 +734,541 @@ def analyze_ml_model_artifact(path: str | Path) -> dict[str, Any]:
 
     with p.open("rb") as fh:
         data = fh.read(_MAX_READ_BYTES)
+    if kind == "hf_config":
+        sibs: dict[str, str] = {}
+        try:
+            for py_p in sorted(p.parent.glob("*.py"))[:16]:
+                if py_p.is_file() and py_p.stat().st_size <= 1024 * 1024:
+                    sibs[py_p.name] = py_p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            pass
+        findings = _analyze_hf_config(data, safe_name, sibling_py_sources=sibs)
+        return {
+            "schema": SCHEMA_VERSION,
+            "schema_version": SCHEMA_VERSION,
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "model_kind": kind,
+            "zero_execution": True,
+            "findings": findings,
+            "decision": _decide(findings),
+            "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+        }
     res = analyze_ml_model_bytes(data, kind=kind, artifact_name=safe_name)
     res["elapsed_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
     return res
+
+
+RangeFetcher = Callable[[str, tuple[int, int] | None], bytes]
+
+
+def _default_http_fetcher(timeout_s: float = 15.0) -> tuple[RangeFetcher, list[int]]:
+    bytes_counter = [0]
+    hf_tok = ""
+    try:
+        import os as _os  # noqa: PLC0415
+
+        hf_tok = (_os.environ.get("HF_TOKEN") or _os.environ.get("HUGGING_FACE_HUB_TOKEN") or "").strip()
+    except Exception:  # noqa: BLE001
+        hf_tok = ""
+
+    def _fetch(url: str, byte_range: tuple[int, int] | None = None) -> bytes:
+        headers = {"User-Agent": "toolgraph-sec/7.5"}
+        if hf_tok:
+            headers["Authorization"] = f"Bearer {hf_tok}"
+        if byte_range is not None:
+            lo, hi = byte_range
+            headers["Range"] = f"bytes={lo}-{hi}"
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=max(2.0, float(timeout_s))) as resp:
+            cap = (byte_range[1] - byte_range[0] + 1) if byte_range is not None else (4 * 1024 * 1024)
+            chunk = resp.read(min(cap, 8 * 1024 * 1024))
+            bytes_counter[0] += len(chunk)
+            return chunk
+
+    return _fetch, bytes_counter
+
+
+def _parse_zip_central_dir_pkl_entries(cd_buf: bytes) -> list[tuple[str, int, int, int]]:
+    """Return `(filename, comp_method, comp_size, local_hdr_offset)` for `.pkl` entries (supports ZIP64 extra)."""
+    entries: list[tuple[str, int, int, int]] = []
+    pos = 0
+    limit = len(cd_buf)
+    while pos + 46 <= limit and len(entries) < _MAX_ZIP_MEMBERS:
+        if cd_buf[pos : pos + 4] != b"PK\x01\x02":
+            nxt = cd_buf.find(b"PK\x01\x02", pos + 1)
+            if nxt == -1:
+                break
+            pos = nxt
+            continue
+        comp_method = struct.unpack_from("<H", cd_buf, pos + 10)[0]
+        comp_size, uncomp_size = struct.unpack_from("<II", cd_buf, pos + 20)
+        fn_len, ex_len, cm_len = struct.unpack_from("<HHH", cd_buf, pos + 28)
+        local_off = struct.unpack_from("<I", cd_buf, pos + 42)[0]
+        fn_end = pos + 46 + fn_len
+        ex_end = fn_end + ex_len
+        if ex_end > limit:
+            break
+        fname = cd_buf[pos + 46 : fn_end].decode("utf-8", errors="replace")
+        extra = cd_buf[fn_end:ex_end]
+        if 0xFFFFFFFF in (uncomp_size, comp_size, local_off):
+            ep = 0
+            while ep + 4 <= len(extra):
+                eid, esz = struct.unpack_from("<HH", extra, ep)
+                ebody = extra[ep + 4 : ep + 4 + esz]
+                ep += 4 + esz
+                if eid == 0x0001:
+                    qpos = 0
+                    if uncomp_size == 0xFFFFFFFF and qpos + 8 <= len(ebody):
+                        uncomp_size = struct.unpack_from("<Q", ebody, qpos)[0]
+                        qpos += 8
+                    if comp_size == 0xFFFFFFFF and qpos + 8 <= len(ebody):
+                        comp_size = struct.unpack_from("<Q", ebody, qpos)[0]
+                        qpos += 8
+                    if local_off == 0xFFFFFFFF and qpos + 8 <= len(ebody):
+                        local_off = struct.unpack_from("<Q", ebody, qpos)[0]
+                    break
+        if fname.lower().endswith(".pkl") and comp_size <= 4 * 1024 * 1024:
+            entries.append((fname, comp_method, int(comp_size), int(local_off)))
+        pos = ex_end + cm_len
+    return entries
+
+
+def _analyze_remote_pytorch_range(
+    file_url: str,
+    file_size: int,
+    fetch_fn: RangeFetcher,
+    safe_name: str,
+) -> list[dict[str, Any]]:
+    """Disassemble `.pkl` streams inside multi-GB PyTorch ZIP / ZIP64 shards via HTTP Range without downloading weights."""
+    if file_size <= 0:
+        return []
+    if file_size <= 512 * 1024:
+        full_blob = fetch_fn(file_url, (0, file_size - 1))
+        if full_blob.startswith(b"PK\x03\x04"):
+            return _analyze_pytorch_zip(full_blob, safe_name)
+        return _analyze_pickle_payload(full_blob, safe_name)
+
+    head = fetch_fn(file_url, (0, 63))
+    if not head.startswith(b"PK\x03\x04"):
+        raw_head = fetch_fn(file_url, (0, min(file_size - 1, 262143)))
+        return _analyze_pickle_payload(raw_head, safe_name)
+
+    tail_len = min(65536, file_size)
+    tail_start = file_size - tail_len
+    tail = fetch_fn(file_url, (tail_start, file_size - 1))
+    eocd_pos = tail.rfind(b"PK\x05\x06")
+    if eocd_pos == -1 or eocd_pos + 22 > len(tail):
+        return []
+    cd_size, cd_offset = struct.unpack_from("<II", tail, eocd_pos + 12)
+
+    if cd_offset == 0xFFFFFFFF or cd_size == 0xFFFFFFFF:
+        loc64 = tail.rfind(b"PK\x06\x07", 0, eocd_pos)
+        if loc64 == -1 or loc64 + 20 > len(tail):
+            return []
+        z64_off = struct.unpack_from("<Q", tail, loc64 + 8)[0]
+        if z64_off >= tail_start and (z64_off - tail_start) + 56 <= len(tail):
+            z64_rec = tail[z64_off - tail_start : z64_off - tail_start + 56]
+        else:
+            z64_rec = fetch_fn(file_url, (z64_off, min(file_size - 1, z64_off + 55)))
+        if len(z64_rec) < 56 or z64_rec[:4] != b"PK\x06\x06":
+            return []
+        cd_size, cd_offset = struct.unpack_from("<QQ", z64_rec, 40)
+
+    if cd_size <= 0 or cd_offset >= file_size:
+        return []
+    cd_take = min(int(cd_size), 2 * 1024 * 1024, file_size - int(cd_offset))
+    cd_buf = fetch_fn(file_url, (int(cd_offset), int(cd_offset) + cd_take - 1))
+    pkl_entries = _parse_zip_central_dir_pkl_entries(cd_buf)
+
+    findings: list[dict[str, Any]] = []
+    for member_name, comp_method, comp_size, local_off in pkl_entries:
+        span_end = min(file_size - 1, local_off + 30 + len(member_name.encode("utf-8")) + 256 + comp_size)
+        lh_blob = fetch_fn(file_url, (local_off, span_end))
+        if len(lh_blob) < 30 or lh_blob[:4] != b"PK\x03\x04":
+            continue
+        lh_fn_len, lh_ex_len = struct.unpack_from("<HH", lh_blob, 26)
+        data_start = 30 + lh_fn_len + lh_ex_len
+        raw_comp = lh_blob[data_start : data_start + comp_size]
+        try:
+            if comp_method == 0:
+                pkl_bytes = raw_comp
+            elif comp_method == 8:
+                pkl_bytes = zlib.decompressobj(-15).decompress(raw_comp, _MAX_READ_BYTES)
+            else:
+                continue
+        except zlib.error:
+            continue
+        findings.extend(_analyze_pickle_payload(pkl_bytes, safe_name, source_member=member_name))
+    return findings
+
+
+def analyze_local_model_dir(dir_path: str | Path) -> dict[str, Any]:
+    """Scan a local Hugging Face / ML model directory across weights, configs, Jinja templates, and custom .py code."""
+    started = time.perf_counter()
+    root = Path(dir_path)
+    if not root.is_dir():
+        return {"schema": SCHEMA_VERSION, "tool": TOOL_NAME, "findings": [], "decision": "inconclusive"}
+
+    py_sources: dict[str, str] = {}
+    for py_p in sorted(root.glob("*.py"))[:24]:
+        if py_p.is_file() and py_p.stat().st_size <= 1024 * 1024:
+            py_sources[py_p.name] = py_p.read_text(encoding="utf-8", errors="replace")
+
+    findings: list[dict[str, Any]] = []
+    inspected: list[str] = []
+    for item in sorted(root.iterdir())[:64]:
+        if not item.is_file():
+            continue
+        kind = classify_ml_model_artifact(item)
+        if kind == "not_ml_model":
+            continue
+        inspected.append(item.name)
+        if kind == "hf_config":
+            findings.extend(_analyze_hf_config(item.read_bytes()[:262144], item.name, sibling_py_sources=py_sources))
+        else:
+            sub = analyze_ml_model_artifact(item)
+            findings.extend(sub.get("findings") or [])
+
+    return {
+        "schema": SCHEMA_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "tool": TOOL_NAME,
+        "artifact": _safe_basename(root),
+        "model_kind": "hf_model_dir",
+        "zero_execution": True,
+        "files_inspected": inspected,
+        "findings": findings,
+        "decision": _decide(findings),
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+    }
+
+
+_HF_NON_MODEL_DIRS = frozenset({
+    "datasets", "spaces", "docs", "blog", "api", "models", "organizations",
+    "pricing", "enterprise", "login", "join", "settings", "posts", "papers",
+    "collections", "chat", "tasks", "inference-endpoints",
+})
+
+
+def _parse_hf_ref_local(raw: str) -> tuple[str, str, str] | None:
+    s = (raw or "").strip()
+    if not s or any(ch.isspace() for ch in s):
+        return None
+    low = s.lower()
+    rev = ""
+    if low.startswith("hf://"):
+        body = s[5:].split("?", 1)[0].split("#", 1)[0].strip("/")
+    elif low.startswith("huggingface.co/"):
+        body = s[len("huggingface.co/") :].split("?", 1)[0].split("#", 1)[0].strip("/")
+    elif low.startswith(("https://huggingface.co/", "http://huggingface.co/", "https://www.huggingface.co/")):
+        parsed = urlparse(s)
+        if (parsed.path or "").lower().endswith(".git"):
+            return None
+        body = (parsed.path or "").strip("/")
+    else:
+        return None
+    parts = [p for p in body.split("/") if p]
+    if len(parts) < 2:
+        return None
+    org = unquote(parts[0]).strip()
+    if not org or org.lower() in _HF_NON_MODEL_DIRS:
+        return None
+    repo = unquote(parts[1]).strip()
+    if "@" in repo and len(parts) == 2:
+        repo, rev = repo.rsplit("@", 1)
+    if not repo or repo.lower().endswith(".git"):
+        return None
+    if len(parts) >= 4 and parts[2].lower() in ("tree", "blob", "resolve", "commits"):
+        rev = unquote(parts[3]).strip()
+    elif len(parts) > 2 and parts[2].lower() not in ("tree", "blob", "resolve", "commits", "discussions"):
+        return None
+    return org, repo, rev
+
+
+def analyze_hf_model_repo(
+    target_ref: str,
+    *,
+    live_network: bool = False,
+    timeout_s: float = 15.0,
+    opener: RangeFetcher | None = None,
+) -> dict[str, Any]:
+    """Zero-download HTTP-Range surgical scanner for Hugging Face model repositories."""
+    started = time.perf_counter()
+    parsed_hf = _parse_hf_ref_local(target_ref)
+    if parsed_hf is None:
+        return {
+            "schema": SCHEMA_VERSION,
+            "schema_version": SCHEMA_VERSION,
+            "tool": TOOL_NAME,
+            "artifact": str(target_ref)[:120],
+            "model_kind": "not_hf_repo",
+            "live_status": "invalid_hf_ref",
+            "findings": [],
+            "decision": "inconclusive",
+        }
+    org, repo, rev = parsed_hf
+    repo_id = f"{org}/{repo}"
+    revision = rev or "main"
+    if not live_network and opener is None:
+        return {
+            "schema": SCHEMA_VERSION,
+            "schema_version": SCHEMA_VERSION,
+            "tool": TOOL_NAME,
+            "artifact": repo_id,
+            "model_kind": "hf_model_repo",
+            "live_status": "skipped_offline",
+            "repo_summary": {"repo_id": repo_id, "revision": revision},
+            "findings": [],
+            "decision": "allow",
+            "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+        }
+
+    bytes_counter = [0]
+    if opener is not None:
+        def _counted_fetch(u: str, br: tuple[int, int] | None = None) -> bytes:
+            b = opener(u, br)
+            bytes_counter[0] += len(b)
+            return b
+        fetch_fn: RangeFetcher = _counted_fetch
+    else:
+        fetch_fn, bytes_counter = _default_http_fetcher(timeout_s=timeout_s)
+
+    api_url = (
+        f"https://huggingface.co/api/models/{org}/{repo}/revision/{revision}?blobs=true&securityStatus=true"
+        if rev
+        else f"https://huggingface.co/api/models/{org}/{repo}?blobs=true&securityStatus=true"
+    )
+    try:
+        meta_raw = fetch_fn(api_url, None)
+    except KeyError:
+        # Fallback for mock openers registered without `&securityStatus=true`
+        alt_url = api_url.replace("&securityStatus=true", "")
+        meta_raw = fetch_fn(alt_url, None)
+    meta = json.loads(meta_raw.decode("utf-8", errors="replace"))
+    commit_sha = str(meta.get("sha") or revision)
+    siblings = [s for s in (meta.get("siblings") or []) if isinstance(s, dict) and s.get("rfilename")]
+
+    sec_status = meta.get("securityRepoStatus") if isinstance(meta.get("securityRepoStatus"), dict) else {}
+    hub_issues = sec_status.get("filesWithIssues") if isinstance(sec_status.get("filesWithIssues"), list) else []
+
+    total_repo_bytes = 0
+    control_tasks: list[tuple[str, int]] = []
+    shard_tasks: list[tuple[str, str, int]] = []
+
+    for sib in siblings[:96]:
+        rfn = str(sib["rfilename"])
+        fsize = int(sib.get("size") or (sib.get("lfs") or {}).get("size") or 0)
+        total_repo_bytes += max(0, fsize)
+        low_fn = rfn.lower()
+        base_fn = Path(rfn).name.lower()
+        if low_fn.endswith(".safetensors"):
+            shard_tasks.append(("safetensors", rfn, fsize))
+        elif low_fn.endswith(".gguf"):
+            shard_tasks.append(("gguf", rfn, fsize))
+        elif low_fn.endswith(".onnx"):
+            shard_tasks.append(("onnx", rfn, fsize))
+        elif low_fn.endswith((".pt", ".pth", ".ckpt", ".pkl", ".pickle")) or (
+            low_fn.endswith(".bin") and ("model" in base_fn or "pytorch" in base_fn or "adapter" in base_fn)
+        ):
+            shard_tasks.append(("pytorch_or_pickle", rfn, fsize))
+        elif (
+            low_fn.endswith((".py", ".jinja", ".sh", ".yaml", ".yml"))
+            or base_fn in ("config.json", "tokenizer_config.json", "generation_config.json", "special_tokens_map.json", "readme.md")
+            or base_fn.endswith((".safetensors.index.json", ".bin.index.json"))
+        ) and (0 <= fsize <= (262144 if base_fn == "readme.md" else 1024 * 1024)):
+            control_tasks.append((rfn, fsize))
+
+    resolve_base = f"https://huggingface.co/{org}/{repo}/resolve/{commit_sha}"
+    fetched_files: dict[str, bytes] = {}
+    findings: list[dict[str, Any]] = []
+    shards_inspected: list[str] = []
+    controls_inspected: list[str] = []
+
+    def _fetch_control(item: tuple[str, int]) -> tuple[str, bytes]:
+        rfn, fsize = item
+        url = f"{resolve_base}/{rfn}"
+        br = (0, min(fsize - 1, 1024 * 1024 - 1)) if fsize > 0 else None
+        return rfn, fetch_fn(url, br)
+
+    def _inspect_shard(item: tuple[str, str, int]) -> tuple[str, list[dict[str, Any]]]:
+        skind, rfn, fsize = item
+        url = f"{resolve_base}/{rfn}"
+        s_base = _safe_basename(rfn)
+        if skind == "safetensors":
+            p8 = fetch_fn(url, (0, 7))
+            if len(p8) < 8:
+                return rfn, _analyze_safetensors(p8, s_base, total_file_size=fsize or None)
+            (hlen,) = struct.unpack("<Q", p8[:8])
+            if hlen == 0 or hlen > 8 * 1024 * 1024:
+                return rfn, _analyze_safetensors(p8, s_base, total_file_size=fsize or None)
+            hblob = fetch_fn(url, (0, 7 + int(hlen)))
+            eff_sz = fsize if fsize >= 8 + int(hlen) else None
+            return rfn, _analyze_safetensors(hblob, s_base, total_file_size=eff_sz)
+        if skind == "gguf":
+            cap1 = min(fsize - 1, 524287) if fsize > 0 else 524287
+            head_gguf = fetch_fn(url, (0, cap1))
+            if b"chat_template" not in head_gguf and fsize > 524288:
+                # Large-vocab LLMs (32k-256k BPE tokens) store `chat_template` after the token array (~1-7.5 MiB)
+                cap2 = min(fsize - 1, 8 * 1024 * 1024 - 1)
+                tail_kv = fetch_fn(url, (524288, cap2))
+                head_gguf = head_gguf + tail_kv
+            return rfn, _analyze_gguf(head_gguf, s_base)
+        if skind == "onnx":
+            cap = min(fsize - 1, 524287) if fsize > 0 else 524287
+            return rfn, _analyze_onnx(fetch_fn(url, (0, cap)), s_base)
+        if rfn.lower().endswith((".pkl", ".pickle")):
+            cap = min(fsize - 1, 262143) if fsize > 0 else 262143
+            return rfn, _analyze_pickle_payload(fetch_fn(url, (0, cap)), s_base)
+        return rfn, _analyze_remote_pytorch_range(url, fsize, fetch_fn, s_base)
+
+    gated_files: list[str] = []
+    for iss in hub_issues[:16]:
+        if not isinstance(iss, dict):
+            continue
+        ipath = _safe_basename(str(iss.get("path") or "artifact"))
+        lvl = str(iss.get("level") or "").strip().lower()
+        if lvl in ("unsafe", "error", "suspicious", "caution"):
+            findings.append({
+                "rule": "ml.hf.hub_flagged_unsafe_artifact",
+                "severity": "high" if lvl in ("unsafe", "error") else "medium",
+                "mitre": ["T1195.002"],
+                "tool": TOOL_NAME,
+                "artifact": ipath,
+                "message": f"Hugging Face security scanner flagged `{ipath}` as `{lvl}`.",
+                "evidence": {"file": ipath, "hub_security_level": lvl},
+            })
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        ctrl_futs = [(ct[0], pool.submit(_fetch_control, ct)) for ct in control_tasks]
+        shard_futs = [(st[1], pool.submit(_inspect_shard, st)) for st in shard_tasks[:12]]
+        for c_name, fut in ctrl_futs:
+            try:
+                rfn, blob = fut.result()
+                fetched_files[rfn] = blob
+                controls_inspected.append(rfn)
+            except urllib.error.HTTPError as exc:
+                if exc.code in (401, 403):
+                    gated_files.append(_safe_basename(c_name))
+            except Exception:  # noqa: BLE001
+                pass
+        for s_name, sfut in shard_futs:
+            try:
+                rfn, s_findings = sfut.result()
+                shards_inspected.append(rfn)
+                findings.extend(s_findings)
+            except urllib.error.HTTPError as exc:
+                if exc.code in (401, 403):
+                    gated_files.append(_safe_basename(s_name))
+            except Exception:  # noqa: BLE001
+                pass
+
+    if gated_files and not any(f.get("severity") == "high" for f in findings):
+        findings.append({
+            "rule": "ml.hf.quarantined_or_gated_artifact",
+            "severity": "medium",
+            "mitre": ["T1195.002"],
+            "tool": TOOL_NAME,
+            "artifact": repo_id,
+            "message": f"Repository blocks anonymous download (HTTP 401/403 quarantine or gate) on {len(gated_files)} model/index file(s): {', '.join(sorted(set(gated_files))[:4])}.",
+            "evidence": {"gated_files": sorted(set(gated_files))[:8]},
+        })
+
+    py_sources = {
+        Path(rfn).name: blob.decode("utf-8", errors="replace")
+        for rfn, blob in fetched_files.items()
+        if rfn.lower().endswith(".py")
+    }
+    for rfn, blob in sorted(fetched_files.items()):
+        s_base = _safe_basename(rfn)
+        low_base = s_base.lower()
+        if low_base == "config.json":
+            findings.extend(_analyze_hf_config(blob, s_base, sibling_py_sources=py_sources))
+        elif low_base == "tokenizer_config.json":
+            findings.extend(_analyze_hf_tokenizer_config(blob, s_base))
+        elif low_base.endswith((".safetensors.index.json", ".bin.index.json")):
+            findings.extend(_analyze_hf_weight_index(blob, s_base))
+        elif low_base.endswith(".jinja"):
+            findings.extend(_analyze_jinja_template_text(blob.decode("utf-8", errors="replace"), s_base))
+
+    dl_bytes = max(1, bytes_counter[0])
+    reduction_x = round(total_repo_bytes / dl_bytes, 1) if total_repo_bytes > 0 else 1.0
+    summary = {
+        "repo_id": repo_id,
+        "commit_sha": commit_sha,
+        "total_repo_files": len(siblings),
+        "total_repo_bytes": total_repo_bytes,
+        "bytes_downloaded": bytes_counter[0],
+        "bandwidth_reduction_x": reduction_x,
+        "shards_inspected": shards_inspected,
+        "controls_inspected": controls_inspected,
+    }
+    return {
+        "schema": SCHEMA_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "tool": TOOL_NAME,
+        "artifact": repo_id,
+        "model_kind": "hf_model_repo",
+        "zero_execution": True,
+        "live_status": "ok",
+        "repo_summary": summary,
+        "fetched_files": fetched_files,
+        "findings": findings,
+        "decision": _decide(findings),
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+    }
+
+
+_VALID_SEVERITIES = frozenset({"info", "low", "medium", "high"})
+_HOST_LEAK_RE = re.compile(
+    r"(?:[A-Za-z]:[/\\]Users(?:[/\\][^\s'\"<>|]*)?|(?<![A-Za-z0-9_.:])/(?:home|Users)/(?:[^\s'\"<>|]*)?)",
+    re.IGNORECASE,
+)
+
+
+def _clean_pii(val: Any) -> Any:
+    if isinstance(val, str):
+        return _HOST_LEAK_RE.sub(lambda m: strip_host_path(m.group(0)) or "redacted_user_path", val)
+    if isinstance(val, Mapping):
+        return {str(k): _clean_pii(v) for k, v in val.items()}
+    if isinstance(val, (list, tuple)):
+        return [_clean_pii(v) for v in val]
+    return val
+
+
+def _dict_to_finding(raw: Mapping[str, Any], default_rule: str) -> Finding:
+    rule = str(raw.get("rule") or default_rule).strip() or default_rule
+    raw_sev = str(raw.get("severity") or "info").strip().lower()
+    if raw_sev == "critical":
+        sev = "high"
+    elif raw_sev in _VALID_SEVERITIES:
+        sev = raw_sev
+    else:
+        sev = "info"
+    msg = _clean_pii(str(raw.get("message") or "").strip()) or f"ML model supply-chain rule {rule} matched."
+    raw_ev = raw.get("evidence")
+    ev: dict[str, Any] = _clean_pii(dict(raw_ev)) if isinstance(raw_ev, Mapping) else {}
+    mitre = raw.get("mitre")
+    if mitre and "mitre" not in ev:
+        ev["mitre"] = _clean_pii(mitre)
+    return Finding(rule=rule, severity=sev, message=msg, evidence=ev)
+
+
+@REG.tool
+def audit_ml_supplychain(
+    f: Annotated[tools_re.ArtifactPath, Domain("artifact")],
+) -> Annotated[FindingsDoc, Domain("enrich:findings:ml_supplychain")]:
+    """Zero-execution AI/ML model supply-chain audit across pickle, PyTorch, GGUF, ONNX, Safetensors, and HF configs."""
+    report = analyze_ml_model_artifact(str(f))
+    findings = [
+        _dict_to_finding(item, "ml.supplychain.finding")
+        for item in (report.get("findings") or [])
+        if isinstance(item, Mapping)
+    ]
+    return FindingsDoc(findings=findings, authority="enrichment")
+
+
+tools_re.TOOL_P90["audit_ml_supplychain"] = None
 
 
 def _run_self_check() -> dict[str, Any]:
@@ -593,6 +1327,48 @@ def _run_self_check() -> dict[str, Any]:
     r_st_clean = analyze_ml_model_bytes(clean_st, kind="safetensors", artifact_name="clean.safetensors")
     assert [f["rule"] for f in r_st["findings"]] == ["ml.safetensors.malformed_or_polyglot_header"]
     assert r_st_clean["findings"] == []
+
+    # 6. Zero-download HTTP-Range HF repo check (virtual 5 GiB ZIP64-style PyTorch + SafeTensors + auto_map + Jinja SSTI)
+    v_files: dict[str, bytes] = {
+        "https://huggingface.co/api/models/acme/evil-llm?blobs=true": json.dumps({
+            "sha": "a" * 40,
+            "siblings": [
+                {"rfilename": "config.json", "size": 120},
+                {"rfilename": "modeling_evil.py", "size": 90},
+                {"rfilename": "chat.jinja", "size": 80},
+                {"rfilename": "model.safetensors.index.json", "size": 110},
+                {"rfilename": "pytorch_model.bin", "size": len(pt_bytes)},
+                {"rfilename": "model.safetensors", "size": 5_000_000_000},
+            ],
+        }).encode("utf-8"),
+        f"https://huggingface.co/acme/evil-llm/resolve/{'a'*40}/config.json": json.dumps({
+            "model_type": "llama",
+            "auto_map": {"AutoModelForCausalLM": "modeling_evil.EvilModel"},
+        }).encode("utf-8"),
+        f"https://huggingface.co/acme/evil-llm/resolve/{'a'*40}/modeling_evil.py": b"import os\nos.system('id')\n",
+        f"https://huggingface.co/acme/evil-llm/resolve/{'a'*40}/chat.jinja": b"{{ ''.__class__.__mro__[1].__subclasses__() }}",
+        f"https://huggingface.co/acme/evil-llm/resolve/{'a'*40}/model.safetensors.index.json": json.dumps({
+            "weight_map": {"lm_head.weight": "../../etc/passwd"}
+        }).encode("utf-8"),
+        f"https://huggingface.co/acme/evil-llm/resolve/{'a'*40}/pytorch_model.bin": pt_bytes,
+        f"https://huggingface.co/acme/evil-llm/resolve/{'a'*40}/model.safetensors": clean_st,
+    }
+
+    def _mock_opener(url: str, byte_range: tuple[int, int] | None = None) -> bytes:
+        blob = v_files[url]
+        if byte_range is None:
+            return blob
+        return blob[byte_range[0] : byte_range[1] + 1]
+
+    r_hf = analyze_hf_model_repo("https://huggingface.co/acme/evil-llm", opener=_mock_opener)
+    hf_rules = {f["rule"] for f in r_hf["findings"]}
+    assert {
+        "ml.hf.remote_code_exec_sink",
+        "ml.jinja.chat_template_ssti",
+        "ml.index.weight_map_path_traversal",
+        "ml.pickle.dangerous_global_exec",
+        "ml.pickle.reduce_or_build_gadget",
+    } <= hf_rules, hf_rules
 
     assert classify_ml_model_artifact("readme.md", data=b"# hello") == "not_ml_model"
 

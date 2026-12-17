@@ -59,20 +59,25 @@ import domains
 import dotnet_clr_analyzer  # noqa: F401  -- .NET CLR metadata/PInvoke analyzer
 import dotnet_il_decompiler  # noqa: F401  -- .NET CLR ImplMap, reflective loader & CIL opcodes
 import elf_dynamic_audit  # noqa: F401  -- ELF NX/PIE/RELRO/Canary/RPATH/dynamic imports audit
+import email_phishing_forensics  # noqa: F401  -- RFC 5322 email/MHTML phishing & SPF/brand spoof audit
 import entropy_heatmap_simd  # noqa: F401  -- Vectorized sliding-window entropy & ISA-L profiler
 import evtx_syslog_audit  # noqa: F401  -- Zero-copy binary Windows .evtx audit
 import fast_elf_macho_mmap  # noqa: F401  -- zero-copy mmap ELF/Mach-O sections
 import fast_pe_mmap  # noqa: F401  -- zero-copy mmap PE imports/sections
 import fast_strings_mmap  # noqa: F401  -- zero-copy SIMD/mmap ASCII+UTF-16LE strings
 import firmware_rom_audit  # noqa: F401  -- UEFI/SquashFS/U-Boot/Android/CramFS/JFFS2 audit
+import fixpoint_decomposer  # noqa: F401  -- Universal bounded fixpoint decomposer & opaque boundary audit
 import forensic_analyzers  # noqa: F401  -- Minidump/SQLite/PCAP zero-copy analyzers
 import go_rust_attribution  # noqa: F401  -- Zero-copy Go buildinfo & Rust Cargo attribution
+import iac_cicd_supplychain_analyzer  # noqa: F401  -- Dockerfile/K8s/Terraform/GitHub Actions audit
 import image_polyglot  # noqa: F401  -- Zero-copy PNG/JPEG/GIF/BMP/WebP polyglot & LSB audit
 import ioc_extractor_simd  # noqa: F401  -- Rust SIMD C2/onion/webhook/wallet/registry IOCs
+import ip_domain_recon_analyzer  # noqa: F401  -- Offline-safe IP/Domain DNS/TLS recon surface
 import jvm_bytecode_analyzer  # noqa: F401  -- Zero-copy JAR/.class constant-pool & manifest audit
 import macho_entitlements_audit  # noqa: F401  -- Mach-O LC_CODE_SIGNATURE, entitlements & dylibs
 import malduck_config_extractor  # noqa: F401  -- Malduck XOR/aPLib/LZNT1/RC4 config extractor
 import micro_emulator  # noqa: F401  -- Unicorn bounded in-memory CPU micro-emulator
+import ml_model_supplychain_analyzer  # noqa: F401  -- Zero-execution Pickle/SafeTensors/GGUF/ONNX/HF audit
 import native_accelerators  # noqa: F401  -- C++/Rust native LIEF/yara_x/PyMuPDF tools
 import office_rtf_ole_audit  # noqa: F401  -- RTF objdata/CVE-2017-11882 & EML attachment audit
 import ole2_msi_auditor  # noqa: F401  -- Deep OLE2/MSI CFBF & CustomAction/Ole10Native audit
@@ -82,17 +87,23 @@ import pdf_ocr_bridge  # noqa: F401  -- PyMuPDF + Tesseract OCR bridge for scann
 import pe_authenticode_audit  # noqa: F401  -- PE Authenticode, Rich Header, PDB & delay-imports
 import pe_overlay_carver  # noqa: F401  -- Zero-copy PE overlay classifier
 import plugin_loader  # noqa: E402
+import primitive_declarative_text  # noqa: F401  -- Primitive 2 declarative TOML text/markup/log engine
+import primitive_forensic_binary  # noqa: F401  -- Primitive 4 SQLite/regf/MDMP forensic binary parser
+import primitive_live_resolver  # noqa: F401  -- Primitive 3 Git/OCI/PURL/HF live reference resolver
+import primitive_recursive_unpacker  # noqa: F401  -- Primitive 1 bounded recursive container unpacker
 import recursive_bridges  # noqa: F401  -- Bounded unix_archive->ELF and polyglot->PE bridges
 import script_auditor  # noqa: F401  -- Python AST + Rust SIMD JS/PS1/BAT/SH script audit
 import shellcode_sifter  # noqa: F401  -- SIMD + Capstone raw shellcode sifter
 import signify_authenticode_verifier  # noqa: F401  -- Cryptographic PE X.509 Authenticode verifier
 import similarity_engine  # noqa: F401  -- C++ AVX2 rapidfuzz CTPH + import-graph Jaccard
+import smart_contract_evm_analyzer  # noqa: F401  -- Solidity/Vyper/EVM SWC vulnerability analyzer
 import smt_deobfuscator  # noqa: F401  -- Z3 SMT string deobfuscation & opaque predicates
 import stacked_payload_bridges  # noqa: F401  -- PE overlay & OLE2 Ole10Native extraction bridges
 import stream_carver  # noqa: F401  -- Rust SIMD embedded stream carver
 import structured_data_audit  # noqa: F401  -- SIMD orjson/CSV/JSONL secret & formula-injection audit
 import tier5_analyzers  # noqa: F401  -- OOXML/DEX/Wasm zero-copy analyzers
 import tools_re
+import web_url_surface_analyzer  # noqa: F401  -- Offline-safe URL/homograph/SSRF/phishing analyzer
 import windows_lnk_pe_resource  # noqa: F401  -- Binary MS-SHLLINK (.lnk) shortcut audit
 import yara_builtin_rules  # noqa: F401  -- Pre-compiled singleton Rust yara_x built-in rules
 import yarax_forge_scanner  # noqa: F401  -- YARA-Forge Core cached SIMD scanner

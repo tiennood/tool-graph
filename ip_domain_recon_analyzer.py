@@ -26,18 +26,24 @@ import socket
 import ssl
 import subprocess
 import sys
+import tempfile
 import time
 from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 from urllib.parse import urlparse
+
+import tools_re
+from models import Finding, FindingsDoc
+from typed_graph import REG, Domain
 
 __all__ = [
     "SCHEMA_VERSION",
     "analyze_dns_records",
     "analyze_ip_target",
     "analyze_network_target",
+    "audit_ip_domain_recon",
     "classify_network_target",
     "discover_dnsx_binary",
     "discover_subfinder_binary",
@@ -710,6 +716,65 @@ def analyze_network_target(
     }
 
 
+_VALID_SEVERITIES = frozenset({"info", "low", "medium", "high"})
+
+
+def _extract_network_target(raw_input: str) -> str:
+    candidate = str(raw_input or "").strip()
+    if not candidate:
+        return "example.com"
+    p = Path(candidate)
+    try:
+        is_reg = p.is_file()
+    except OSError:
+        is_reg = False
+    if not is_reg:
+        return candidate
+    try:
+        with p.open("rb") as fh:
+            raw_head = fh.read(1024)
+    except OSError:
+        return "example.com"
+    if b"\x00" in raw_head:
+        return "example.com"
+    tokens = raw_head.decode("utf-8", errors="ignore").split()
+    if tokens:
+        tok = tokens[0].strip("\"'<>.,;")
+        if tok and all(ch >= " " for ch in tok):
+            return tok
+    return "example.com"
+
+
+def _to_findings(raw_items: Any) -> list[Finding]:
+    out: list[Finding] = []
+    for item in raw_items or ():
+        if not isinstance(item, dict):
+            continue
+        rule = str(item.get("rule") or "net.unknown").strip() or "net.unknown"
+        raw_sev = str(item.get("severity") or "info").strip().lower()
+        sev = "high" if raw_sev == "critical" else (raw_sev if raw_sev in _VALID_SEVERITIES else "info")
+        msg = str(item.get("message") or "").strip() or f"{rule} matched"
+        raw_ev = item.get("evidence")
+        ev: dict[str, Any] = dict(raw_ev) if isinstance(raw_ev, dict) else {}
+        if item.get("mitre") and "mitre" not in ev:
+            ev["mitre"] = item["mitre"]
+        out.append(Finding(rule=rule, severity=sev, message=msg, evidence=ev))
+    return out
+
+
+@REG.tool
+def audit_ip_domain_recon(
+    f: Annotated[tools_re.ArtifactPath, Domain("domain")],
+) -> Annotated[FindingsDoc, Domain("enrich:findings:net_recon")]:
+    """Offline IP, domain, and DNS reconnaissance analyzer (`live_network=False`)."""
+    target_str = _extract_network_target(str(f))
+    report = analyze_network_target(target_str, live_network=False)
+    return FindingsDoc(findings=_to_findings(report.get("findings")), authority="enrichment")
+
+
+tools_re.TOOL_P90["audit_ip_domain_recon"] = None
+
+
 def _run_self_check() -> dict[str, Any]:
     started = time.perf_counter()
 
@@ -760,6 +825,21 @@ def _run_self_check() -> dict[str, Any]:
     assert r_clean["external_probes"]["dnsx"]["status"] == "skipped_offline"
     assert r_clean["external_probes"]["tlsx"]["status"] == "skipped_offline"
     assert r_pub["external_probes"]["tlsx"]["status"] == "skipped_offline"
+
+    assert "audit_ip_domain_recon" in REG.nodes
+    assert "audit_ip_domain_recon" in tools_re.TOOL_P90
+    with tempfile.TemporaryDirectory() as tmp_d:
+        dom_file = Path(tmp_d) / "target.domain"
+        dom_file.write_text(f"{tunnel_dom}\n", encoding="utf-8")
+        bin_file = Path(tmp_d) / "probe.bin"
+        bin_file.write_bytes(b"\x00\xff\xfe")
+        doc_dom = audit_ip_domain_recon(tools_re.ArtifactPath(str(dom_file)))
+        doc_bin = audit_ip_domain_recon(tools_re.ArtifactPath(str(bin_file)))
+        doc_raw = audit_ip_domain_recon(tools_re.ArtifactPath(tunnel_dom))
+        assert getattr(doc_dom, "authority", None) == "enrichment"
+        assert any(f.rule == "net.dns.tunneling_or_dga" for f in doc_dom.findings)
+        assert doc_bin.findings == []
+        assert any(f.rule == "net.dns.tunneling_or_dga" for f in doc_raw.findings)
 
     return {
         "self_check": "PASS",

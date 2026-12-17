@@ -28,7 +28,11 @@ import time
 import tomllib
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
+
+import tools_re
+from models import Finding, FindingsDoc, strip_host_path
+from typed_graph import REG, Domain
 
 __all__ = [
     "BUILTIN_RULE_IDS",
@@ -37,6 +41,7 @@ __all__ = [
     "TOOL_NAME",
     "analyze_declarative_artifact",
     "analyze_declarative_text",
+    "audit_declarative_text_primitive",
     "classify_declarative_artifact",
     "load_declarative_rules",
     "main",
@@ -220,6 +225,62 @@ def analyze_declarative_artifact(
     res = analyze_declarative_text(text, fmt=fmt, artifact_name=safe_name, rules_path=rules_path)
     res["elapsed_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
     return res
+
+
+_SEV_NORM: dict[str, Literal["info", "low", "medium", "high"]] = {
+    "critical": "high",
+    "high": "high",
+    "medium": "medium",
+    "low": "low",
+    "info": "info",
+}
+_HOST_LEAK_RE = re.compile(
+    r"(?:(?<![A-Za-z0-9_])[A-Za-z]:[/\\][^\s'\"<>|]*|(?<![A-Za-z0-9_.:])/(?:home|Users)/[^\s'\"<>|]*)",
+    re.IGNORECASE,
+)
+
+
+def _clean_ev(val: Any) -> Any:
+    if isinstance(val, str):
+        return _HOST_LEAK_RE.sub(lambda m: strip_host_path(m.group(0)), val)
+    if isinstance(val, dict):
+        return {str(k): _clean_ev(v) for k, v in val.items()}
+    if isinstance(val, (list, tuple)):
+        return [_clean_ev(v) for v in val]
+    return val
+
+
+def _to_findings(raw_findings: Sequence[dict[str, Any]]) -> list[Finding]:
+    out: list[Finding] = []
+    for item in raw_findings:
+        if not isinstance(item, dict):
+            continue
+        rule = str(item.get("rule") or "unknown").strip() or "unknown"
+        sev = _SEV_NORM.get(str(item.get("severity") or "info").strip().lower(), "info")
+        raw_msg = str(item.get("message") or item.get("title") or rule).strip() or rule
+        msg = _HOST_LEAK_RE.sub(lambda m: strip_host_path(m.group(0)), raw_msg) or rule
+        raw_ev = item.get("evidence")
+        ev: dict[str, Any] = _clean_ev(raw_ev) if isinstance(raw_ev, dict) else {}
+        if "mitre" in item and "mitre" not in ev:
+            ev["mitre"] = _clean_ev(item["mitre"])
+        if "artifact" in item and "artifact" not in ev:
+            ev["artifact"] = strip_host_path(str(item["artifact"]))
+        elif "artifact" in ev and isinstance(ev["artifact"], str):
+            ev["artifact"] = strip_host_path(ev["artifact"])
+        out.append(Finding(rule=rule, severity=sev, message=msg, evidence=ev))
+    return out
+
+
+@REG.tool
+def audit_declarative_text_primitive(
+    f: Annotated[tools_re.ArtifactPath, Domain("family:text")],
+) -> Annotated[FindingsDoc, Domain("enrich:findings:declarative_primitive")]:
+    """Evaluate declarative TOML format and detection rules against a text/markup/log artifact."""
+    rep = analyze_declarative_artifact(str(f))
+    return FindingsDoc(findings=_to_findings(rep.get("findings") or []), authority="enrichment")
+
+
+tools_re.TOOL_P90["audit_declarative_text_primitive"] = None
 
 
 def _run_self_check() -> dict[str, Any]:

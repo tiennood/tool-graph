@@ -54,7 +54,7 @@ def classify_layer(mod: str) -> str:
         return "L0_Entrypoints"
     if mod in {"universal_artifact_router", "router", "typed_graph", "planner_runtime", "cost_model", "advanced_planner", "models", "config", "verdict", "consumers", "tools_re", "compiled_hypergraph", "map_elites", "hashing", "online_adaptation", "retrieval_scaling", "runtime_healing", "plugin_loader"}:
         return "L1_Core_Planner"
-    if mod.startswith("primitive_"):
+    if mod.startswith("primitive_") or mod == "fixpoint_decomposer":
         return "L2_Primitives"
     if mod.startswith(("convergent_", "convergence_", "counterfactual_", "proof_", "differential_", "behavioral_", "threat_graph", "campaign_", "evasion_")):
         return "L4_Fusion_Z3"

@@ -21,14 +21,21 @@ import re
 import shutil
 import subprocess
 import time
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
 from urllib.parse import unquote, urlparse
+
+import tools_re
+from models import Finding, FindingsDoc, strip_host_path
+from typed_graph import REG, Domain
 
 __all__ = [
     "SCHEMA_VERSION",
+    "audit_live_ref_primitive",
     "classify_live_ref",
     "main",
+    "parse_hf_repo_ref",
     "resolve_live_ref",
 ]
 
@@ -97,6 +104,90 @@ _SUSPICIOUS_GIT_TOKENS: tuple[str, ...] = (
 _HEX40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 _SHA256_DIGEST_RE = re.compile(r"@sha256:[0-9a-fA-F]{64}$")
 _FORGE_SHORTHAND_RE = re.compile(r"^(?:github\.com|gitlab\.com|bitbucket\.org)/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?(?:[@#].*)?$")
+
+_POPULAR_HF_ORGS: tuple[str, ...] = (
+    "meta-llama",
+    "nvidia",
+    "qwen",
+    "mistralai",
+    "deepseek-ai",
+    "google",
+    "microsoft",
+    "openai",
+    "stabilityai",
+    "black-forest-labs",
+    "huggingfaceh4",
+    "bigscience",
+    "allenai",
+    "cohereforai",
+    "apple",
+    "ibm-granite",
+    "baai",
+    "01-ai",
+)
+
+_HF_NON_MODEL_NAMESPACES = frozenset({
+    "datasets",
+    "spaces",
+    "docs",
+    "blog",
+    "api",
+    "models",
+    "organizations",
+    "pricing",
+    "enterprise",
+    "login",
+    "join",
+    "settings",
+    "posts",
+    "papers",
+    "collections",
+    "chat",
+    "tasks",
+    "inference-endpoints",
+})
+
+
+def parse_hf_repo_ref(raw: str) -> tuple[str, str, str] | None:
+    """Parse `hf://org/repo[@rev]` or `https://huggingface.co/org/repo[/tree/rev]` -> `(org, repo, rev)`."""
+    s = (raw or "").strip()
+    if not s or any(ch.isspace() for ch in s):
+        return None
+    low = s.lower()
+    rev = ""
+    path_body = ""
+    if low.startswith("hf://"):
+        path_body = s[5:].split("?", 1)[0].split("#", 1)[0].strip("/")
+    elif low.startswith("huggingface.co/"):
+        path_body = s[len("huggingface.co/") :].split("?", 1)[0].split("#", 1)[0].strip("/")
+    elif low.startswith(("https://huggingface.co/", "http://huggingface.co/", "https://www.huggingface.co/")):
+        parsed = urlparse(s)
+        if (parsed.path or "").lower().endswith(".git"):
+            return None
+        path_body = (parsed.path or "").strip("/")
+    else:
+        return None
+
+    if not path_body:
+        return None
+    parts = [p for p in path_body.split("/") if p]
+    if len(parts) < 2:
+        return None
+    org = unquote(parts[0]).strip()
+    if not org or org.lower() in _HF_NON_MODEL_NAMESPACES:
+        return None
+    repo_seg = unquote(parts[1]).strip()
+    if "@" in repo_seg and len(parts) == 2:
+        repo_seg, rev = repo_seg.rsplit("@", 1)
+    if repo_seg.lower().endswith(".git"):
+        return None
+    if not repo_seg:
+        return None
+    if len(parts) >= 4 and parts[2].lower() in ("tree", "blob", "resolve", "commits"):
+        rev = unquote(parts[3]).strip()
+    elif len(parts) > 2 and parts[2].lower() not in ("tree", "blob", "resolve", "commits", "discussions"):
+        return None
+    return org, repo_seg, rev
 
 
 def _is_ip_host(host: str) -> bool:
@@ -167,6 +258,8 @@ def classify_live_ref(target: str) -> str:
         return "git_repo"
     if _FORGE_SHORTHAND_RE.match(raw):
         return "git_repo"
+    if parse_hf_repo_ref(raw) is not None:
+        return "hf_model_repo"
     if low.startswith(("https://", "http://")):
         parsed = urlparse(raw)
         if (parsed.path or "").lower().endswith(".git"):
@@ -348,6 +441,52 @@ def _analyze_oci(raw: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     }, findings
 
 
+def _analyze_hf_repo(raw: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    parsed_hf = parse_hf_repo_ref(raw)
+    if parsed_hf is None:
+        return {}, []
+    org, repo, rev = parsed_hf
+    org_low = org.lower()
+    repo_low = repo.lower()
+    reasons: list[str] = []
+    typosquat_of: str | None = None
+    if org_low not in _POPULAR_HF_ORGS:
+        for pop in _POPULAR_HF_ORGS:
+            if len(pop) >= 5 and _damerau_distance_le_1(org_low, pop):
+                typosquat_of = pop
+                reasons.append(f"org_typosquat_of:{pop}")
+                break
+    combined = f"{org_low}/{repo_low}"
+    for tok in _SUSPICIOUS_PKG_TOKENS:
+        if tok in combined:
+            reasons.append(f"suspicious_model_token:{tok}")
+            break
+
+    findings: list[dict[str, Any]] = []
+    if reasons:
+        findings.append({
+            "rule": "ref.hf.typosquat_or_malicious_repo",
+            "severity": "high",
+            "message": f"Hugging Face model repository {org}/{repo} exhibits supply-chain risk: {', '.join(reasons)}",
+            "evidence": {
+                "mitre": ["T1195.002"],
+                "org": org,
+                "repo": repo,
+                "revision": rev or "main",
+                "typosquat_of": typosquat_of,
+                "reasons": reasons,
+            },
+        })
+    return {
+        "host": "huggingface.co",
+        "org": org,
+        "repo": repo,
+        "repo_id": f"{org}/{repo}",
+        "revision": rev or "main",
+        "pinned_commit": bool(rev and _HEX40_RE.match(rev)),
+    }, findings
+
+
 def resolve_live_ref(
     target: str,
     *,
@@ -388,6 +527,18 @@ def resolve_live_ref(
         parsed, findings = _analyze_oci(raw)
         if live_network:
             live_status = "live_oci_not_configured"
+    elif kind == "hf_model_repo":
+        parsed, findings = _analyze_hf_repo(raw)
+        if live_network:
+            try:
+                import ml_model_supplychain_analyzer as _mlsa  # noqa: PLC0415
+
+                hf_rep = _mlsa.analyze_hf_model_repo(raw, live_network=True, timeout_s=timeout_s)
+                live_status = str(hf_rep.get("live_status") or "ok")
+                parsed["hf_scan_summary"] = hf_rep.get("repo_summary") or {}
+                findings.extend(hf_rep.get("findings") or [])
+            except Exception as exc:  # noqa: BLE001
+                live_status = f"hf_error:{type(exc).__name__}"
 
     highs = sum(1 for f in findings if f.get("severity") == "high")
     decision = "block" if highs >= 1 else ("warn" if findings else "allow")
@@ -405,6 +556,79 @@ def resolve_live_ref(
     }
 
 
+_SEV_NORM: dict[str, Literal["info", "low", "medium", "high"]] = {
+    "critical": "high",
+    "high": "high",
+    "medium": "medium",
+    "low": "low",
+    "info": "info",
+}
+_HOST_LEAK_RE = re.compile(
+    r"(?:(?<![A-Za-z0-9_])[A-Za-z]:[/\\][^\s'\"<>|]*|(?<![A-Za-z0-9_.:])/(?:home|Users)/[^\s'\"<>|]*)",
+    re.IGNORECASE,
+)
+
+
+def _clean_ev(val: Any) -> Any:
+    if isinstance(val, str):
+        return _HOST_LEAK_RE.sub(lambda m: strip_host_path(m.group(0)), val)
+    if isinstance(val, dict):
+        return {str(k): _clean_ev(v) for k, v in val.items()}
+    if isinstance(val, (list, tuple)):
+        return [_clean_ev(v) for v in val]
+    return val
+
+
+def _to_findings(raw_findings: Sequence[dict[str, Any]]) -> list[Finding]:
+    out: list[Finding] = []
+    for item in raw_findings:
+        if not isinstance(item, dict):
+            continue
+        rule = str(item.get("rule") or "unknown").strip() or "unknown"
+        sev = _SEV_NORM.get(str(item.get("severity") or "info").strip().lower(), "info")
+        raw_msg = str(item.get("message") or item.get("title") or rule).strip() or rule
+        msg = _HOST_LEAK_RE.sub(lambda m: strip_host_path(m.group(0)), raw_msg) or rule
+        raw_ev = item.get("evidence")
+        ev: dict[str, Any] = _clean_ev(raw_ev) if isinstance(raw_ev, dict) else {}
+        if "mitre" in item and "mitre" not in ev:
+            ev["mitre"] = _clean_ev(item["mitre"])
+        if "artifact" in item and "artifact" not in ev:
+            ev["artifact"] = strip_host_path(str(item["artifact"]))
+        elif "artifact" in ev and isinstance(ev["artifact"], str):
+            ev["artifact"] = strip_host_path(ev["artifact"])
+        out.append(Finding(rule=rule, severity=sev, message=msg, evidence=ev))
+    return out
+
+
+@REG.tool
+def audit_live_ref_primitive(
+    f: Annotated[tools_re.ArtifactPath, Domain("family:network")],
+) -> Annotated[FindingsDoc, Domain("enrich:findings:liveref_primitive")]:
+    """Statically audit a Git, OCI, PURL, or Hugging Face reference string or reference file offline."""
+    raw_f = str(f)
+    is_reg_file = False
+    try:
+        p = Path(raw_f)
+        is_reg_file = p.is_file()
+    except (OSError, ValueError):
+        is_reg_file = False
+    if is_reg_file:
+        try:
+            with p.open("rb") as fh:
+                chunk = fh.read(4096)
+            text = chunk.decode("utf-8", errors="replace").lstrip("\ufeff")
+            ref_str = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+        except OSError:
+            ref_str = ""
+    else:
+        ref_str = raw_f.strip()
+    rep = resolve_live_ref(ref_str, live_network=False)
+    return FindingsDoc(findings=_to_findings(rep.get("findings") or []), authority="enrichment")
+
+
+tools_re.TOOL_P90["audit_live_ref_primitive"] = None
+
+
 def _self_check() -> dict[str, Any]:
     t0 = time.perf_counter()
     r_purl = resolve_live_ref("pkg:pypi/reqeusts@1.0.0", live_network=False)
@@ -420,12 +644,20 @@ def _self_check() -> dict[str, Any]:
         "oci://ghcr.io/org/app@sha256:" + "a" * 64,
         live_network=False,
     )
+    r_hf_bad = resolve_live_ref("https://huggingface.co/nvldia/Llama-3.1-stealer", live_network=False)
+    clean_hf = resolve_live_ref("https://huggingface.co/nvidia/Llama-3.1-Nemotron-Nano-4B-v1.1", live_network=False)
 
     local_check = classify_live_ref("pyproject.toml") == "not_live_ref"
     purl_ok = any(f["rule"] == "ref.purl.typosquat_or_malicious_pattern" for f in r_purl["findings"])
     git_ok = any(f["rule"] == "ref.git.untrusted_hook_or_repo_ref" for f in r_git["findings"])
     oci_ok = any(f["rule"] == "ref.oci.unpinned_latest_or_untrusted_registry" for f in r_oci["findings"])
-    clean_ok = not clean_purl["findings"] and not clean_git["findings"] and not clean_oci["findings"]
+    hf_ok = (
+        classify_live_ref("https://huggingface.co/nvidia/Llama-3.1-Nemotron-Nano-4B-v1.1") == "hf_model_repo"
+        and classify_live_ref("https://huggingface.co/datasets/allenai/c4") == "not_live_ref"
+        and any(f["rule"] == "ref.hf.typosquat_or_malicious_repo" for f in r_hf_bad["findings"])
+        and not clean_hf["findings"]
+    )
+    clean_ok = not clean_purl["findings"] and not clean_git["findings"] and not clean_oci["findings"] and hf_ok
     offline_ok = (
         r_purl["live_status"] == "skipped_offline"
         and r_git["live_status"] == "skipped_offline"

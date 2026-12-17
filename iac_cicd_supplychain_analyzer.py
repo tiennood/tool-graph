@@ -31,15 +31,20 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+
+import tools_re
+from models import Finding, FindingsDoc, strip_host_path
+from typed_graph import REG, Domain
 
 __all__ = [
     "SCHEMA_VERSION",
     "TOOL_NAME",
     "analyze_iac_artifact",
     "analyze_iac_text",
+    "audit_iac_cicd_manifest",
     "classify_iac_artifact",
     "discover_trivy_binary",
     "main",
@@ -51,9 +56,44 @@ TOOL_NAME = "iac_cicd_supplychain_analyzer"
 _MAX_READ_BYTES = 2 * 1024 * 1024
 
 _PIPE_EXEC_RE = re.compile(
-    r"\b(?:curl|wget)\b[^\n|]{0,240}\|\s*(?:sudo\s+)?(?:sh|bash|zsh|ash|dash|python3?|pwsh|powershell)\b",
+    r"(?:\b(?:curl|wget)\b[^\n|]{0,240}\|\s*(?:sudo\s+)?(?:sh|bash|zsh|ash|dash|python3?|pwsh|powershell)\b|"
+    r"/dev/tcp/\S+|"
+    r"\bmkfifo\s+\S+[^\n]{0,160}\b(?:nc|netcat|ncat)\b|"
+    r"/bin/(?:ba)?sh\s+-i\b[^\n]{0,120}\|\s*(?:nc|netcat|ncat)\b|"
+    r"\b(?:nc|netcat|ncat)\b[^\n]{0,80}\s-e\s+\S+)",
     re.IGNORECASE,
 )
+_DOCKER_REMOTE_ADD_RE = re.compile(r"^\s*ADD\s+(?:--\S+\s+)*https?://\S+", re.MULTILINE | re.IGNORECASE)
+_GHA_RUN_START_RE = re.compile(r"^([ \t]*)(?:-\s*)?run\s*:(.*)$")
+_GHA_SHELL_INJ_EXPR_RE = re.compile(
+    r"\$\{\{\s*(?:github\.event\.(?:issue|comment|discussion|pull_request|review|head_commit|commits)\b"
+    r"|github\.head_ref\b)"
+)
+
+
+def _has_gha_run_untrusted_expr(text: str) -> bool:
+    """Linear O(N) YAML `run:` block scanner (zero ReDoS backtracking on large workflows)."""
+    in_run = False
+    run_indent = 0
+    for line in text.splitlines():
+        if in_run:
+            stripped = line.lstrip(" \t")
+            if not stripped:
+                continue
+            cur_indent = len(line) - len(stripped)
+            if cur_indent > run_indent:
+                if _GHA_SHELL_INJ_EXPR_RE.search(stripped):
+                    return True
+                continue
+            in_run = False
+        m = _GHA_RUN_START_RE.match(line)
+        if m:
+            tail = m.group(2).strip()
+            if _GHA_SHELL_INJ_EXPR_RE.search(tail):
+                return True
+            in_run = True
+            run_indent = len(m.group(1))
+    return False
 _GHA_USES_RE = re.compile(r"^\s*-?\s*uses\s*:\s*['\"]?([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)@([^\s#'\"]+)", re.MULTILINE)
 _SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
 _GHA_PRT_RE = re.compile(r"\bpull_request_target\b")
@@ -346,15 +386,19 @@ def _decide(findings: Sequence[dict[str, Any]]) -> str:
 
 def _analyze_gha(text: str, safe_name: str) -> list[dict[str, Any]]:
     findings: list[dict[str, Any]] = []
-    if _GHA_PRT_RE.search(text) and _GHA_UNTRUSTED_CTX_RE.search(text):
+    has_prt_ctx = bool(_GHA_PRT_RE.search(text) and _GHA_UNTRUSTED_CTX_RE.search(text))
+    has_run_expr_inj = _has_gha_run_untrusted_expr(text)
+    if has_prt_ctx or has_run_expr_inj:
         findings.append({
             "rule": "cicd.gha.pull_request_target_injection",
             "severity": "high",
             "mitre": ["T1195.002"],
             "tool": TOOL_NAME,
             "artifact": safe_name,
-            "message": "Workflow uses pull_request_target with untrusted PR head/body context.",
-            "evidence": {"trigger": "pull_request_target"},
+            "message": "Workflow interpolates untrusted GitHub event context into pull_request_target or shell run block.",
+            "evidence": {
+                "trigger": "pull_request_target" if has_prt_ctx else "run_shell_expression_injection",
+            },
         })
 
     unpinned: list[str] = []
@@ -434,14 +478,14 @@ def _analyze_dockerfile(text: str, safe_name: str) -> list[dict[str, Any]]:
             "evidence": {"has_latest_or_unpinned_tag": has_latest, "runs_as_root": runs_as_root},
         })
 
-    if _PIPE_EXEC_RE.search(text):
+    if _PIPE_EXEC_RE.search(text) or _DOCKER_REMOTE_ADD_RE.search(text):
         findings.append({
             "rule": "iac.container.remote_script_pipe_exec",
             "severity": "high",
             "mitre": ["T1059"],
             "tool": TOOL_NAME,
             "artifact": safe_name,
-            "message": "Dockerfile pipes remote curl/wget payload directly into a shell or interpreter.",
+            "message": "Dockerfile fetches unverified remote HTTP ADD payload or pipes curl/wget into a shell.",
             "evidence": {"kind": "dockerfile"},
         })
     return findings
@@ -617,6 +661,58 @@ def analyze_iac_artifact(
     report["trivy_probe"] = _run_trivy_config(p, use_trivy=use_trivy, timeout_s=timeout_s)
     report["elapsed_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
     return report
+
+
+_VALID_SEVERITIES = frozenset({"info", "low", "medium", "high"})
+_HOST_LEAK_RE = re.compile(
+    r"(?:[A-Za-z]:[/\\]Users(?:[/\\][^\s'\"<>|]*)?|(?<![A-Za-z0-9_.:])/(?:home|Users)/(?:[^\s'\"<>|]*)?)",
+    re.IGNORECASE,
+)
+
+
+def _clean_pii(val: Any) -> Any:
+    if isinstance(val, str):
+        return _HOST_LEAK_RE.sub(lambda m: strip_host_path(m.group(0)) or "redacted_user_path", val)
+    if isinstance(val, Mapping):
+        return {str(k): _clean_pii(v) for k, v in val.items()}
+    if isinstance(val, (list, tuple)):
+        return [_clean_pii(v) for v in val]
+    return val
+
+
+def _dict_to_finding(raw: Mapping[str, Any], default_rule: str) -> Finding:
+    rule = str(raw.get("rule") or default_rule).strip() or default_rule
+    raw_sev = str(raw.get("severity") or "info").strip().lower()
+    if raw_sev == "critical":
+        sev = "high"
+    elif raw_sev in _VALID_SEVERITIES:
+        sev = raw_sev
+    else:
+        sev = "info"
+    msg = _clean_pii(str(raw.get("message") or "").strip()) or f"IaC/CI-CD supply-chain rule {rule} matched."
+    raw_ev = raw.get("evidence")
+    ev: dict[str, Any] = _clean_pii(dict(raw_ev)) if isinstance(raw_ev, Mapping) else {}
+    mitre = raw.get("mitre")
+    if mitre and "mitre" not in ev:
+        ev["mitre"] = _clean_pii(mitre)
+    return Finding(rule=rule, severity=sev, message=msg, evidence=ev)
+
+
+@REG.tool
+def audit_iac_cicd_manifest(
+    f: Annotated[tools_re.ArtifactPath, Domain("family:data")],
+) -> Annotated[FindingsDoc, Domain("findings:iac_cicd")]:
+    """Offline static IaC & CI/CD supply-chain audit across GitHub Actions, Dockerfile, Kubernetes, and Terraform."""
+    report = analyze_iac_artifact(str(f), use_trivy=False)
+    findings = [
+        _dict_to_finding(item, "iac.cicd.finding")
+        for item in (report.get("findings") or [])
+        if isinstance(item, Mapping)
+    ]
+    return FindingsDoc(findings=findings, authority="format")
+
+
+tools_re.TOOL_P90["audit_iac_cicd_manifest"] = None
 
 
 def _run_self_check() -> dict[str, Any]:

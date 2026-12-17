@@ -90,6 +90,7 @@ CI_CHECKS: list[str] = [
     "verify_perf_v73.py",
     "verify_v74_ecosystem.py",
     "verify_datalog_poc.py",
+    "verify_fixpoint_self_connect.py",
     "verify_routing_pivots.py",
     "verify_advanced_planner.py",
     "verify_determinism.py",

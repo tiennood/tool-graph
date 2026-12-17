@@ -1242,6 +1242,7 @@ def main(argv: list[str] | None = None) -> int:
             default=None,
             help="Optional directory to write proof_trace.json, reproducer_<idx>.py, and domain_companion files.",
         )
+        gp.add_argument("--live-network", dest="live_network", action="store_true", help="Enable opt-in HTTP-Range live network scan for remote HF model repos.")
         gp.add_argument("--json", dest="as_json", action="store_true", help="Emit JSON report to stdout.")
         gp.add_argument("--compact", action="store_true", help="Emit compact single-line JSON.")
         gp.add_argument("--self-check", dest="self_check", action="store_true", help="Run built-in Z3 Datalog & PoC self-check.")
@@ -1251,13 +1252,14 @@ def main(argv: list[str] | None = None) -> int:
             return int(datalog_poc_reasoner.main(sc_args))
         if not gp_opts.target:
             sys.stderr.write(
-                "gen-poc: usage: gen-poc <target> [--profile balanced] [--budget-s 15] [--write-dir <dir>] [--json]\n"
+                "gen-poc: usage: gen-poc <target> [--profile balanced] [--budget-s 15] [--live-network] [--write-dir <dir>] [--json]\n"
             )
             return 64
         poc_res = datalog_poc_reasoner.reason_and_generate_poc(
             gp_opts.target,
             budget_s=float(gp_opts.budget_s),
             profile=str(gp_opts.profile),
+            live_network=bool(gp_opts.live_network),
         )
         if gp_opts.write_dir:
             poc_res["written_bundle"] = datalog_poc_reasoner.write_poc_bundle(poc_res, gp_opts.write_dir)

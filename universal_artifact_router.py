@@ -613,7 +613,13 @@ def _fuse_findings(findings: list[dict[str, Any]], target: Path, telemetry: list
 
     try:
         fused = convergent_apk_fusion.fuse_apk_branches(findings)
-        fused_items = _extract_findings_list(fused, target)
+        existing_rules = {str(x.get("rule") or "") for x in findings}
+        fused_items = [
+            item
+            for item in _extract_findings_list(fused, target)
+            if str(item.get("rule") or "").startswith("killchain.")
+            or str(item.get("rule") or "") not in existing_rules
+        ]
         merged = _dedup_findings(findings + fused_items)
         telemetry.append({
             "branch": "convergent_apk_fusion",
@@ -660,7 +666,14 @@ def _compute_verdict(
     doc = models.FindingsDoc(findings=auth_models)
     vdoc = verdict.decide(doc, plan_status="ok", predicted_p90=0.0, budget_s=budget_s)
     out = vdoc.model_dump()
-    if prof == "strict" and out.get("decision") == "allow" and (out.get("severity_counts") or {}).get("medium", 0) >= 1:
+    has_opaque = any(
+        m.rule in {"container.archive.encrypted_opaque_payload", "doc.pdf.encrypted_opaque_payload"}
+        for m in auth_models
+    )
+    if out.get("decision") == "allow" and (
+        has_opaque
+        or (prof == "strict" and (out.get("severity_counts") or {}).get("medium", 0) >= 1)
+    ):
         out["decision"] = "warn"
     out["profile"] = prof
     return out
@@ -936,12 +949,101 @@ def _auto_deep_scan_live_ref(
         "primitive_live_resolver",
         lambda: primitive_live_resolver.resolve_live_ref(
             raw_target,
-            live_network=live_network,
+            live_network=False if live_kind == "hf_model_repo" else live_network,
             timeout_s=min(15.0, float(budget_s)),
         ),
         san_path,
         telemetry,
     )
+    hf_repo_summary: dict[str, Any] | None = None
+    if live_kind == "hf_model_repo" and live_network:
+        import gitleaks_secret_scanner
+        import ml_model_supplychain_analyzer
+        import opengrep_ast_scanner
+        import primitive_declarative_text
+        import script_auditor
+        import yarax_forge_scanner
+
+        scanners_invoked.append("ml_model_supplychain_analyzer")
+        hf_rep, hf_findings = _run_branch(
+            "ml_model_supplychain_analyzer",
+            lambda: ml_model_supplychain_analyzer.analyze_hf_model_repo(
+                raw_target,
+                live_network=True,
+                timeout_s=min(20.0, float(budget_s)),
+            ),
+            san_path,
+            telemetry,
+        )
+        ref_findings.extend(hf_findings)
+        if isinstance(hf_rep, dict):
+            hf_repo_summary = dict(hf_rep.get("repo_summary") or {})
+            fetched = hf_rep.get("fetched_files") if isinstance(hf_rep.get("fetched_files"), dict) else {}
+            if fetched:
+                sub_timeout = max(2.0, min(float(budget_s) * 0.35, 10.0))
+                with tempfile.TemporaryDirectory(prefix="tg_hf_") as hf_tmp:
+                    tmp_root = Path(hf_tmp)
+                    written_paths: list[Path] = []
+                    for rfn, blob in list(fetched.items())[:32]:
+                        if not isinstance(blob, (bytes, bytearray)) or not blob:
+                            continue
+                        safe_rel = Path(str(rfn).replace("\\", "/")).name
+                        if not safe_rel:
+                            continue
+                        dest = tmp_root / safe_rel
+                        dest.write_bytes(bytes(blob))
+                        written_paths.append(dest)
+
+                    py_sh_files = [p for p in written_paths if p.suffix.lower() in (".py", ".sh", ".js", ".ps1", ".bat")]
+                    if py_sh_files:
+                        scanners_invoked.append("script_auditor")
+                        for sp in py_sh_files:
+                            _, f_sa = _run_branch(
+                                "script_auditor",
+                                lambda p=sp: script_auditor.audit_script_source(str(p)),
+                                sp,
+                                telemetry,
+                            )
+                            ref_findings.extend(f_sa)
+
+                    if written_paths:
+                        scanners_invoked.extend([
+                            "opengrep_ast_scanner",
+                            "gitleaks_secret_scanner",
+                            "yarax_forge_scanner",
+                            "primitive_declarative_text",
+                        ])
+                        _, f_og = _run_branch(
+                            "opengrep_ast_scanner",
+                            lambda: opengrep_ast_scanner.scan_opengrep_ast(tmp_root, timeout_s=sub_timeout),
+                            tmp_root,
+                            telemetry,
+                        )
+                        ref_findings.extend(f_og)
+                        _, f_gl = _run_branch(
+                            "gitleaks_secret_scanner",
+                            lambda: gitleaks_secret_scanner.scan_gitleaks(tmp_root, timeout_s=sub_timeout),
+                            tmp_root,
+                            telemetry,
+                        )
+                        ref_findings.extend(f_gl)
+                        for wp in written_paths:
+                            _, f_yx = _run_branch(
+                                "yarax_forge_scanner",
+                                lambda p=wp: yarax_forge_scanner.scan_file_yaraforge(p, timeout_s=5),
+                                wp,
+                                telemetry,
+                            )
+                            ref_findings.extend(f_yx)
+                            if primitive_declarative_text.classify_declarative_artifact(wp) != "not_declarative":
+                                _, f_dt = _run_branch(
+                                    "primitive_declarative_text",
+                                    lambda p=wp: primitive_declarative_text.analyze_declarative_artifact(p),
+                                    wp,
+                                    telemetry,
+                                )
+                                ref_findings.extend(f_dt)
+
     all_findings = _dedup_findings(ref_findings)
     all_findings = _fuse_findings(all_findings, san_path, telemetry)
     verdict_dict = _compute_verdict(all_findings, budget_s, profile=profile)
@@ -995,6 +1097,8 @@ def _auto_deep_scan_live_ref(
     }
     if signed_pack is not None:
         out["signed_pack"] = signed_pack
+    if hf_repo_summary is not None:
+        out["hf_repo_summary"] = hf_repo_summary
     return out
 
 
@@ -1235,6 +1339,23 @@ def auto_deep_scan(
             telemetry,
         )
         all_findings.extend(ws_findings)
+        if (
+            (target / "config.json").is_file()
+            or (target / "tokenizer_config.json").is_file()
+            or any(target.glob("*.safetensors"))
+            or any(target.glob("*.gguf"))
+            or any(target.glob("*.jinja"))
+        ):
+            import ml_model_supplychain_analyzer
+
+            scanners_invoked.append("ml_model_supplychain_analyzer")
+            _, f_mldir = _run_branch(
+                "ml_model_supplychain_analyzer",
+                lambda: ml_model_supplychain_analyzer.analyze_local_model_dir(target),
+                target,
+                telemetry,
+            )
+            all_findings.extend(f_mldir)
         all_findings = _dedup_findings(all_findings)
         all_findings = _fuse_findings(all_findings, target, telemetry)
         verdict_dict = _compute_verdict(all_findings, budget_s, profile=prof)
@@ -1439,42 +1560,18 @@ def auto_deep_scan(
         import primitive_recursive_unpacker
 
         scanners_invoked.append("primitive_recursive_unpacker")
-        with tempfile.TemporaryDirectory(prefix="tg_unpack_") as unpack_tmp:
-            extract_dir = Path(unpack_tmp) / "members"
-            extract_dir.mkdir(parents=True, exist_ok=True)
-            _, f_cont = _run_branch(
-                "primitive_recursive_unpacker",
-                lambda: primitive_recursive_unpacker.unpack_and_inspect(
-                    target,
-                    max_depth=3,
-                    max_members=32,
-                    max_total_bytes=16 * 1024 * 1024,
-                ),
+        _, f_cont = _run_branch(
+            "primitive_recursive_unpacker",
+            lambda: primitive_recursive_unpacker.unpack_and_inspect(
                 target,
-                telemetry,
-            )
-            all_findings.extend(f_cont)
-            if _reentry_depth < _MAX_REENTRY_DEPTH:
-                try:
-                    primitive_recursive_unpacker.unpack_and_inspect(
-                        target,
-                        out_dir=extract_dir,
-                        max_depth=0,
-                        max_members=32,
-                        max_total_bytes=16 * 1024 * 1024,
-                    )
-                except Exception:
-                    pass
-                f_children = _reenter_extracted_children(
-                    extract_dir,
-                    budget_s=budget_s,
-                    profile=prof,
-                    reentry_depth=_reentry_depth,
-                    telemetry=telemetry,
-                )
-                if f_children:
-                    scanners_invoked.append("container_vertical_reentry")
-                    all_findings.extend(f_children)
+                max_depth=3,
+                max_members=32,
+                max_total_bytes=16 * 1024 * 1024,
+            ),
+            target,
+            telemetry,
+        )
+        all_findings.extend(f_cont)
 
     elif route_family == "forensic_binary":
         import primitive_forensic_binary
@@ -1519,6 +1616,18 @@ def auto_deep_scan(
     elif route_family == "source_code":
         import gitleaks_secret_scanner
         import opengrep_ast_scanner
+
+        if target.suffix.lower() in {".py", ".js", ".mjs", ".cjs", ".ps1", ".psm1", ".bat", ".cmd", ".sh"}:
+            import script_auditor
+
+            scanners_invoked.append("script_auditor")
+            _, f_sa = _run_branch(
+                "script_auditor",
+                lambda: script_auditor.audit_script_source(str(target)),
+                target,
+                telemetry,
+            )
+            all_findings.extend(f_sa)
 
         sub_timeout = max(2.0, min(float(budget_s) * 0.5, 15.0))
         scanners_invoked.extend(["opengrep_ast_scanner", "gitleaks_secret_scanner"])
@@ -1572,6 +1681,72 @@ def auto_deep_scan(
             scanners_invoked.append("polyglot_secondary_fanout")
             all_findings.extend(f_poly)
 
+    # Universal Bounded Fixpoint Worklist: self-decompose nested files, keyless obfuscation, and live refs.
+    provenance_dag: dict[str, Any] | None = None
+    if _reentry_depth == 0 and route_family not in {
+        "apk",
+        "package",
+        "oci_container",
+        "native_binary",
+        "wasm",
+        "firmware",
+        "forensic_binary",
+    }:
+        import fixpoint_decomposer
+
+        t_fxp = time.perf_counter()
+
+        def _scan_fixpoint_child(child_target: str | Path, child_kind: str) -> list[dict[str, Any]]:
+            sub_res = auto_deep_scan(
+                child_target,
+                budget_s=max(1.5, min(float(budget_s) * 0.4, 8.0)),
+                live_network=live_network if child_kind == "live_ref" else False,
+                profile=prof,
+                _reentry_depth=_MAX_REENTRY_DEPTH,
+            )
+            raw_sub = sub_res.get("findings")
+            return list(raw_sub.get("items", [])) if isinstance(raw_sub, dict) else list(raw_sub or [])
+
+        try:
+            fxp_res = fixpoint_decomposer.run_fixpoint_worklist(
+                target,
+                scan_single_fn=_scan_fixpoint_child,
+                live_network=live_network,
+                max_depth=4,
+                max_items=32,
+                max_total_bytes=32 * 1024 * 1024,
+                budget_s=max(1.5, float(budget_s) * 0.7),
+            )
+            dag_candidate = fxp_res.get("provenance_dag")
+            fxp_findings = list(fxp_res.get("findings") or [])
+            if isinstance(dag_candidate, dict) and (dag_candidate.get("edges") or dag_candidate.get("opaque_boundaries")):
+                provenance_dag = dag_candidate
+                scanners_invoked.append("fixpoint_decomposer")
+                if route_family == "recursive_container" and fxp_findings:
+                    scanners_invoked.append("container_vertical_reentry")
+            if fxp_findings:
+                for fi in fxp_findings:
+                    if isinstance(fi, dict):
+                        ev = fi.get("evidence")
+                        if isinstance(ev, dict) and "provenance_node" in ev:
+                            ev.setdefault("container_member", ev["provenance_node"])
+                all_findings.extend(fxp_findings)
+            telemetry.append({
+                "branch": "fixpoint_decomposer",
+                "status": "ok",
+                "elapsed_ms": round((time.perf_counter() - t_fxp) * 1000.0, 3),
+                "finding_count": len(fxp_findings),
+                "edges": len((dag_candidate or {}).get("edges") or []) if isinstance(dag_candidate, dict) else 0,
+            })
+        except Exception as exc:
+            telemetry.append({
+                "branch": "fixpoint_decomposer",
+                "status": "skipped",
+                "elapsed_ms": round((time.perf_counter() - t_fxp) * 1000.0, 3),
+                "finding_count": 0,
+                "reason": str(exc)[:160],
+            })
+
     all_findings = _dedup_findings(all_findings)
     all_findings = _fuse_findings(all_findings, target, telemetry)
     verdict_dict = _compute_verdict(all_findings, budget_s, profile=prof)
@@ -1623,6 +1798,8 @@ def auto_deep_scan(
     }
     if signed_pack is not None:
         out["signed_pack"] = signed_pack
+    if provenance_dag is not None:
+        out["provenance_dag"] = provenance_dag
     res_out = _attach_setup_metadata(out, missing_tools)
     return to_verdict_envelope(res_out) if envelope_only else res_out
 
@@ -1939,7 +2116,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("target", nargs="?", help="URL, domain, IP, file, or directory path to scan.")
     parser.add_argument("--budget-s", type=float, default=15.0, help="Total time budget in seconds.")
     parser.add_argument("--sign-pack", action="store_true", help="Attach an Ed25519-signed deep verdict pack.")
-    parser.add_argument("--live", action="store_true", help="Allow live network probes for URL/domain/IP targets.")
+    parser.add_argument(
+        "--live",
+        "--live-network",
+        dest="live",
+        action="store_true",
+        help="Allow live network / HTTP-Range probes for URL, domain, IP, and Hugging Face targets.",
+    )
+    parser.add_argument("--envelope-only", action="store_true", help="Project output to 4-key verdict envelope.")
+    parser.add_argument("--json", action="store_true", help="Emit JSON output (default behavior).")
     parser.add_argument(
         "--auto-setup",
         action="store_true",
@@ -1969,6 +2154,7 @@ def main(argv: list[str] | None = None) -> int:
         sign_pack=args.sign_pack,
         live_network=args.live,
         auto_setup=args.auto_setup,
+        envelope_only=args.envelope_only,
         profile=args.profile,
     )
     print(json.dumps(res, indent=None if args.compact else 2, sort_keys=True))

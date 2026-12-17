@@ -8,8 +8,8 @@ Read this file and [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md) **before
 ## 2. Core Entrypoints & Data Flow
 1. **CLI**: `entrypoint.py:main(argv=None)` (`scan`, `auto-deep`, `gen-poc`, `mcp-install`, `granian-daemon`, `setup-tools`, `verify-formal`, `--mcp`).
 2. **HTTP & Rust ASGI Daemons**: `warm_daemon.py` (`WarmDaemonServer`) & `granian_server.py` (Rust ASGI, 12k+ RPS, 256-bit Bearer auth): `/scan`, `/auto-deep`, `/v1/reason/poc`, `/v1/k8s/validate`, `/v1/proxy/scan`, `/v1/capture/triage`, `/v1/edr/event`.
-3. **Universal Router**: `universal_artifact_router.py:auto_deep_scan()` — content-first magic + extension dispatch + vertical container/polyglot re-entry across all 5 primitives and vertical analyzers (`--profile balanced|strict|malware-only`).
-4. **Core Planner & Datalog Reasoner**: `typed_graph.py` (memoized `is_subtype`/`supertypes`) + `planner_runtime.py` + `cost_model.py` (`log2(1 + empirical_p90)`) + `datalog_poc_reasoner.py` (`z3.Fixedpoint(engine="datalog")`, dominator root-cause cuts, runnable non-destructive `reproducer_py` PoCs).
+3. **Universal Router & Bounded Fixpoint Decomposer**: `universal_artifact_router.py:auto_deep_scan()` + `fixpoint_decomposer.py:run_fixpoint_worklist()` — content-first magic + extension dispatch + keyless multi-layer self-peeling (`.eml`, `.zip`/`.tar`, OOXML, PDF, RTF, `-EncodedCommand`, Base64/zlib, and embedded `hf://`/`oci://`/`pkg:`/`git+https://` live refs) across all 5 primitives and vertical analyzers (`--profile balanced|strict|malware-only`).
+4. **Core Planner (`129` `@REG.tool` nodes) & Datalog Reasoner**: `typed_graph.py` (memoized `is_subtype`/`supertypes`) + `planner_runtime.py` + `cost_model.py` (`log2(1 + empirical_p90)`) + `datalog_poc_reasoner.py` (`z3.Fixedpoint(engine="datalog")`, provenance-DAG ingestion, dominator root-cause cuts, runnable non-destructive `reproducer_py` PoCs).
 5. **5 Primitives**: `primitive_recursive_unpacker.py`, `primitive_declarative_text.py` (`rules/declarative_formats.toml`), `primitive_live_resolver.py`, `primitive_forensic_binary.py`, plus unknown-blob fallback.
 6. **Schema & Exporters**: `models.py` (`normalize_finding`, `strip_host_path`, `normalize_verdict_envelope`), `sarif_stix_exporter.py`, `ocsf_event_exporter.py`.
 7. **5-Layer Capture/Enforce Adapters**: `enforcement_adapters.py` + drop-in configs in `integrations/` (Falco/Tetragon/Wazuh EDR, Squid ICAP/1.0, mitmproxy, PE-sieve/CAPE, K8s ValidatingWebhook, Git pre-receive).
@@ -28,7 +28,7 @@ Read this file and [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md) **before
 python generate_arch_map.py --impact <module_or_symbol>  # REQUIRED before deleting/refactoring any file or symbol
 python -m ruff check . --no-cache                        # Must be 0 errors
 python benchmark_gate.py                                 # Must be 8/8 gates PASS (0 orphans, 0 unaccounted verify)
-python ci_runner.py                                      # Must be 68/68 PASS (Linux + Windows, FULL-ENV & --clean-env)
+python ci_runner.py                                      # Must be 69/69 PASS (Linux + Windows, FULL-ENV & --clean-env)
 python generate_arch_map.py --write                      # Refresh AST map if modules/imports changed
 ```
 
