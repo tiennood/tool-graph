@@ -120,7 +120,8 @@ def main() -> int:
     reg_names = set(P.REG.nodes.keys())
     missing_reg = [name for name in NEW_V76_REG_TOOLS if name not in reg_names]
     assert not missing_reg, f"Missing new @REG.tool nodes: {missing_reg}"
-    assert len(reg_names) >= 129, f"Expected >= 129 REG tools, got {len(reg_names)}"
+    # Linux registers 125 tools (excluding 4 win32-only WSL bridge nodes); Windows registers 129.
+    assert len(reg_names) >= 125, f"Expected >= 125 REG tools, got {len(reg_names)}"
 
     cm_audit = cost_model.audit()
     assert cm_audit["inversions"] == 0, f"Expected 0 Kendall inversions, got {cm_audit}"
