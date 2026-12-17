@@ -199,9 +199,15 @@ def case_html_graph_yara_cache_and_batch_turbo(tmp_dir: Path) -> dict:
         src = 'rule Verify_W14_Cache { strings: $a = "VERIFY_W14_MARKER" condition: $a }'
         yara_rule_compiler_cache.clear_memory_cache()
         _r1, m1 = yara_rule_compiler_cache.get_or_compile_source(src, namespace="w14_verify")
+        on_disk_masked = b"VERIFY_W14_MARKER" not in Path(str(m1["cache_path"])).read_bytes()
         yara_rule_compiler_cache.clear_memory_cache()
         _r2, m2 = yara_rule_compiler_cache.get_or_compile_source(src, namespace="w14_verify")
-        yara_cache_ok = m2.get("source") == "disk" and _r1 is not None and _r2 is not None
+        yara_cache_ok = (
+            m2.get("source") == "disk"
+            and _r1 is not None
+            and _r2 is not None
+            and on_disk_masked
+        )
     finally:
         if prev_state is None:
             os.environ.pop("REWB_STATE_DIR", None)

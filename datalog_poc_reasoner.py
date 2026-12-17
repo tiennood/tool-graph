@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import posixpath
 import re
 import struct
 import subprocess
@@ -618,6 +619,13 @@ def _walk_container_bytes(
     *,
     depth: int = 0,
 ) -> None:
+    def _escapes_symlink(member_name: str, target_raw: str) -> bool:
+        t = target_raw.replace("\\", "/").strip()
+        if not t or _is_traversal_path(t):
+            return True
+        parent_dir = posixpath.dirname(member_name.replace("\\", "/"))
+        resolved = posixpath.normpath(posixpath.join(parent_dir, t)) if parent_dir else posixpath.normpath(t)
+        return _is_traversal_path(resolved)
     if depth > _MAX_CONTAINER_DEPTH or not data:
         return
 
@@ -656,6 +664,28 @@ def _walk_container_bytes(
                             message=f"Archive `{parent_entity}` contains ZipSlip traversal member `{leaf_base}`.",
                             hint={"traversal": True, "member": leaf_base},
                         )
+                        continue
+
+                    if ((info.external_attr >> 16) & 0o170000) == 0o120000:
+                        link_blob = zf.read(info) if info.file_size <= 4096 else b""
+                        link_target = link_blob.decode("utf-8", errors="replace").strip()
+                        if _escapes_symlink(raw_name, link_target):
+                            leaf_base = _sanitize_entity(raw_name, "symlink_entry")
+                            entry_node = fb.add_contains(parent_entity, f"entry:{leaf_base}", "archive_entry")
+                            sink_node = fb.add_dataflow(
+                                entry_node,
+                                "sink:symlink_escape",
+                                "zip_symlink_escape",
+                                "archive_sink",
+                            )
+                            fb.add_finding(
+                                sink_node,
+                                "container.archive.symlink_escape",
+                                "high",
+                                "archive_sink",
+                                message=f"Archive `{parent_entity}` contains escaping symlink `{leaf_base}`.",
+                                hint={"symlink_escape": True, "member": leaf_base},
+                            )
                         continue
 
                     child_name = _sanitize_entity(raw_name, "member")
@@ -716,9 +746,28 @@ def _walk_container_bytes(
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as tf:
             total_bytes = 0
             for tm in tf.getmembers()[:_MAX_CONTAINER_MEMBERS]:
+                raw_name = tm.name
+                if tm.issym() or tm.islnk():
+                    if not _is_traversal_path(raw_name) and _escapes_symlink(raw_name, tm.linkname):
+                        leaf_base = _sanitize_entity(raw_name, "symlink_entry")
+                        entry_node = fb.add_contains(parent_entity, f"entry:{leaf_base}", "archive_entry")
+                        sink_node = fb.add_dataflow(
+                            entry_node,
+                            "sink:symlink_escape",
+                            "tar_symlink_escape",
+                            "archive_sink",
+                        )
+                        fb.add_finding(
+                            sink_node,
+                            "container.archive.symlink_escape",
+                            "high",
+                            "archive_sink",
+                            message=f"Tar archive `{parent_entity}` contains escaping link `{leaf_base}`.",
+                            hint={"symlink_escape": True, "member": leaf_base},
+                        )
+                    continue
                 if not tm.isfile():
                     continue
-                raw_name = tm.name
                 if _is_traversal_path(raw_name):
                     leaf_base = _sanitize_entity(raw_name, "traversal_entry")
                     entry_node = fb.add_contains(parent_entity, f"entry:{leaf_base}", "archive_entry")
@@ -1010,6 +1059,9 @@ def _ingest_nested_report_dict(
             elif rule == "container.archive.path_traversal":
                 e_node = fb.add_contains(ent, "entry:traversal_member", "archive_entry")
                 target_ent = fb.add_dataflow(e_node, "sink:path_traversal_escape", "archive_traversal", "archive_sink")
+            elif rule == "container.archive.symlink_escape":
+                e_node = fb.add_contains(ent, "entry:symlink_member", "archive_entry")
+                target_ent = fb.add_dataflow(e_node, "sink:symlink_escape", "archive_symlink_escape", "archive_sink")
 
         f_layer = str(fi.get("layer") or fb.entity_layers.get(target_ent) or _infer_layer_from_rule(rule, layer))
         fb.add_finding(
@@ -1830,6 +1882,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import posixpath
 import re
 import struct
 import sys
@@ -1854,6 +1907,15 @@ def _is_traversal(raw_name: str) -> bool:
     return ".." in s.split("/")
 
 
+def _is_symlink_escape(member_name: str, link_target: str) -> bool:
+    t = link_target.replace("\\\\", "/").strip()
+    if not t or _is_traversal(t):
+        return True
+    parent_dir = posixpath.dirname(member_name.replace("\\\\", "/"))
+    resolved = posixpath.normpath(posixpath.join(parent_dir, t)) if parent_dir else posixpath.normpath(t)
+    return _is_traversal(resolved)
+
+
 def _scan_bytes(data: bytes, depth: int = 0) -> str | None:
     if depth > 6 or not data:
         return None
@@ -1873,6 +1935,12 @@ def _scan_bytes(data: bytes, depth: int = 0) -> str | None:
                         continue
                     if ("traversal" in r or "slip" in r) and _is_traversal(info.filename):
                         return f"zipslip_entry_depth_{{depth}}:{{os.path.basename(info.filename) or 'traversal'}}"
+                    if ((info.external_attr >> 16) & 0o170000) == 0o120000:
+                        lblob = zf.read(info) if info.file_size <= 4096 else b""
+                        ltarget = lblob.decode("utf-8", errors="replace").strip()
+                        if "symlink" in r and _is_symlink_escape(info.filename, ltarget):
+                            return f"zip_symlink_escape_depth_{{depth}}:{{os.path.basename(info.filename) or 'symlink'}}"
+                        continue
                     if info.file_size <= 4 * 1024 * 1024:
                         blob = zf.read(info)
                         if "eicar" in r and _EICAR_MARKER in blob:
@@ -1891,6 +1959,8 @@ def _scan_bytes(data: bytes, depth: int = 0) -> str | None:
             for tm in tf.getmembers()[:128]:
                 if ("traversal" in r or "slip" in r) and _is_traversal(tm.name):
                     return f"tarslip_entry_depth_{{depth}}:{{os.path.basename(tm.name) or 'traversal'}}"
+                if (tm.issym() or tm.islnk()) and "symlink" in r and _is_symlink_escape(tm.name, tm.linkname):
+                    return f"tar_symlink_escape_depth_{{depth}}:{{os.path.basename(tm.name) or 'symlink'}}"
                 if tm.isfile() and tm.size <= 4 * 1024 * 1024:
                     fh = tf.extractfile(tm)
                     if fh is not None:

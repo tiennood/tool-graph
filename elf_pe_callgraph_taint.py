@@ -269,7 +269,7 @@ def analyze_code_and_symbols(
     }
 
 
-def _extract_pe_code_and_symbols(path: Path) -> tuple[bytes, list[str], str, int, bool]:
+def _extract_pe_code_and_symbols(path: Path) -> tuple[bytes, list[str], str, int, bool, dict[str, Any] | None]:
     symbols: list[str] = []
     try:
         imp_doc = fast_pe_mmap.mmap_pe_imports(str(path))
@@ -277,9 +277,13 @@ def _extract_pe_code_and_symbols(path: Path) -> tuple[bytes, list[str], str, int
     except Exception:  # noqa: BLE001
         symbols = []
 
-    sec_doc = fast_pe_mmap.mmap_pe_sections(str(path))
-    has_rwx = any("w" in s.perm and "x" in s.perm for s in sec_doc.sections)
-    exec_sec = next((s for s in sec_doc.sections if "x" in s.perm and s.size > 0), None)
+    try:
+        sec_doc = fast_pe_mmap.mmap_pe_sections(str(path))
+        has_rwx = any("w" in s.perm and "x" in s.perm for s in sec_doc.sections)
+        exec_sec = next((s for s in sec_doc.sections if "x" in s.perm and s.size > 0), None)
+    except Exception:  # noqa: BLE001
+        has_rwx = False
+        exec_sec = None
 
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
     fd = os.open(os.fspath(path), flags)
@@ -287,10 +291,21 @@ def _extract_pe_code_and_symbols(path: Path) -> tuple[bytes, list[str], str, int
     try:
         fsize = os.fstat(fd).st_size
         if fsize < 64:
-            return b"", symbols, "x86_64", 0, has_rwx
+            return b"", symbols, "x86_64", 0, has_rwx, None
         mm = mmap.mmap(fd, 0, access=mmap.ACCESS_READ)
         e_lfanew = struct.unpack_from("<I", mm, 60)[0]
         arch = "x86_64"
+        header_anomaly: dict[str, Any] | None = None
+        if 0 <= e_lfanew <= fsize - 24 and mm[e_lfanew : e_lfanew + 4] == b"PE\x00\x00":
+            nsec = struct.unpack_from("<H", mm, e_lfanew + 6)[0]
+            opt_sz = struct.unpack_from("<H", mm, e_lfanew + 20)[0]
+            if e_lfanew < 0x40 or (nsec == 0 and opt_sz == 0):
+                header_anomaly = {
+                    "e_lfanew": e_lfanew,
+                    "number_of_sections": nsec,
+                    "size_of_optional_header": opt_sz,
+                    "file_size": fsize,
+                }
         if e_lfanew + 26 <= fsize:
             opt_magic = struct.unpack_from("<H", mm, e_lfanew + 24)[0]
             arch = "x86_64" if opt_magic == 0x20B else "x86"
@@ -300,7 +315,7 @@ def _extract_pe_code_and_symbols(path: Path) -> tuple[bytes, list[str], str, int
             take = min(exec_sec.size, _MAX_CODE_WINDOW, fsize - exec_sec.paddr)
             code = mm[exec_sec.paddr : exec_sec.paddr + take]
             base_addr = exec_sec.vaddr
-        return code, symbols, arch, base_addr, has_rwx
+        return code, symbols, arch, base_addr, has_rwx, header_anomaly
     finally:
         if mm is not None:
             mm.close()
@@ -392,8 +407,9 @@ def analyze_native_callgraph(
     with src.open("rb") as fh:
         head = fh.read(4)
 
+    header_anomaly: dict[str, Any] | None = None
     if head[:2] == b"MZ":
-        code, symbols, arch, base_addr, has_rwx = _extract_pe_code_and_symbols(src)
+        code, symbols, arch, base_addr, has_rwx, header_anomaly = _extract_pe_code_and_symbols(src)
         fmt = "pe"
     elif head == b"\x7fELF":
         code, symbols, arch, base_addr, has_rwx = _extract_elf_code_and_symbols(src)
@@ -401,7 +417,7 @@ def analyze_native_callgraph(
     else:
         raise ValueError(f"{src.name}: unsupported native format magic {head!r}")
 
-    return analyze_code_and_symbols(
+    res = analyze_code_and_symbols(
         code,
         symbols,
         arch=arch,
@@ -412,6 +428,23 @@ def analyze_native_callgraph(
         max_insns=max_insns,
         max_funcs=max_funcs,
     )
+    if header_anomaly is not None:
+        res["findings"].append({
+            "rule": "native.pe.overlapping_or_sectionless_header",
+            "severity": "high",
+            "message": (
+                f"Malformed/evasive PE header in {src.name}: overlapping DOS/NT header or "
+                f"zero-section executable (e_lfanew=0x{header_anomaly['e_lfanew']:x}, "
+                f"sections={header_anomaly['number_of_sections']})"
+            ),
+            "evidence": {
+                "artifact": src.name,
+                "mitre": ["T1027", "T1036"],
+                **header_anomaly,
+            },
+        })
+        res["finding_count"] = len(res["findings"])
+    return res
 
 
 def _self_check() -> int:

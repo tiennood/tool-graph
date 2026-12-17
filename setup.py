@@ -7,7 +7,18 @@ from setuptools import setup
 _HERE = Path(__file__).resolve().parent
 _EXCLUDE_PREFIXES = ("verify_", "bench_", "elite_", "_")
 _EXCLUDE_SUFFIXES = ("_probe.py",)
-_EXCLUDE_NAMES = {"setup.py", "gen_domains.py"}
+_EXCLUDE_NAMES = {
+    "setup.py",
+    "gen_domains.py",
+    "ci_runner.py",
+    "run_suite.py",
+    "suite_xdist_plugin.py",
+    "install_git_hooks.py",
+    "corpus_eval.py",
+    "diag_androguard.py",
+    "measure_unseen.py",
+    "mime_spine.py",
+}
 
 py_modules = sorted(
     p.stem

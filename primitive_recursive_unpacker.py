@@ -24,6 +24,7 @@ import argparse
 import io
 import json
 import plistlib
+import posixpath
 import re
 import struct
 import sys
@@ -89,6 +90,15 @@ def _is_safe_rel_path(member_name: str) -> bool:
     if not norm or norm.startswith("/") or ".." in norm.split("/"):
         return False
     return not re.match(r"^[A-Za-z]:", norm)
+
+
+def _is_safe_symlink_target(member_name: str, link_target: str) -> bool:
+    target_norm = link_target.replace("\\", "/").strip()
+    if not _is_safe_rel_path(target_norm):
+        return False
+    parent = posixpath.dirname(member_name.replace("\\", "/"))
+    resolved = posixpath.normpath(posixpath.join(parent, target_norm)) if parent else posixpath.normpath(target_norm)
+    return _is_safe_rel_path(resolved)
 
 
 def classify_container(path: str | Path, *, header: bytes | None = None) -> str:
@@ -461,6 +471,7 @@ def _inspect_bytes_recursive(
     members = []
     findings = []
     blocked_traversal = 0
+    blocked_path_traversal = 0
     total_read = 0
 
     if kind == "zip":
@@ -471,6 +482,27 @@ def _inspect_bytes_recursive(
                         continue
                     if not _is_safe_rel_path(info.filename):
                         blocked_traversal += 1
+                        blocked_path_traversal += 1
+                        continue
+                    is_zip_symlink = ((info.external_attr >> 16) & 0o170000) == 0o120000
+                    if is_zip_symlink:
+                        link_blob = zf.read(info) if info.file_size <= 4096 else b""
+                        link_target = link_blob.decode("utf-8", errors="replace").strip()
+                        if not _is_safe_symlink_target(info.filename, link_target):
+                            blocked_traversal += 1
+                            findings.append({
+                                "rule": "container.archive.symlink_escape",
+                                "severity": "high",
+                                "mitre": ["T1036"],
+                                "tool": TOOL_NAME,
+                                "artifact": safe_name,
+                                "message": f"Archive member `{_safe_basename(info.filename)}` is a symbolic link escaping extraction root.",
+                                "evidence": {
+                                    "member": _safe_basename(info.filename),
+                                    "target_basename": _safe_basename(link_target),
+                                    "depth": depth,
+                                },
+                            })
                         continue
                     members.append(info.filename)
                     if info.file_size > _MAX_MEMBER_INSPECT_BYTES or total_read + info.file_size > max_total_bytes:
@@ -511,11 +543,29 @@ def _inspect_bytes_recursive(
         try:
             with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as tf:
                 for tm in tf.getmembers()[:max_members]:
+                    clean_name = tm.name.lstrip("./")
+                    if tm.issym() or tm.islnk():
+                        if _is_safe_rel_path(clean_name) and not _is_safe_symlink_target(clean_name, tm.linkname):
+                            blocked_traversal += 1
+                            findings.append({
+                                "rule": "container.archive.symlink_escape",
+                                "severity": "high",
+                                "mitre": ["T1036"],
+                                "tool": TOOL_NAME,
+                                "artifact": safe_name,
+                                "message": f"Archive member `{_safe_basename(clean_name)}` is a symbolic/hard link escaping extraction root.",
+                                "evidence": {
+                                    "member": _safe_basename(clean_name),
+                                    "target_basename": _safe_basename(tm.linkname),
+                                    "depth": depth,
+                                },
+                            })
+                        continue
                     if not tm.isfile():
                         continue
-                    clean_name = tm.name.lstrip("./")
                     if not _is_safe_rel_path(clean_name):
                         blocked_traversal += 1
+                        blocked_path_traversal += 1
                         continue
                     members.append(clean_name)
                     if tm.size > _MAX_MEMBER_INSPECT_BYTES or total_read + tm.size > max_total_bytes:
@@ -556,15 +606,15 @@ def _inspect_bytes_recursive(
         except tarfile.TarError:
             pass
 
-    if blocked_traversal > 0 and depth == 0:
+    if blocked_path_traversal > 0 and depth == 0:
         findings.append({
             "rule": "container.archive.path_traversal",
             "severity": "high",
             "mitre": ["T1036"],
             "tool": TOOL_NAME,
             "artifact": safe_name,
-            "message": f"Archive `{safe_name}` contains {blocked_traversal} ZipSlip/TarSlip path traversal entry(ies).",
-            "evidence": {"blocked_traversal": blocked_traversal, "container_kind": kind},
+            "message": f"Archive `{safe_name}` contains {blocked_path_traversal} ZipSlip/TarSlip path traversal entry(ies).",
+            "evidence": {"blocked_traversal": blocked_path_traversal, "container_kind": kind},
         })
 
     return members, findings, blocked_traversal
@@ -722,6 +772,19 @@ def _run_self_check() -> dict[str, Any]:
             and r_slip["decision"] == "block"
             and r_slip["blocked_traversal"] == 1
         ), r_slip
+
+        symlink_zip = tdir / "symlink_escape.zip"
+        with zipfile.ZipFile(symlink_zip, "w") as zf:
+            zi = zipfile.ZipInfo("link")
+            zi.create_system = 3
+            zi.external_attr = 0o120777 << 16
+            zf.writestr(zi, b"/etc/passwd")
+        r_sym = unpack_and_inspect(symlink_zip)
+        assert (
+            [f["rule"] for f in r_sym["findings"]] == ["container.archive.symlink_escape"]
+            and r_sym["decision"] == "block"
+            and r_sym["blocked_traversal"] == 1
+        ), r_sym
 
     payload = {
         "self_check": "PASS",

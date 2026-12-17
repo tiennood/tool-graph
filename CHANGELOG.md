@@ -1,9 +1,47 @@
 # Changelog
 
-All notable changes to `tool-graph` are documented in this file.
+All notable changes to `tool-graph` (`toolgraph-sec`) are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [7.5.3] - 2026-12-17
+
+### Added
+- **AV-Safe Compressed & Masked YARA-X Disk Cache (`yara_rule_compiler_cache.py`, `_FORMAT_VERSION = 2`)**: Enveloped serialized `.yrx` bytecode with `zlib` (`level=1`, `256 MiB` anti-bomb cap) + 64 KiB-chunked C-level `BLAKE2b-64B` XOR stream masking and automatic `v1` `.yrx` purge. Shrinks on-disk YARA-Forge cache by **57%** (`8.46 MB -> 3.66 MB`), speeds cold YARA-Forge load by **`3.45x`**, and eliminates Windows Defender false positives (`Trojan:JS/Webshell.DSK1!MTB`) on literal rule strings at rest.
+- **CVE ZIP & TAR Symlink-Escape Detection + Datalog PoC Parity (`primitive_recursive_unpacker.py`, `datalog_poc_reasoner.py`, `verify_datalog_poc.py`)**: Detects UNIX `S_IFLNK` (`0o120000`) ZIP entries and TAR symbolic/hard links escaping the extraction root (`container.archive.symlink_escape`, `high`, MITRE `T1036`, zero FP on internal relative symlinks) and generates runnable non-destructive `reproducer_py` PoCs via `tool-graph gen-poc`.
+- **Malformed/Overlapping PE Header & Forged Brand-Relay Email Detection (`elf_pe_callgraph_taint.py`, `email_phishing_forensics.py`)**: Fixed unguarded `fast_pe_mmap.mmap_pe_sections()` exception on malformed PEs and added `native.pe.overlapping_or_sectionless_header` (`e_lfanew < 0x40` or zero-section executable PE), RFC 7208 `Received-SPF: fail|softfail`, and 3-way forged brand `Message-ID` relay spoofing — lifting 52-sample real-world benchmark F1 to **`0.946`** (`Recall = 1.000`, `0` FN, `0` Err) in `balanced` mode and **`0.939`** (`Precision = 1.000`, **`0` FP**) in `malware-only` mode.
+- **Wheel Hygiene & Zero-Orphan Lock (`setup.py`, `generate_arch_map.py`, `benchmark_gate.py`)**: Excluded repo-only CI/research scripts from end-user PyPI wheels and tightened Gate #8 (`arch_boundary`) to enforce **`orphan_count == 0`**.
+
+## [7.5.2] - 2026-12-17
+
+### Added
+- **Container Vertical Re-Entry, Polyglot EOF Fan-Out & 7 Operational Control Locks (`universal_artifact_router.py`, `ci_runner.py`, `benchmark_gate.py`, `install_git_hooks.py`, `setup_tools.py`)**: Wired direct-child `max_depth=0` container re-entry (`outer.zip -> app.apk -> libhook.so`), EOF-appended polyglot archive fan-out, ISO 32000-1 `%PDF-` 1024-byte masquerade routing, Gate #8 `arch_boundary` (`8/8` gates), `68/68` portable CI checks (`--clean-env` + `--impact-git`), 2-OS release verification (`ubuntu-latest` + `windows-latest`), and Windows Winsock HTTP 401/429 request-drain stability (`verify_routing_pivots.py`).
+
+## [7.5.0] - 2026-12-17
+
+### Added
+- **Unified Z3 Datalog Multi-Hop Reasoner & Non-Destructive PoC Generator (`datalog_poc_reasoner.py`, `verify_datalog_poc.py`)**: Deterministic C++ `z3.Fixedpoint(engine="datalog")` multi-hop reachability over `BitVecSort(16)` with pure-Python semi-naive parity verification, exact graph dominator root-cause cuts (`root_cause_cuts`), and standalone non-destructive regression PoCs (`tool-graph gen-poc`, `POST /v1/reason/poc`, MCP tool #32 `rewb_datalog_poc`).
+
+## [7.4.0] - 2026-12-17
+
+### Added
+- **Ecosystem Adoption Surface & Verdict Policy Profiles (`action.yml`, `mcp_installer.py`, `universal_artifact_router.py`, `verify_v74_ecosystem.py`)**: Added 1-line GitHub Marketplace Action (`action.yml` with automatic SARIF upload), `tool-graph mcp-install` (`claude-desktop`, `claude-code`, `cursor`, `windsurf`, `vscode`), `--profile balanced|strict|malware-only`, general AWS/GCP/Azure Terraform storage rules, and full `granian_server.py` route parity (`40` routes).
+
+## [7.3.0] - 2026-12-17
+
+### Added
+- **Rust Granian ASGI, 64-Bit Bitmask Fusion & CaDiCaL SAT Backend (`granian_server.py`, `bitmask_fusion_engine.py`, `convergence_formal_verifier.py`, `verify_perf_v73.py`)**: `12,000+ RPS` loopback ASGI server, `1.84 µs/eval` 128-bit integer bitmask kill-chain evaluator (`72/72` Z3 XOR equivalence), and C++ CaDiCaL 1.9.5 formal verification (`13.3x` faster, `16.2 ms`).
+
+## [7.2.2] - 2026-12-16
+
+### Added
+- **5 Inline Capture/Enforce Decision Adapters (`enforcement_adapters.py`, `integrations/`, `verify_enforcement_adapters.py`)**: Falco/Tetragon/Wazuh EDR (`POST /v1/edr/event`), Squid ICAP/1.0 (`icap-daemon`) & `mitmproxy` (`POST /v1/proxy/scan`), PE-sieve/CAPE memory triage (`POST /v1/capture/triage`), Kubernetes `admission.k8s.io/v1` ValidatingAdmissionWebhook (`POST /v1/k8s/validate`), and Git pre-receive / CI gate (`integrations/git-pre-receive-hook.sh`).
+
+## [7.1.2] - 2026-12-16
+
+### Added
+- **PyPI OIDC Trusted Publishing (`toolgraph-sec`), Schema Mapping Manifesto & Planner Memoization (`models.py`, `typed_graph.py`, `planner_runtime.py`, `corpus_eval.py`, `verify_schema_contract.py`)**: Published `toolgraph-sec` to PyPI and `ghcr.io/tiennood/tool-graph`, enforced `models.normalize_finding()` / `strip_host_path()` across all exporters (Gate #7 `schema_contract`), memoized lattice subtype/supertype lookups (`6.09x` faster cold suite), and added 52-sample external SHA-256 benchmark (`corpus_eval.py`).
 
 ## [7.0.0] - 2026-12-16
 

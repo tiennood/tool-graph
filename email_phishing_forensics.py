@@ -45,8 +45,19 @@ _MAX_READ_BYTES = 8 * 1024 * 1024
 _MAX_URLS = 24
 
 _AUTH_FAIL_RE = re.compile(r"\b(spf=(?:fail|softfail)|dkim=fail|dmarc=fail)\b", re.IGNORECASE)
+_RCVD_SPF_FAIL_RE = re.compile(r"^\s*(fail|softfail)\b", re.IGNORECASE)
+_RCVD_FROM_HOST_RE = re.compile(r"\bfrom\s+([A-Za-z0-9.-]+\.[A-Za-z]{2,})", re.IGNORECASE)
 _URL_RE = re.compile(r"https?://[A-Za-z0-9._:@%-]+(?:/[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?", re.IGNORECASE)
 _EMBEDDED_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+
+_PROTECTED_BRAND_DOMAINS: dict[str, frozenset[str]] = {
+    "google": frozenset({"google.com", "gmail.com", "googlemail.com", "withgoogle.com", "youtube.com"}),
+    "microsoft": frozenset({"microsoft.com", "outlook.com", "office.com", "office365.com", "live.com", "hotmail.com"}),
+    "apple": frozenset({"apple.com", "icloud.com"}),
+    "paypal": frozenset({"paypal.com"}),
+    "amazon": frozenset({"amazon.com", "amazonses.com"}),
+    "docusign": frozenset({"docusign.com", "docusign.net"}),
+}
 
 _TWO_LEVEL_SLDS = frozenset({
     "co.uk", "org.uk", "ac.uk", "gov.uk", "net.uk",
@@ -143,13 +154,18 @@ def analyze_email_bytes(
 
     findings: list[dict[str, Any]] = []
 
-    # 1. Authentication-Results SPF/DKIM/DMARC failures
+    # 1. Authentication-Results & Received-SPF SPF/DKIM/DMARC failures
     auth_headers = [
         str(v)
         for h in ("Authentication-Results", "ARC-Authentication-Results")
         for v in (msg.get_all(h) or [])
     ]
-    auth_fails = sorted({m.group(1).lower() for hdr in auth_headers for m in _AUTH_FAIL_RE.finditer(hdr)})
+    auth_fails_set = {m.group(1).lower() for hdr in auth_headers for m in _AUTH_FAIL_RE.finditer(hdr)}
+    for rspf in msg.get_all("Received-SPF") or []:
+        m_spf = _RCVD_SPF_FAIL_RE.search(str(rspf))
+        if m_spf:
+            auth_fails_set.add(f"spf={m_spf.group(1).lower()}")
+    auth_fails = sorted(auth_fails_set)
     if auth_fails:
         findings.append({
             "rule": "email.auth.spf_dkim_dmarc_fail",
@@ -184,6 +200,26 @@ def analyze_email_bytes(
         emb = _EMBEDDED_EMAIL_RE.search(display_name)
         if emb and emb.group(1).lower() != from_dom:
             spoof_reasons.append(f"display_name_domain_spoof({emb.group(1).lower()}!={from_dom})")
+    if from_dom and not is_mailing_list:
+        _, msgid_dom = _extract_domain(msg.get("Message-ID"))
+        msgid_reg = _registrable_domain(msgid_dom)
+        from_reg = _registrable_domain(from_dom)
+        subj_and_disp = f"{display_name} {msg.get('Subject') or ''}".lower()
+        rcvd_list = [str(v) for v in (msg.get_all("Received") or [])]
+        outer_rcvd_reg = ""
+        if rcvd_list:
+            m_rcvd = _RCVD_FROM_HOST_RE.search(rcvd_list[0])
+            if m_rcvd:
+                outer_rcvd_reg = _registrable_domain(m_rcvd.group(1))
+        for brand_key, brand_doms in _PROTECTED_BRAND_DOMAINS.items():
+            if (
+                msgid_reg in brand_doms
+                and re.search(rf"\b{re.escape(brand_key)}\b", subj_and_disp)
+                and from_reg not in brand_doms
+                and (not outer_rcvd_reg or outer_rcvd_reg not in brand_doms)
+            ):
+                spoof_reasons.append(f"forged_brand_msgid_relay({brand_key}:{from_reg}!={msgid_reg})")
+                break
     if spoof_reasons:
         findings.append({
             "rule": "email.header.display_name_or_replyto_spoof",

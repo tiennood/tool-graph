@@ -8,9 +8,10 @@ restarts by persisting `yara_x.Rules.serialize_into()` binaries keyed by SIMD
 Safety & concurrency invariants:
   * Atomic writes (`tmp` `0o600` + `os.replace`) so concurrent readers never
     see partial `.yrx` binaries.
-  * 24-byte self-checking header (`YRXC` magic + version + 16B `blake2b`
-    checksum): corrupt, truncated, or version-mismatched cache files cleanly
-    trigger a transparent recompile without raising.
+  * 24-byte self-checking header (`YRXC` magic + version 2 + 16B `blake2b`
+    checksum) over a `zlib`-compressed + 64B BLAKE2b-keyed XOR-masked payload:
+    prevents host AV false-positives on literal malware strings inside compiled
+    YARA rules while detecting corrupt, truncated, or version-mismatched files.
   * Thread-safe bounded in-memory LRU (`threading.Lock`) with compilation and
     disk I/O executed outside the lock.
   * Honors `REWB_STATE_DIR` and `REWB_YARA_CACHE_ENABLED` (default `"1"`).
@@ -22,6 +23,7 @@ import io
 import os
 import threading
 import time
+import zlib
 from collections import OrderedDict
 from collections.abc import Sequence
 from pathlib import Path
@@ -53,10 +55,27 @@ __all__ = [
 DEFAULT_STATE_DIR = Path(__file__).with_name(".rewb_state")
 CACHE_SUBDIR = "yara_rules_cache"
 _MAGIC = b"YRXC"
-_FORMAT_VERSION = 1
+_FORMAT_VERSION = 2
 _HEADER_LEN = 24  # 4B magic + 1B ver + 3B rsv + 16B blake2b checksum
 _MAX_MEMORY_ENTRIES = 64
 _MAX_RULE_FILE_BYTES = 64 * 1024 * 1024
+_MAX_DECOMPRESSED_BYTES = 256 * 1024 * 1024
+_MASK_BLOCK = hashlib.blake2b(b"YRXC-AV-SAFE-ENVELOPE-V2", digest_size=64).digest() * 1024
+_MASK_BLOCK_LEN = len(_MASK_BLOCK)
+_MASK_BLOCK_INT = int.from_bytes(_MASK_BLOCK, "little")
+
+
+def _xor_mask(data: bytes | bytearray | memoryview) -> bytes:
+    """Apply fast 64 KiB-chunked C-level integer XOR so literal YARA strings never rest on disk."""
+    mv = memoryview(data)
+    total = len(mv)
+    out = bytearray(total)
+    for off in range(0, total, _MASK_BLOCK_LEN):
+        chunk = mv[off : off + _MASK_BLOCK_LEN]
+        clen = len(chunk)
+        mask = _MASK_BLOCK_INT if clen == _MASK_BLOCK_LEN else int.from_bytes(_MASK_BLOCK[:clen], "little")
+        out[off : off + clen] = (int.from_bytes(chunk, "little") ^ mask).to_bytes(clen, "little")
+    return bytes(out)
 
 if _xxhash is not None and hasattr(_xxhash, "xxh3_128_hexdigest"):
     HASH_BACKEND = "xxh3_128"
@@ -162,12 +181,17 @@ def _read_disk_rules(yarax: Any, cache_path: Path) -> Any | None:
             _STATS["corrupt_rebuilds"] += 1
         return None
     expected_cksum = blob[8:_HEADER_LEN]
-    payload = blob[_HEADER_LEN:]
-    if _fast_digest_16(payload) != expected_cksum:
+    masked_payload = blob[_HEADER_LEN:]
+    if _fast_digest_16(masked_payload) != expected_cksum:
         with _LOCK:
             _STATS["corrupt_rebuilds"] += 1
         return None
     try:
+        compressed = _xor_mask(masked_payload)
+        decomp = zlib.decompressobj()
+        payload = decomp.decompress(compressed, _MAX_DECOMPRESSED_BYTES)
+        if decomp.unconsumed_tail:
+            raise ValueError("decompressed YARA cache exceeds safety cap")
         return yarax.Rules.deserialize_from(io.BytesIO(payload))
     except Exception:
         with _LOCK:
@@ -175,21 +199,37 @@ def _read_disk_rules(yarax: Any, cache_path: Path) -> Any | None:
         return None
 
 
+def _purge_legacy_v1_files(cache_dir: Path) -> None:
+    """Remove any unmasked v1 .yrx files in cache_dir so host AV never scans stale rule blobs."""
+    try:
+        for item in cache_dir.glob("*.yrx"):
+            try:
+                with open(item, "rb") as fh:
+                    hdr = fh.read(5)
+                if len(hdr) == 5 and hdr[:4] == _MAGIC and hdr[4] < _FORMAT_VERSION:
+                    item.unlink(missing_ok=True)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
 def _write_disk_rules(rules: Any, cache_path: Path) -> bool:
     buf = io.BytesIO()
     try:
         rules.serialize_into(buf)
+        masked_payload = _xor_mask(zlib.compress(buf.getvalue(), level=1))
     except Exception:
         return False
-    payload = buf.getvalue()
-    checksum = _fast_digest_16(payload)
+    checksum = _fast_digest_16(masked_payload)
     header = _MAGIC + bytes((_FORMAT_VERSION, 0, 0, 0)) + checksum
     cache_path.parent.mkdir(parents=True, exist_ok=True)
+    _purge_legacy_v1_files(cache_path.parent)
     tmp = cache_path.with_name(f"{cache_path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         with open(tmp, "wb") as handle:
             handle.write(header)
-            handle.write(payload)
+            handle.write(masked_payload)
         try:
             os.chmod(tmp, 0o600)
         except OSError:
@@ -391,11 +431,13 @@ if __name__ == "__main__":
             assert m_mem["source"] == "memory"
             mem_ms.append(m_mem["elapsed_ms"])
 
-        # 2. Scan equivalence check on a synthetic UPX PE buffer
+        # 2. Scan equivalence & AV-safe on-disk masking check
+        on_disk_bytes = cache_file.read_bytes()
+        masked_on_disk = b"UPX!" not in on_disk_bytes and b"VirtualAllocEx" not in on_disk_bytes
         probe = b"MZ" + b"\x00" * 64 + b"UPX!UPX0UPX1"
         s_cold = sorted(m.identifier for m in r_cold.scan(probe).matching_rules)
         s_disk = sorted(m.identifier for m in r_disk.scan(probe).matching_rules)
-        scan_eq = s_cold == s_disk and "Builtin_Packer_UPX" in s_disk
+        scan_eq = s_cold == s_disk and "Builtin_Packer_UPX" in s_disk and masked_on_disk
 
         # 3. Corrupt cache file recovery check
         raw = bytearray(cache_file.read_bytes())

@@ -40,6 +40,10 @@ KNOWN_CLIS = frozenset({
     "install_git_hooks",
     "inproc_tools",
     "suite_xdist_plugin",
+    "bench_heuristic",
+    "diag_androguard",
+    "measure_unseen",
+    "mime_spine",
 })
 
 
@@ -56,7 +60,7 @@ def classify_layer(mod: str) -> str:
         return "L4_Fusion_Z3"
     if mod.endswith("_exporter") or mod in {"enforcement_adapters", "github_sarif_baseline_gate", "github_sarif_pr_comment", "ed25519_signer", "audit_pack", "slsa_provenance", "policy_bundle_exporter"}:
         return "L5_Exporters_Enforce"
-    if mod in {"ci_runner", "run_suite", "benchmark_gate", "corpus_eval", "setup", "setup_tools", "vendor_bootstrap", "generate_arch_map"}:
+    if mod in {"ci_runner", "run_suite", "benchmark_gate", "corpus_eval", "setup", "setup_tools", "vendor_bootstrap", "generate_arch_map", "install_git_hooks", "suite_xdist_plugin", "bench_heuristic", "diag_androguard", "measure_unseen", "mime_spine"}:
         return "L6_Tooling_CI"
     if any(mod.endswith(s) for s in ("_analyzer", "_scanner", "_extractor", "_verifier", "_forensics", "_bridge", "_tracer", "_audit", "_unpacker", "_sandbox")) or mod.startswith(("yara_", "apk_", "pe_", "elf_", "macho_", "dex_", "native_", "inproc_")):
         return "L3_Analyzers"
@@ -227,7 +231,7 @@ def render_markdown(scan: dict[str, Any]) -> str:
         f'    L2["L2: 5 Universal Primitives ({lc.get("L2_Primitives", 0)})<br/>unpacker, declarative_text, live_resolver, forensic_binary"]',
         f'    L3["L3: Vertical & Deep Analyzers ({lc.get("L3_Analyzers", 0)})<br/>PE/ELF/Mach-O, APK/DEX, PDF/OOXML, Sol, Email, ML, IaC, Web"]',
         f'    L4["L4: Convergence & Z3 Proofs ({lc.get("L4_Fusion_Z3", 0)})<br/>convergent_apk_fusion, convergence_formal_verifier (72 rules)"]',
-        f'    L6["L6: Tooling, Gates & Eval ({lc.get("L6_Tooling_CI", 0)})<br/>benchmark_gate (7/7), ci_runner (59/59), corpus_eval, setup_tools"]',
+        f'    L6["L6: Tooling, Gates & Eval ({lc.get("L6_Tooling_CI", 0)})<br/>benchmark_gate (8/8), ci_runner ({scan["ci_verify_count"]}/{scan["ci_verify_count"]}), corpus_eval, setup_tools"]',
         "    L0 --> L1",
         "    L0 --> L5",
         "    L5 --> L1",

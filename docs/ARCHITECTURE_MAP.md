@@ -12,7 +12,7 @@ flowchart TD
     L2["L2: 5 Universal Primitives (4)<br/>unpacker, declarative_text, live_resolver, forensic_binary"]
     L3["L3: Vertical & Deep Analyzers (51)<br/>PE/ELF/Mach-O, APK/DEX, PDF/OOXML, Sol, Email, ML, IaC, Web"]
     L4["L4: Convergence & Z3 Proofs (11)<br/>convergent_apk_fusion, convergence_formal_verifier (72 rules)"]
-    L6["L6: Tooling, Gates & Eval (8)<br/>benchmark_gate (7/7), ci_runner (59/59), corpus_eval, setup_tools"]
+    L6["L6: Tooling, Gates & Eval (14)<br/>benchmark_gate (8/8), ci_runner (68/68), corpus_eval, setup_tools"]
     L0 --> L1
     L0 --> L5
     L5 --> L1
@@ -59,9 +59,9 @@ These cycles currently survive only via **lazy in-function imports** (`# noqa: P
 3. **Cycle (2 modules)**: `bitmask_fusion_engine`, `convergent_apk_fusion`
 4. **Cycle (12 modules)**: `benchmark_gate`, `community_health_audit`, `datalog_poc_reasoner`, `deep_budget_orchestrator`, `enforcement_adapters`, `entrypoint`, `mcp_server_stdio`, `streaming_pipeline`, `universal_artifact_router`, `verify_schema_contract`, `warm_daemon`, `watch_daemon`
 
-### C. Zero-Indegree Scratch / Orphan Scripts (4)
+### C. Zero-Indegree Scratch / Orphan Scripts (0)
 Unreferenced by any production module (candidates for archival/cleanup in `v8.0`):
-- `bench_heuristic`, `diag_androguard`, `measure_unseen`, `mime_spine`
+- None.
 
 ### D. Verification Coverage Split (`68` CI + `33` Local-Hardware = 100% Accounted, `0` Unaccounted)
 - **`ci_runner.CI_CHECKS` (`68` checks)**: Portable clean-machine checks executed on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).

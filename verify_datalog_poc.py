@@ -336,6 +336,25 @@ def _verify_domain_poc_harnesses(tdir: Path, fixtures: dict[str, Path]) -> dict[
     assert rc_zv == 1 and out_zv.get("status") == "VULNERABILITY_PROVEN", f"zipslip vuln: {rc_zv} {out_zv}"
     assert rc_zf == 0 and out_zf.get("status") == "CLEAN_VERIFIED", f"zipslip fixed: {rc_zf} {out_zf}"
 
+    # 1b. CVE ZIP Symbolic Link Escape (`/etc/passwd`) before vs after fix
+    sym_vuln = tdir / "symlink_escape_vuln.zip"
+    with zipfile.ZipFile(sym_vuln, "w") as szf:
+        szi = zipfile.ZipInfo("link")
+        szi.create_system = 3
+        szi.external_attr = 0o120777 << 16
+        szf.writestr(szi, b"/etc/passwd")
+    res_sym = dpr.reason_and_generate_poc(sym_vuln)
+    _assert_no_pii(res_sym, "symlink_reason", (tdir,))
+    assert res_sym["engine"] == "z3-datalog" and res_sym["parity_verified"] is True
+    h_sym = next((h for h in res_sym["poc_harnesses"] if h["rule"] == "container.archive.symlink_escape"), None)
+    assert h_sym is not None, f"missing symlink_escape harness: {res_sym['poc_harnesses']}"
+    repro_sym = tdir / "repro_symlink_escape.py"
+    repro_sym.write_text(h_sym["reproducer_py"], encoding="utf-8")
+    rc_sym_v, out_sym_v = _run_reproducer_subprocess(repro_sym, sym_vuln)
+    rc_sym_f, out_sym_f = _run_reproducer_subprocess(repro_sym, fixtures["zip_fixed"])
+    assert rc_sym_v == 1 and out_sym_v.get("status") == "VULNERABILITY_PROVEN", f"symlink vuln: {rc_sym_v} {out_sym_v}"
+    assert rc_sym_f == 0 and out_sym_f.get("status") == "CLEAN_VERIFIED", f"symlink fixed: {rc_sym_f} {out_sym_f}"
+
     # 2. PDF /OpenAction + /JS
     res_pdf = dpr.reason_and_generate_poc(fixtures["pdf_vuln"])
     _assert_no_pii(res_pdf, "pdf_reason", (tdir,))

@@ -18,9 +18,9 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
 | **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
-| **Formal Guarantees** | Manual spot-checks | **Z3 Formal SMT Proof (`verify-formal`, `72/72` rules) & Proof-Carrying Verdicts (`pcv-prove`, `23.9 ms`)**: proves Soundness (`UNSAT`), Monotonicity (`UNSAT`), Non-Vacuity (`SAT`), Authority Isolation, and per-verdict `evasion_k` optimality + Ed25519 signature |
-| **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Zero-CDN Explorer v8 (`GET /ui`, 12 tabs)** + **35-Route OpenAPI 3.1.0 & Py/TS SDK v3** + **31-Tool MCP `2024-11-05`** + **Campaign Correlator (`0.50 ms`) & Evasion Audit (`130 µs`)** |
+| **Formal Guarantees** | Manual spot-checks | **Z3/CaDiCaL Formal Proof (`verify-formal`, `72/72` rules in `16 ms`) + Z3 Datalog Multi-Hop PoC Reasoner (`gen-poc`) + Proof-Carrying Verdicts (`pcv-prove`)**: proves Soundness, Monotonicity, Non-Vacuity, Authority Isolation, exact root-cause dominator cuts, and runnable non-destructive PoCs |
+| **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **64-Bit Bitmask Fusion (`1.84 µs/eval`)** + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
+| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Rust Granian ASGI (`12,000+ RPS`) & `warm_daemon` (`40` routes)** + **5 Inline Capture/Enforce Adapters (`integrations/`)** + **32-Tool MCP (`tool-graph mcp-install`)** + **1-Line GitHub Action (`action.yml`)** |
 
 ---
 
@@ -98,39 +98,40 @@ pip install -e ".[all]"
 ```bash
 # Universal auto-deep scan (APK, PE/ELF/Mach-O, PDF/OOXML, .zip/.deb, .sol, .eml, IaC, URL/IP, SQLite/regf)
 tool-graph auto-deep ./sample.apk
-tool-graph auto-deep https://example.com --budget 20
-tool-graph auto-deep ./suspicious.pdf --envelope-only
+tool-graph auto-deep ./sample.apk --profile malware-only   # 1.000 Precision (suppresses hardening advisories)
+tool-graph gen-poc ./suspicious_bundle.zip --out-dir ./poc # Z3 Datalog multi-hop proof + runnable non-destructive PoC
+tool-graph mcp-install --client claude-code                # Auto-wire 32 MCP tools into Claude/Cursor/Windsurf/VS Code
+tool-graph granian-daemon --workers 4                      # Launch 12,000+ RPS Rust Granian ASGI decision server
 
 # Export OASIS SARIF 2.1.0 for GitHub Code Scanning (zero host-path PII)
-python entrypoint.py auto-deep ./target --json > scan.json
+tool-graph auto-deep ./target --json > scan.json
 python sarif_stix_exporter.py scan.json --sarif results.sarif
 ```
 
-Drop into any GitHub Actions workflow to surface findings in the **Security → Code scanning** tab:
+Drop into any GitHub Actions workflow in one line to gate PRs and upload SARIF 2.1.0 to **Security → Code scanning**:
 
 ```yaml
-- name: Triage artifacts with tool-graph (SARIF 2.1.0)
-  run: |
-    python entrypoint.py auto-deep ./dist --json > scan.json
-    python sarif_stix_exporter.py scan.json --sarif tool-graph.sarif
-- uses: github/codeql-action/upload-sarif@v3
+- uses: tiennood/tool-graph@v7.5.3
   with:
-    sarif_file: tool-graph.sarif
+    target: ./dist
+    profile: malware-only
+    upload-sarif: "true"
 ```
 
-### Real-World External Corpus Evaluation (`v7.1.1`, 52 SHA-256-Unique Samples)
+### Real-World External Corpus Evaluation (`v7.5.3`, 52 SHA-256-Unique Samples)
 
-Measured offline via `python corpus_eval.py` against 52 non-duplicate public samples (PyPI, Debian, F-Droid, OpenZeppelin, SWC-Registry, SpamAssassin, HuggingFace, W3C/Mozilla, Plaso, Corkami, Snyk ZipSlip/TarSlip, EICAR):
+Measured offline via `python corpus_eval.py` against 52 non-duplicate public samples (`0` cross-bucket SHA-256 duplicates, `0` errors) from PyPI, Debian, F-Droid, OpenZeppelin, SmartBugs/SWC-Registry, Apache SpamAssassin, HuggingFace, W3C/Mozilla, Google Plaso, Corkami, Snyk ZipSlip/TarSlip, and PayloadsAllTheThings:
 
 | Primitive / Surface | N | TP | FP | TN | FN | Precision | Recall | F1 | p50 | p90 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| P1 Recursive Unpacker | 12 | 6 | 1 | 5 | 0 | `0.857` | `1.000` | `0.923` | `16 ms` | `208 ms` |
-| P2 Declarative / IaC | 14 | 6 | 2 | 5 | 1 | `0.750` | `0.857` | `0.800` | `9 ms` | `15 ms` |
-| P3 Solidity / Email / ML | 14 | 6 | 0 | 7 | 1 | `1.000` | `0.857` | `0.923` | `9 ms` | `15 ms` |
-| P4/P5 Binary / PDF / Regf | 12 | 4 | 0 | 6 | 2 | `1.000` | `0.667` | `0.800` | `17 ms` | `1.48 s` |
-| **OVERALL (`v7.1.1`)** | **52** | **22** | **3** | **23** | **4** | **`0.880`** | **`0.846`** | **`0.863`** | **`11 ms`** | **`1.10 s`** |
+| P1 Recursive Unpacker | 12 | 6 | 1 | 5 | 0 | `0.857` | `1.000` | `0.923` | `20 ms` | `524 ms` |
+| P2 Declarative / IaC | 14 | 7 | 2 | 5 | 0 | `0.778` | `1.000` | `0.875` | `9 ms` | `14 ms` |
+| P3 Solidity / Email / ML | 14 | 7 | 0 | 7 | 0 | `1.000` | `1.000` | `1.000` | `8 ms` | `13 ms` |
+| P4/P5 Binary / PDF / Regf | 12 | 6 | 0 | 6 | 0 | `1.000` | `1.000` | `1.000` | `22 ms` | `1.52 s` |
+| **OVERALL (`balanced`, `v7.5.3`)** | **52** | **26** | **3** | **23** | **0** | **`0.897`** | **`1.000`** | **`0.946`** | **`11 ms`** | **`524 ms`** |
+| **MALWARE-ONLY (`--profile malware-only`)** | **52** | **23** | **0** | **26** | **3** | **`1.000`** | **`0.885`** | **`0.939`** | **`11 ms`** | **`524 ms`** |
 
-*Note: **0 benign files blocked** (`3` FPs are valid `warn` hardening advisories: root container user, unpinned GitHub Action tag, exported Android component). GitHub Actions CI (`ubuntu-latest`, 58 checks): **`89.0 s`** end-to-end.*
+*Note: **0 benign files blocked** (`3` `balanced` FPs are `warn`-only hardening advisories: root container user, unpinned GitHub Action tag, exported Android component; `--profile malware-only` achieves **`1.000` Precision / `0` FP**). Verified by **`8/8` `benchmark_gate.py` gates** and **`68/68` cross-OS CI checks** (`ubuntu-latest` + `windows-latest`, `FULL-ENV` & `CLEAN-ENV`).*
 
 ### 3. Optional External Engines (`setup-tools`) & Portable Vendor Tools
 
