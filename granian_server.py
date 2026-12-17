@@ -235,8 +235,10 @@ def _dispatch_get(path: str, query_str: str) -> _GetResult:
 def _post_auto_deep(body: dict[str, Any]) -> dict[str, Any]:
     import universal_artifact_router as uar  # noqa: PLC0415
 
+    target = _req_str(body, "target", "path", "url", label="target")
+    warm_daemon._enforce_allowed_root(target)
     return uar.auto_deep_scan(
-        _req_str(body, "target", "path", "url", label="target"),
+        target,
         budget_s=float(body.get("budget_s", 15.0)),
         sign_pack=bool(body.get("sign_pack", False)),
         live_network=bool(body.get("live_network", False)) and _daemon_live_network_allowed(),
@@ -562,6 +564,8 @@ def _dispatch_post(path: str, body: dict[str, Any]) -> _JsonResponse:
         return 404, {"error": f"unknown route: {path}"}
     try:
         return 200, handler(body)
+    except PermissionError as exc:
+        return 403, {"error": str(exc)}
     except (TypeError, ValueError, FileNotFoundError) as exc:
         return 400, {"error": str(exc)}
     except Exception as exc:  # noqa: BLE001

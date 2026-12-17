@@ -459,4 +459,67 @@ def audit_script_source(
     return FindingsDoc(findings=_audit_non_python(lang, data), authority="format")
 
 
+_INPROC_SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("aws_access_key", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    ("github_pat", re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{36}\b")),
+    ("private_key_pem", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
+)
+_INPROC_DISGUISED_SCRIPT_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("js_eval_atob", re.compile(r"\beval\s*\(\s*atob\s*\(", re.IGNORECASE)),
+    ("ps1_encoded_cmd", re.compile(r"\bpowershell(?:\.exe)?\b[^\r\n]{0,80}-(?:enc|encodedcommand)\b", re.IGNORECASE)),
+    (
+        "py_subprocess_shell_drop",
+        re.compile(
+            r"\bsubprocess\.(?:Popen|run|call)\s*\([^\r\n]{0,120}(?:powershell|cmd\.exe|/bin/sh|-enc)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "os_system_fetch",
+        re.compile(r"\bos\.system\s*\([^\r\n]{0,120}(?:curl|wget|powershell|bash|/bin/sh)", re.IGNORECASE),
+    ),
+)
+
+
+def scan_inproc_secrets_and_script_lures(
+    path: str | Path,
+    *,
+    max_bytes: int = 512 * 1024,
+    check_disguised: bool = True,
+) -> list[dict[str, Any]]:
+    """Sub-millisecond in-process secret & disguised-script detector for re-entered archive children."""
+    p = Path(path)
+    if not p.is_file():
+        return []
+    try:
+        with p.open("rb") as fh:
+            raw = fh.read(max_bytes)
+    except OSError:
+        return []
+    if not raw or b"\x00" in raw[:1024]:
+        return []
+    text = raw.decode("utf-8", errors="replace")
+    findings: list[dict[str, Any]] = []
+    secret_hits = [label for label, pat in _INPROC_SECRET_PATTERNS if pat.search(text)]
+    if secret_hits:
+        findings.append({
+            "rule": "secret.inproc.hardcoded_credential",
+            "severity": "high",
+            "tool": "script_auditor",
+            "message": f"Hardcoded credential material detected ({', '.join(secret_hits)})",
+            "evidence": {"mitre": ["T1552.001"], "kinds": secret_hits},
+        })
+    if check_disguised:
+        lure_hits = [label for label, pat in _INPROC_DISGUISED_SCRIPT_PATTERNS if pat.search(text)]
+        if lure_hits:
+            findings.append({
+                "rule": "script.obfuscated_or_disguised_exec",
+                "severity": "high",
+                "tool": "script_auditor",
+                "message": f"Disguised or obfuscated script execution sink detected ({', '.join(lure_hits)})",
+                "evidence": {"mitre": ["T1027"], "patterns": lure_hits},
+            })
+    return findings
+
+
 tools_re.TOOL_P90["audit_script_source"] = None

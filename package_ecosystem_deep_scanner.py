@@ -183,6 +183,8 @@ def scan_package(
     obf_js_hits: list[str] = []
     ps1_hits: list[str] = []
     native_drops: list[str] = []
+    encrypted_members: list[str] = []
+    live_ref_findings: list[Finding] = []
     has_main_class = False
     vsix_startup = False
     vsix_child_proc = False
@@ -203,6 +205,10 @@ def scan_package(
             low = name.replace("\\", "/").lower()
             base = Path(low).name
 
+            if (info.flag_bits & 0x1) != 0 or info.compress_type == 99:
+                encrypted_members.append(base)
+                continue
+
             if low.endswith(_NATIVE_EXTS):
                 native_drops.append(base)
                 continue
@@ -216,8 +222,8 @@ def scan_package(
 
             # Only decompress text/manifest/script members relevant to the ecosystem
             want_read = (
-                low.endswith(".pth")
-                or base in ("__init__.py", "setup.py", "manifest.json", "package.json")
+                low.endswith((".pth", ".py"))
+                or base in ("manifest.json", "package.json")
                 or low == "meta-inf/manifest.mf"
                 or low.endswith((".js", ".mjs", ".cjs", ".ps1"))
             )
@@ -237,6 +243,24 @@ def scan_package(
                     and _PY_NET_ENC_RE.search(text)
                 ):
                     init_hits.append(base)
+                if low.endswith(".py") and len(live_ref_findings) < 8:
+                    import fixpoint_decomposer as _fxp  # noqa: PLC0415
+                    import primitive_live_resolver as _plr  # noqa: PLC0415
+
+                    for ref_uri in _fxp._extract_supply_chain_refs(text, artifact_name=base):
+                        ref_rep = _plr.resolve_live_ref(ref_uri, live_network=False)
+                        for rf in ref_rep.get("findings") or ():
+                            if isinstance(rf, dict) and rf.get("rule"):
+                                ev = dict(rf.get("evidence") or {})
+                                ev.setdefault("member", base)
+                                live_ref_findings.append(
+                                    Finding(
+                                        rule=str(rf["rule"]),
+                                        severity=str(rf.get("severity") or "high"),
+                                        message=str(rf.get("message") or f"Malicious supply-chain ref {ref_uri}"),
+                                        evidence=ev,
+                                    )
+                                )
             elif ecosystem in ("crx", "vsix"):
                 if base == "manifest.json":
                     try:
@@ -336,6 +360,17 @@ def scan_package(
                 },
             )
         )
+    if encrypted_members:
+        findings.append(
+            Finding(
+                rule="container.archive.encrypted_opaque_payload",
+                severity="medium",
+                message="Package archive contains password-encrypted member(s) opaque to static inspection",
+                evidence={"members": sorted(set(encrypted_members))[:10], "encrypted": True, "ecosystem": ecosystem},
+            )
+        )
+    if live_ref_findings:
+        findings.extend(live_ref_findings)
 
     findings.sort(key=lambda f: (f.rule, f.message))
     doc = FindingsDoc(findings=findings, authority="format")

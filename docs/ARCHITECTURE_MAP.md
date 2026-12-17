@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **327** top-level `.py` modules · **1543** local import edges · **69** CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **328** top-level `.py` modules · **1552** local import edges · **70** CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Derived from Real AST Imports)
 
@@ -12,7 +12,7 @@ flowchart TD
     L2["L2: 5 Universal Primitives (5)<br/>unpacker, declarative_text, live_resolver, forensic_binary"]
     L3["L3: Vertical & Deep Analyzers (51)<br/>PE/ELF/Mach-O, APK/DEX, PDF/OOXML, Sol, Email, ML, IaC, Web"]
     L4["L4: Convergence & Z3 Proofs (11)<br/>convergent_apk_fusion, convergence_formal_verifier (72 rules)"]
-    L6["L6: Tooling, Gates & Eval (14)<br/>benchmark_gate (8/8), ci_runner (69/69), corpus_eval, setup_tools"]
+    L6["L6: Tooling, Gates & Eval (14)<br/>benchmark_gate (8/8), ci_runner (70/70), corpus_eval, setup_tools"]
     L0 --> L1
     L0 --> L5
     L5 --> L1
@@ -30,7 +30,7 @@ flowchart TD
 | Module | Imported By (Modules) | Layer | Role |
 |---|---:|---|---|
 | `typed_graph.py` | 141 | `L1_Core_Planner` | Product lattice (`Type x Domain`), memoized `is_subtype`/`supertypes` |
-| `models.py` | 123 | `L1_Core_Planner` | Pydantic schemas, `normalize_finding()`, `strip_host_path()`, 4-key envelope |
+| `models.py` | 124 | `L1_Core_Planner` | Pydantic schemas, `normalize_finding()`, `strip_host_path()`, 4-key envelope |
 | `tools_re.py` | 114 | `L1_Core_Planner` | Tool registry (`@REG.tool`, `TOOL_P90` empirical pricing) |
 | `consumers.py` | 76 | `L1_Core_Planner` | Downstream verdict & consumer contracts |
 | `planner_runtime.py` | 70 | `L1_Core_Planner` | 64-bit Steiner/RPG hypergraph planner (`plan`, `_rpg`) |
@@ -40,10 +40,10 @@ flowchart TD
 | `convergent_apk_fusion.py` | 30 | `L4_Fusion_Z3` | Multi-branch Boolean MITRE ATT&CK kill-chain fusion |
 | `router.py` | 27 | `L1_Core_Planner` | Core hypergraph routing & guard checks |
 | `verdict.py` | 27 | `L1_Core_Planner` | Deterministic count-based verdict engine (`high>=1 -> block`, `med>=2 -> warn`) |
-| `warm_daemon.py` | 20 | `L0_Entrypoints` | Core subsystem |
+| `warm_daemon.py` | 21 | `L0_Entrypoints` | Core subsystem |
 | `ed25519_signer.py` | 19 | `L5_Exporters_Enforce` | Ed25519 DSSE signing for audit packs & proof-carrying verdicts |
 | `hashing.py` | 19 | `L1_Core_Planner` | Core subsystem |
-| `universal_artifact_router.py` | 18 | `L1_Core_Planner` | Core subsystem |
+| `universal_artifact_router.py` | 19 | `L1_Core_Planner` | Core subsystem |
 
 ## 3. Hidden Architectural Issues Detected by AST Audit
 
@@ -63,7 +63,7 @@ These cycles currently survive only via **lazy in-function imports** (`# noqa: P
 Unreferenced by any production module (candidates for archival/cleanup in `v8.0`):
 - None.
 
-### D. Verification Coverage Split (`69` CI + `33` Local-Hardware = 100% Accounted, `0` Unaccounted)
-- **`ci_runner.CI_CHECKS` (`69` checks)**: Portable clean-machine checks executed on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
+### D. Verification Coverage Split (`70` CI + `33` Local-Hardware = 100% Accounted, `0` Unaccounted)
+- **`ci_runner.CI_CHECKS` (`70` checks)**: Portable clean-machine checks executed on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
 - **`ci_runner.LOCAL_HARDWARE_ONLY_CHECKS` (`33` checks)**: Explicitly cataloged hardware/fixture checks (Ghidra/WSL/workstation samples) run via `run_suite.py`.
 - **Unaccounted `verify_*.py`**: `0` (`[]`).

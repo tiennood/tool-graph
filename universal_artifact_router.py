@@ -653,6 +653,8 @@ def _compute_verdict(
     findings: list[dict[str, Any]],
     budget_s: float,
     profile: str = "balanced",
+    *,
+    plan_status: str = "ok",
 ) -> dict[str, Any]:
     prof = _normalize_profile(profile)
     auth_models: list[models.Finding] = []
@@ -665,7 +667,7 @@ def _compute_verdict(
         source_tool = str(item.get("tool") or "universal_router")
         auth_models.append(models.normalize_finding(item, source_tool, strict_internal=False))
     doc = models.FindingsDoc(findings=auth_models)
-    vdoc = verdict.decide(doc, plan_status="ok", predicted_p90=0.0, budget_s=budget_s)
+    vdoc = verdict.decide(doc, plan_status=plan_status, predicted_p90=0.0, budget_s=budget_s)
     out = vdoc.model_dump()
     has_opaque = any(
         m.rule in {"container.archive.encrypted_opaque_payload", "doc.pdf.encrypted_opaque_payload"}
@@ -1581,6 +1583,11 @@ def auto_deep_scan(
                 telemetry,
             )
             all_findings.extend(f_gl)
+        else:
+            import script_auditor as _sa_inproc
+
+            is_script_ext = target.suffix.lower() in {".py", ".js", ".mjs", ".cjs", ".ps1", ".psm1", ".bat", ".cmd", ".sh"}
+            all_findings.extend(_sa_inproc.scan_inproc_secrets_and_script_lures(target, check_disguised=not is_script_ext))
 
     else:
         # Primitive 5: Universal Unknown-Blob Fallback (magic/Magika + entropy + YARA-X + IOC/carver).
@@ -1610,6 +1617,10 @@ def auto_deep_scan(
                 telemetry,
             )
             all_findings.extend(f_list)
+        else:
+            import script_auditor as _sa_inproc
+
+            all_findings.extend(_sa_inproc.scan_inproc_secrets_and_script_lures(target))
 
     # Secondary polyglot fan-out: inspect EOF-appended archive overlays on non-zip primary formats.
     if route_family != "recursive_container" and _reentry_depth < _MAX_REENTRY_DEPTH:
@@ -1641,8 +1652,20 @@ def auto_deep_scan(
         t_fxp = time.perf_counter()
 
         def _scan_fixpoint_child(child_target: str | Path, child_kind: str) -> list[dict[str, Any]]:
-            if child_kind != "live_ref" and Path(str(child_target)).name.lower() in _REENTRY_SKIP_NAMES:
-                return []
+            if child_kind != "live_ref":
+                cp = Path(str(child_target))
+                if cp.name.lower() in _REENTRY_SKIP_NAMES:
+                    head64 = _read_magic_header(cp, 64)
+                    has_bin_magic = (
+                        head64.startswith((b"MZ", b"\x7fELF", b"PK\x03\x04", b"%PDF-"))
+                        or any(head64.startswith(m) for m in _MACHO_MAGICS)
+                    )
+                    if not has_bin_magic:
+                        import script_auditor as _sa_chk
+
+                        lure_f = _sa_chk.scan_inproc_secrets_and_script_lures(cp)
+                        if not lure_f:
+                            return []
             sub_res = auto_deep_scan(
                 child_target,
                 budget_s=max(1.5, min(float(budget_s) * 0.4, 8.0)),
@@ -1695,7 +1718,21 @@ def auto_deep_scan(
 
     all_findings = _dedup_findings(all_findings)
     all_findings = _fuse_findings(all_findings, target, telemetry)
-    verdict_dict = _compute_verdict(all_findings, budget_s, profile=prof)
+    _aux_branches = {
+        "magika_verify",
+        "convergent_apk_fusion",
+        "fixpoint_decomposer",
+        "polyglot_secondary_fanout",
+        "universal_unknown_blob_fallback",
+    }
+    primary_tel = [t for t in telemetry if str(t.get("branch") or "") not in _aux_branches]
+    all_primary_failed = bool(primary_tel) and all(t.get("status") == "skipped" for t in primary_tel)
+    verdict_dict = _compute_verdict(
+        all_findings,
+        budget_s,
+        profile=prof,
+        plan_status="degraded" if (all_primary_failed and not all_findings) else "ok",
+    )
     explanation = _explain_verdict(all_findings, verdict_dict, telemetry)
     evasion_k = int((explanation.get("resilience") or {}).get("evasion_k", 0))
     signed_pack = (

@@ -20,6 +20,7 @@ Standalone CLI:
 from __future__ import annotations
 
 import argparse
+import http.client
 import io
 import ipaddress
 import json
@@ -794,8 +795,12 @@ def _is_public_ip(addr: str) -> bool:
     )
 
 
-def _validate_public_http_url(url: str) -> None:
-    """Reject non-HTTP(S) schemes, local/internal hostnames, and any non-globally-routable IP."""
+def _validate_public_http_url(url: str) -> str:
+    """Reject non-HTTP(S) schemes, local/internal hostnames, and any non-globally-routable IP.
+
+    Returns the first validated public IP address so callers can pin TCP connections and eliminate
+    DNS-rebinding TOCTOU windows.
+    """
     parsed = urlparse(str(url or "").strip())
     scheme = (parsed.scheme or "").lower()
     if scheme not in {"http", "https"}:
@@ -816,7 +821,7 @@ def _validate_public_http_url(url: str) -> None:
     else:
         if not _is_public_ip(host):
             raise ValueError(f"SSRF blocked: non-public IP literal {host!r}")
-        return
+        return host.split("%", 1)[0]
 
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
@@ -824,6 +829,7 @@ def _validate_public_http_url(url: str) -> None:
         raise ValueError(f"SSRF blocked: DNS resolution failed for {host!r}") from exc
     if not infos:
         raise ValueError(f"SSRF blocked: no DNS records for {host!r}")
+    pinned_ip: str | None = None
     for info in infos:
         ip_str = str(info[4][0])
         try:
@@ -832,13 +838,67 @@ def _validate_public_http_url(url: str) -> None:
             raise ValueError(f"SSRF blocked: unparseable resolved IP {ip_str!r} for {host!r}") from exc
         if not public:
             raise ValueError(f"SSRF blocked: non-public resolved IP {ip_str!r} for {host!r}")
+        if pinned_ip is None:
+            pinned_ip = ip_str
+    return str(pinned_ip)
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    """HTTPConnection that connects directly to a pre-validated pinned IP (eliminates DNS rebinding)."""
+
+    def __init__(self, host: str, *args: Any, pinned_ip: str = "", **kwargs: Any) -> None:
+        super().__init__(host, *args, **kwargs)
+        self._pinned_ip = pinned_ip
+
+    def connect(self) -> None:
+        target_host = self._pinned_ip or self.host
+        self.sock = socket.create_connection((target_host, self.port), self.timeout, self.source_address)
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPSConnection that connects to a pre-validated pinned IP while keeping TLS SNI on `self.host`."""
+
+    def __init__(self, host: str, *args: Any, pinned_ip: str = "", **kwargs: Any) -> None:
+        super().__init__(host, *args, **kwargs)
+        self._pinned_ip = pinned_ip
+
+    def connect(self) -> None:
+        target_host = self._pinned_ip or self.host
+        raw_sock = socket.create_connection((target_host, self.port), self.timeout, self.source_address)
+        self.sock = self._context.wrap_socket(raw_sock, server_hostname=self.host)
+
+
+class _SsrfPinnedHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, pinned_ips: dict[str, str]) -> None:
+        super().__init__()
+        self._pinned_ips = pinned_ips
+
+    def http_open(self, req: urllib.request.Request) -> Any:
+        host = (urlparse(req.full_url).hostname or "").strip().rstrip(".").lower()
+        pinned = self._pinned_ips.get(host, "")
+        return self.do_open(lambda h, **kw: _PinnedHTTPConnection(h, pinned_ip=pinned, **kw), req)
+
+
+class _SsrfPinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, pinned_ips: dict[str, str]) -> None:
+        super().__init__()
+        self._pinned_ips = pinned_ips
+
+    def https_open(self, req: urllib.request.Request) -> Any:
+        host = (urlparse(req.full_url).hostname or "").strip().rstrip(".").lower()
+        pinned = self._pinned_ips.get(host, "")
+        return self.do_open(lambda h, **kw: _PinnedHTTPSConnection(h, pinned_ip=pinned, **kw), req)
 
 
 class _SsrfSafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """HTTPRedirectHandler that enforces `_validate_public_http_url` on every redirect hop."""
+    """HTTPRedirectHandler that enforces `_validate_public_http_url` & pins IP on every redirect hop."""
 
     max_redirections = _MAX_HTTP_REDIRECTS
     max_repeats = 2
+
+    def __init__(self, pinned_ips: dict[str, str] | None = None) -> None:
+        super().__init__()
+        self._pinned_ips = pinned_ips if pinned_ips is not None else {}
 
     def redirect_request(
         self,
@@ -849,17 +909,28 @@ class _SsrfSafeRedirectHandler(urllib.request.HTTPRedirectHandler):
         headers: Any,
         newurl: str,
     ) -> urllib.request.Request | None:
-        _validate_public_http_url(newurl)
+        pinned = _validate_public_http_url(newurl)
+        host = (urlparse(newurl).hostname or "").strip().rstrip(".").lower()
+        if host:
+            self._pinned_ips[host] = pinned
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def _default_http_fetcher(timeout_s: float = 15.0) -> tuple[RangeFetcher, list[int]]:
     bytes_counter = [0]
     hf_tok = (os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or "").strip()
-    http_opener = urllib.request.build_opener(_SsrfSafeRedirectHandler)
+    pinned_ips: dict[str, str] = {}
+    http_opener = urllib.request.build_opener(
+        _SsrfPinnedHTTPHandler(pinned_ips),
+        _SsrfPinnedHTTPSHandler(pinned_ips),
+        _SsrfSafeRedirectHandler(pinned_ips),
+    )
 
     def _fetch(url: str, byte_range: tuple[int, int] | None = None) -> bytes:
-        _validate_public_http_url(url)
+        pinned = _validate_public_http_url(url)
+        host = (urlparse(url).hostname or "").strip().rstrip(".").lower()
+        if host:
+            pinned_ips[host] = pinned
         headers = {"User-Agent": "toolgraph-sec/7.5"}
         if hf_tok:
             headers["Authorization"] = f"Bearer {hf_tok}"

@@ -5,6 +5,19 @@ All notable changes to `tool-graph` (`toolgraph-sec`) are documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.6.2] - 2026-12-18
+
+### Security
+- **Closed 6 Adversarial Static-Bypass Probes (`fixpoint_decomposer.py`, `script_auditor.py`, `universal_artifact_router.py`, `package_ecosystem_deep_scanner.py`)**:
+  - Content/magic verification before `_REENTRY_SKIP_NAMES` skip (blocks malware disguised as `LICENSE`/`README`).
+  - Risk-prioritized archive member ranking before `MAX_ARCHIVE_MEMBERS = 24` truncation (blocks 30+ padding-file eviction bypasses).
+  - Sub-millisecond in-process secret (`AKIA...`, `ghp_...`, PEM private keys) & disguised-script (`eval(atob(...))`, `powershell -enc`) detection on re-entered archive children (`_reentry_depth > 0`).
+  - Encrypted ZIP member fail-closed detection (`container.archive.encrypted_opaque_payload` -> `warn`) and supply-chain live-ref scanning inside `.whl` packages (`0` FP on benign wheels).
+- **Primary-Branch Fail-Open Closure (`universal_artifact_router.py`)**: Returns `inconclusive` (via `plan_status="degraded"`) instead of silent `allow` if all primary branches crash with 0 findings.
+- **Daemon Host-Path Sandbox (`warm_daemon.py`, `granian_server.py`)**: Added opt-in `REWB_ALLOWED_ROOT` enforcement returning HTTP `403 Forbidden` (`target_outside_allowed_root`) for local paths escaping the configured sandbox root.
+- **SSRF DNS-Rebinding TOCTOU Pinning (`ml_model_supplychain_analyzer.py`)**: Pins TCP connections directly to the pre-validated public IP while preserving TLS SNI (`server_hostname=host`).
+- **Adversarial CI Lock #70 (`verify_adversarial_bypasses.py`, `ci_runner.py`)**: Locked all 9 fixes into `70/70` cross-OS CI (`FULL-ENV` & `CLEAN-ENV`) with zero latency/precision regression (`P1 p90 = 202 ms`, `OVERALL p90 = 459 ms`, `OVERALL F1 = 0.981`, `MALWARE-ONLY F1 = 1.000`).
+
 ## [7.6.1] - 2026-12-18
 
 ### Security & Performance

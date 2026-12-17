@@ -77,6 +77,35 @@ def _daemon_live_network_allowed() -> bool:
     return os.environ.get("REWB_ALLOW_LIVE_NETWORK", "0").strip().lower() in {"1", "true", "yes", "on"}
 
 
+_REMOTE_REF_PREFIXES: tuple[str, ...] = (
+    "http://",
+    "https://",
+    "hf://",
+    "oci://",
+    "docker://",
+    "pkg:",
+    "git+",
+    "git://",
+)
+
+
+def _enforce_allowed_root(raw_target: str) -> None:
+    """When `REWB_ALLOWED_ROOT` is set, confine local file scan targets strictly inside that root."""
+    allowed = os.environ.get("REWB_ALLOWED_ROOT", "").strip()
+    if not allowed:
+        return
+    clean = (raw_target or "").strip()
+    if not clean or clean.lower().startswith(_REMOTE_REF_PREFIXES):
+        return
+    try:
+        root_resolved = Path(allowed).resolve(strict=False)
+        target_resolved = Path(clean).resolve(strict=False)
+    except OSError as exc:
+        raise PermissionError("target_outside_allowed_root") from exc
+    if not target_resolved.is_relative_to(root_resolved):
+        raise PermissionError("target_outside_allowed_root")
+
+
 def resolve_state_dir(state_dir_path: str | os.PathLike[str] | None = None) -> Path:
     """Resolve persistent state dir: explicit arg > REWB_STATE_DIR > .rewb_state/."""
     if state_dir_path is not None:
@@ -277,6 +306,7 @@ def _dispatch_scan(payload: dict[str, Any]) -> dict[str, Any]:
     path = payload.get("path")
     if not isinstance(path, str) or not path.strip():
         raise ValueError("missing required string field 'path'")
+    _enforce_allowed_root(path.strip())
     budget = payload.get("budget_s", payload.get("budget"))
     if bool(payload.get("deep", False)):
         import deep_budget_orchestrator  # noqa: PLC0415
@@ -351,6 +381,7 @@ def _dispatch_reason_poc(payload: dict[str, Any]) -> dict[str, Any]:
     if isinstance(raw_report, dict):
         target_or_report: str | dict[str, Any] = raw_report
     elif isinstance(raw_target, str) and raw_target.strip():
+        _enforce_allowed_root(raw_target.strip())
         target_or_report = raw_target.strip()
     else:
         raise ValueError("missing required non-empty 'target' string or 'report' object")
@@ -683,6 +714,8 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                 except (ImportError, AttributeError, RuntimeError, TypeError, ValueError) as exc:
                     _LOG.debug("metrics_exporter.record_scan skipped: %s", exc)
                 self._send_json(200, envelope)
+            except PermissionError as exc:
+                self._send_json(403, {"error": str(exc)})
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
             except Exception as exc:  # noqa: BLE001
@@ -1135,6 +1168,7 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                 if not isinstance(raw_target, str) or not raw_target.strip():
                     self._send_json(400, {"error": "missing required non-empty 'target' field"})
                     return
+                _enforce_allowed_root(raw_target.strip())
                 out = universal_artifact_router.auto_deep_scan(
                     raw_target.strip(),
                     budget_s=float(body.get("budget_s", 15.0)),
@@ -1142,6 +1176,8 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                     live_network=bool(body.get("live_network", False)) and _daemon_live_network_allowed(),
                 )
                 self._send_json(200, out)
+            except PermissionError as exc:
+                self._send_json(403, {"error": str(exc)})
             except (TypeError, ValueError, FileNotFoundError) as exc:
                 self._send_json(400, {"error": str(exc)})
             except Exception as exc:  # noqa: BLE001
@@ -1225,6 +1261,8 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
         if self.path.partition("?")[0] == "/v1/reason/poc":
             try:
                 self._send_json(200, _dispatch_reason_poc(body))
+            except PermissionError as exc:
+                self._send_json(403, {"error": str(exc)})
             except (TypeError, ValueError, FileNotFoundError) as exc:
                 self._send_json(400, {"error": str(exc)})
             except Exception as exc:  # noqa: BLE001

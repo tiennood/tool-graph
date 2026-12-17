@@ -233,6 +233,30 @@ def _sanitize_no_pii(obj: Any, extra_prefixes: tuple[str, ...] = ()) -> Any:
     return obj
 
 
+_PRIORITY0_EXTS: frozenset[str] = frozenset({
+    ".exe", ".dll", ".so", ".dylib", ".elf", ".bin", ".com", ".scr", ".sys", ".msi",
+    ".ps1", ".psm1", ".py", ".js", ".mjs", ".cjs", ".vbs", ".vbe", ".hta", ".sh", ".bash", ".bat", ".cmd",
+    ".zip", ".tar", ".tgz", ".gz", ".xz", ".bz2", ".7z", ".rar", ".apk", ".jar", ".whl", ".ipa", ".deb", ".iso",
+    ".pdf", ".docx", ".xlsx", ".pptx", ".docm", ".xlsm", ".pptm", ".rtf", ".eml", ".mht", ".mhtml",
+    ".pkl", ".pickle", ".pt", ".pth", ".gguf", ".onnx", ".safetensors", ".wasm", ".sol",
+})
+_PRIORITY1_EXTS: frozenset[str] = frozenset({
+    ".yml", ".yaml", ".json", ".toml", ".tf", ".hcl", ".env", ".ini", ".cfg", ".xml", ".html", ".htm", ".svg",
+})
+
+
+def _archive_member_priority(name: str) -> int:
+    """Rank archive members so executables/scripts/archives are never evicted by benign padding files."""
+    low = name.replace("\\", "/").strip("/").lower()
+    base = low.rsplit("/", 1)[-1]
+    ext = Path(base).suffix
+    if ext in _PRIORITY0_EXTS:
+        return 0
+    if ext in _PRIORITY1_EXTS or "dockerfile" in base or base in _SCRIPT_OR_TEXT_NAMES:
+        return 1
+    return 2
+
+
 def _mime_fallback_name(ctype: str, index: int) -> str:
     ext_map = {
         "application/zip": ".zip",
@@ -770,7 +794,11 @@ def decompose_artifact_bytes(
 
                 if not is_apk:
                     extracted = 0
-                    for idx, zi in enumerate(infos):
+                    ranked_infos = sorted(
+                        enumerate(infos),
+                        key=lambda pair: (_archive_member_priority(pair[1].filename), pair[0]),
+                    )
+                    for idx, zi in ranked_infos:
                         if zi.is_dir() or zi.filename.endswith(("/", "\\")):
                             continue
                         safe_member = _safe_artifact_name(zi.filename, f"member_{idx}.bin")
@@ -817,7 +845,11 @@ def decompose_artifact_bytes(
             with tarfile.open(fileobj=io.BytesIO(buf), mode="r:*") as tf:
                 handled_tar = True
                 extracted = 0
-                for idx, tm in enumerate(tf):
+                ranked_members = sorted(
+                    enumerate(tf.getmembers()),
+                    key=lambda pair: (_archive_member_priority(pair[1].name), pair[0]),
+                )
+                for idx, tm in ranked_members:
                     if extracted >= MAX_ARCHIVE_MEMBERS:
                         break
                     if not tm.isfile():
