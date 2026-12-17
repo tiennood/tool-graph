@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **324** top-level `.py` modules · **1464** local import edges · **63** CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **325** top-level `.py` modules · **1465** local import edges · **68** CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Derived from Real AST Imports)
 
@@ -63,6 +63,7 @@ These cycles currently survive only via **lazy in-function imports** (`# noqa: P
 Unreferenced by any production module (candidates for archival/cleanup in `v8.0`):
 - `bench_heuristic`, `diag_androguard`, `measure_unseen`, `mime_spine`
 
-### D. Verification Coverage Split (`63` CI vs `38` Local-Only)
-- **`ci_runner.py` (`63` checks)**: Runs on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
-- **Local-only `verify_*.py` (`38` scripts)**: Legacy/hardware-dependent checks (e.g. Ghidra/WSL/local fixtures) run via `run_suite.py` but excluded from clean-machine CI.
+### D. Verification Coverage Split (`68` CI + `33` Local-Hardware = 100% Accounted, `0` Unaccounted)
+- **`ci_runner.CI_CHECKS` (`68` checks)**: Portable clean-machine checks executed on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
+- **`ci_runner.LOCAL_HARDWARE_ONLY_CHECKS` (`33` checks)**: Explicitly cataloged hardware/fixture checks (Ghidra/WSL/workstation samples) run via `run_suite.py`.
+- **Unaccounted `verify_*.py`**: `0` (`[]`).

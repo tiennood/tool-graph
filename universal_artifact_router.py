@@ -1446,7 +1446,6 @@ def auto_deep_scan(
                 "primitive_recursive_unpacker",
                 lambda: primitive_recursive_unpacker.unpack_and_inspect(
                     target,
-                    out_dir=extract_dir,
                     max_depth=3,
                     max_members=32,
                     max_total_bytes=16 * 1024 * 1024,
@@ -1456,6 +1455,16 @@ def auto_deep_scan(
             )
             all_findings.extend(f_cont)
             if _reentry_depth < _MAX_REENTRY_DEPTH:
+                try:
+                    primitive_recursive_unpacker.unpack_and_inspect(
+                        target,
+                        out_dir=extract_dir,
+                        max_depth=0,
+                        max_members=32,
+                        max_total_bytes=16 * 1024 * 1024,
+                    )
+                except Exception:
+                    pass
                 f_children = _reenter_extracted_children(
                     extract_dir,
                     budget_s=budget_s,

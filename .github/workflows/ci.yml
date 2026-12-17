@@ -33,10 +33,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
 
-      - name: Install package and native/crypto/office/dev extras
+      - name: Install package and pinned CI dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[native,crypto,office,dev]"
+          python -m pip install -e ".[native,crypto,office,dev]" "ruff==0.17.7" "pydantic>=2.10,<3.0" "pydantic-settings>=2.6,<3.0" "z3-solver==4.13.0.0" "pyyaml>=6.0,<7.0"
 
       - name: Cache external tool binaries
         uses: actions/cache@v4
@@ -47,7 +47,9 @@ jobs:
           key: ${{ runner.os }}-tool-graph-bin-${{ hashFiles('tool_manifest.json') }}
 
       - name: Install verified external CLI tools (rg, fd, tlsx, katana)
-        run: python setup_tools.py --only rg,fd,tlsx,katana
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python setup_tools.py --only rg,fd,tlsx,katana --best-effort
 
       - name: Lint with Ruff
         run: ruff check .

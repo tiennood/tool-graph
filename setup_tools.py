@@ -287,7 +287,7 @@ def _resolve_platform_asset(entry: Mapping[str, Any], plat: str) -> dict[str, An
     return None
 
 
-def _download_to_temp(url: str, dest_dir: Path, *, timeout_s: float) -> Path:
+def _download_to_temp(url: str, dest_dir: Path, *, timeout_s: float, max_attempts: int = 4) -> Path:
     dest_dir.mkdir(parents=True, exist_ok=True)
     url_tail = url.split("?", 1)[0].rsplit("/", 1)[-1] or "download.bin"
     suffix = ""
@@ -298,14 +298,33 @@ def _download_to_temp(url: str, dest_dir: Path, *, timeout_s: float) -> Path:
     fd, tmp_name = tempfile.mkstemp(prefix="tg_dl_", suffix=suffix, dir=str(dest_dir))
     os.close(fd)
     tmp_path = Path(tmp_name)
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
-        with urllib.request.urlopen(req, timeout=timeout_s) as resp, tmp_path.open("wb") as out:  # noqa: S310
-            shutil.copyfileobj(resp, out)
-        return tmp_path
-    except Exception:
-        tmp_path.unlink(missing_ok=True)
-        raise
+    headers = {"User-Agent": _USER_AGENT}
+    gh_tok = os.environ.get("GITHUB_TOKEN", "").strip()
+    if gh_tok and url.startswith("https://github.com/"):
+        headers["Authorization"] = f"Bearer {gh_tok}"
+
+    last_exc: Exception | None = None
+    for attempt in range(1, max(1, max_attempts) + 1):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout_s) as resp, tmp_path.open("wb") as out:  # noqa: S310
+                shutil.copyfileobj(resp, out)
+            return tmp_path
+        except urllib.error.HTTPError as exc:
+            last_exc = exc
+            if exc.code not in {429, 500, 502, 503, 504} or attempt >= max_attempts:
+                tmp_path.unlink(missing_ok=True)
+                raise
+        except Exception as exc:  # noqa: BLE001
+            last_exc = exc
+            if attempt >= max_attempts or url.startswith("file:"):
+                tmp_path.unlink(missing_ok=True)
+                raise
+        time.sleep(min(8.0, float(2 ** (attempt - 1))))
+    tmp_path.unlink(missing_ok=True)
+    if last_exc is not None:
+        raise last_exc
+    raise RuntimeError("download failed")
 
 
 def install_tools(
@@ -515,6 +534,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--latest", action="store_true", help="Skip pinned SHA-256 verification (opt-in).")
     parser.add_argument("--force", action="store_true", help="Re-download and overwrite already-installed binaries.")
     parser.add_argument("--dest", type=Path, default=None, help="Override destination bin directory.")
+    parser.add_argument("--best-effort", action="store_true", help="Exit 0 even on transient upstream network download failure ( never bypasses SHA-256 tamper rejection ).")
     parser.add_argument("--compact", action="store_true", help="Emit compact single-line JSON.")
     parser.add_argument("--self-check", action="store_true", help="Run offline zero-network self-check.")
     opts = parser.parse_args(argv)
@@ -534,7 +554,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             force=bool(opts.force),
             dest=opts.dest,
         )
-        rc = 0 if report.get("ok") else 1
+        has_tamper = any(
+            isinstance(v, Mapping) and v.get("status") == "sha256_mismatch"
+            for v in (report.get("results") or {}).values()
+        )
+        rc = 0 if (report.get("ok") or (opts.best_effort and not has_tamper)) else 1
 
     rendered = (
         json.dumps(report, ensure_ascii=False, separators=(",", ":")) + "\n"

@@ -633,16 +633,28 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             return
         self._send_json(404, {"error": f"unknown route: {self.path}"})
 
+    def _drain_small_request_body(self) -> None:
+        """Drain small unread POST bodies (<=64 KiB) before closing so Winsock sends FIN instead of TCP RST (WinError 10053)."""
+        try:
+            clen = int(self.headers.get("Content-Length") or 0)
+            if 0 < clen <= 65536:
+                _ = self.rfile.read(clen)
+        except (ValueError, OSError):
+            pass
+
     def do_POST(self) -> None:  # noqa: N802
         if not self._authorized():
+            self._drain_small_request_body()
             self._send_json(401, {"error": "unauthorized"}, close=True)
             return
         if self.path == "/shutdown":
+            self._drain_small_request_body()
             self._send_json(200, {"ok": True, "shutting_down": True}, close=True)
             threading.Thread(target=self.server.shutdown, daemon=True).start()
             return
         with self.server.rate_limiter.guard() as (allowed, retry_after_s, reason):
             if not allowed:
+                self._drain_small_request_body()
                 self._send_429(retry_after_s, reason)
                 return
             self._handle_authenticated_post()

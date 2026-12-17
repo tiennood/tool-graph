@@ -37,6 +37,7 @@ KNOWN_CLIS = frozenset({
     "vendor_bootstrap",
     "setup_tools",
     "generate_arch_map",
+    "install_git_hooks",
     "inproc_tools",
     "suite_xdist_plugin",
 })
@@ -128,11 +129,31 @@ def scan_repo(root: Path = HERE) -> dict[str, Any]:
         if v not in indices:
             strongconnect(v)
 
-    import ci_runner  # noqa: PLC0415
+    ci_set: set[str] = set()
+    local_hw_set: set[str] = set()
+    ci_runner_path = root / "ci_runner.py"
+    if ci_runner_path.is_file():
+        ci_tree = ast.parse(ci_runner_path.read_text(encoding="utf-8-sig", errors="replace"))
+        for stmt in ci_tree.body:
+            target_id = ""
+            val_node = None
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                target_id = stmt.targets[0].id
+                val_node = stmt.value
+            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
+                target_id = stmt.target.id
+                val_node = stmt.value
+            if val_node is not None and target_id in {"CI_CHECKS", "LOCAL_HARDWARE_ONLY_CHECKS"}:
+                items = ast.literal_eval(val_node)
+                stems = {Path(str(s)).stem for s in items}
+                if target_id == "CI_CHECKS":
+                    ci_set = stems
+                else:
+                    local_hw_set = stems
 
-    ci_set = {Path(s).stem for s in ci_runner.CI_CHECKS}
     all_verify = {m for m in mods if m.startswith("verify_")}
     unwired_verify = sorted(all_verify - ci_set)
+    unaccounted_verify = sorted(all_verify - ci_set - local_hw_set)
 
     # Check both AST in-degree AND string/manifest/CLI/workflow references so we never false-flag real scripts
     ref_files = [
@@ -179,8 +200,11 @@ def scan_repo(root: Path = HERE) -> dict[str, Any]:
         "circular_import_sccs": sccs,
         "orphans": orphans,
         "ci_verify_count": len(ci_set),
+        "local_hardware_verify_count": len(local_hw_set),
         "unwired_verify_count": len(unwired_verify),
         "unwired_verify": unwired_verify,
+        "unaccounted_verify_count": len(unaccounted_verify),
+        "unaccounted_verify": unaccounted_verify,
     }
 
 
@@ -266,9 +290,10 @@ def render_markdown(scan: dict[str, Any]) -> str:
         "Unreferenced by any production module (candidates for archival/cleanup in `v8.0`):",
         f"- `{'`, `'.join(scan['orphans'])}`" if scan["orphans"] else "- None.",
         "",
-        f"### D. Verification Coverage Split (`{scan['ci_verify_count']}` CI vs `{scan['unwired_verify_count']}` Local-Only)",
-        f"- **`ci_runner.py` (`{scan['ci_verify_count']}` checks)**: Runs on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).",
-        f"- **Local-only `verify_*.py` (`{scan['unwired_verify_count']}` scripts)**: Legacy/hardware-dependent checks (e.g. Ghidra/WSL/local fixtures) run via `run_suite.py` but excluded from clean-machine CI.",
+        f"### D. Verification Coverage Split (`{scan['ci_verify_count']}` CI + `{scan['local_hardware_verify_count']}` Local-Hardware = 100% Accounted, `{scan['unaccounted_verify_count']}` Unaccounted)",
+        f"- **`ci_runner.CI_CHECKS` (`{scan['ci_verify_count']}` checks)**: Portable clean-machine checks executed on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).",
+        f"- **`ci_runner.LOCAL_HARDWARE_ONLY_CHECKS` (`{scan['local_hardware_verify_count']}` checks)**: Explicitly cataloged hardware/fixture checks (Ghidra/WSL/workstation samples) run via `run_suite.py`.",
+        f"- **Unaccounted `verify_*.py`**: `{scan['unaccounted_verify_count']}` (`{scan['unaccounted_verify']}`).",
         "",
     ])
     return "\n".join(lines)

@@ -363,6 +363,35 @@ def check_schema_contract_gate() -> dict[str, Any]:
     }
 
 
+def check_arch_boundary_gate(root: Path) -> dict[str, Any]:
+    """Gate 8: enforce 0 AST syntax/BOM issues, bounded circular import SCCs (<=4), bounded orphans (<=4), and 0 unaccounted verify_*.py scripts."""
+    started = time.perf_counter()
+    import generate_arch_map as gam  # noqa: PLC0415
+
+    scan = gam.scan_repo(root)
+    syntax_issues = scan.get("syntax_issues") or []
+    sccs = scan.get("circular_import_sccs") or []
+    orphans = scan.get("orphans") or []
+    unaccounted = scan.get("unaccounted_verify") or []
+    passed = (
+        len(syntax_issues) == 0
+        and len(sccs) <= 4
+        and len(orphans) <= 4
+        and len(unaccounted) == 0
+    )
+    return {
+        "passed": passed,
+        "syntax_issues": syntax_issues,
+        "circular_import_scc_count": len(sccs),
+        "orphan_count": len(orphans),
+        "orphans": orphans,
+        "ci_verify_count": scan.get("ci_verify_count"),
+        "local_hardware_verify_count": scan.get("local_hardware_verify_count"),
+        "unaccounted_verify": unaccounted,
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
+    }
+
+
 def run_regression_gate(
     *,
     check_ruff: bool = True,
@@ -372,6 +401,7 @@ def run_regression_gate(
     check_hotpath: bool = True,
     check_fusion_parity: bool = True,
     check_schema_contract: bool = True,
+    check_arch_boundary: bool = True,
     repo_dir: str | Path | None = None,
 ) -> dict[str, Any]:
     """Execute all enabled CI/PR regression gates and return a machine-verifiable report."""
@@ -393,6 +423,8 @@ def run_regression_gate(
         gates["fusion_parity"] = check_fusion_parity_gate(root)
     if check_schema_contract:
         gates["schema_contract"] = check_schema_contract_gate()
+    if check_arch_boundary:
+        gates["arch_boundary"] = check_arch_boundary_gate(root)
 
     all_passed = bool(gates) and all(g.get("passed") is True for g in gates.values())
     return {

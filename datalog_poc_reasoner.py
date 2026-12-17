@@ -965,15 +965,32 @@ def _ingest_nested_report_dict(
         sev = str(fi.get("severity") or "info").lower()
         ev = fi.get("evidence") if isinstance(fi.get("evidence"), Mapping) else {}
         target_ent = ent
+        has_container_member = False
         if isinstance(ev, Mapping):
-            member_ev = ev.get("member") or ev.get("child") or ev.get("entity")
+            has_container_member = bool(ev.get("container_member"))
+            member_ev = (
+                ev.get("container_member")
+                or ev.get("member")
+                or ev.get("child")
+                or ev.get("entity")
+            )
             if isinstance(member_ev, str) and member_ev.strip():
                 m_clean = _sanitize_entity(member_ev)
                 if m_clean != ent:
-                    fb.add_contains(ent, m_clean)
+                    already_child = any(c == m_clean for _p, c in fb.contains)
+                    if not already_child:
+                        fb.add_contains(ent, m_clean)
                     target_ent = m_clean
 
-        if rule in existing_rules and target_ent == fb.root_entity:
+        if has_container_member and any(p == target_ent for p, _c in fb.contains):
+            # Structural walker already unpacked deeper leaves inside `target_ent`; avoid smearing
+            # rollup container findings onto intermediate containers.
+            continue
+
+        if rule in existing_rules and (
+            target_ent == fb.root_entity
+            or any(p == target_ent for p, _c in fb.contains)
+        ):
             continue
 
         # Synthesize structural multi-hop chain on pure report-only inputs when inner tree wasn't unpacked yet
