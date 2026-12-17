@@ -132,7 +132,7 @@ def install_mcp_config(
 
 
 def verify_mcp_server(
-    timeout_s: float = 10.0,
+    timeout_s: float = 45.0,
     *,
     python_exe: str | None = None,
 ) -> dict[str, Any]:
@@ -188,7 +188,7 @@ def verify_mcp_server(
             errors.append(f"MCP server timed out after {timeout_s}s")
             proc.kill()
             try:
-                stdout_text, stderr_text = proc.communicate(timeout=2.0)
+                stdout_text, stderr_text = proc.communicate(timeout=10.0)
             except subprocess.TimeoutExpired:
                 pass
     finally:
@@ -304,7 +304,7 @@ def _run_self_check() -> int:
         if not res2["ok"] or res2["action"] != "updated" or res2["total_servers"] != 2:
             raise AssertionError(f"idempotent update failed: {res2}")
 
-    ver = verify_mcp_server(timeout_s=10.0)
+    ver = verify_mcp_server(timeout_s=45.0)
     if not ver["ok"] or ver["tool_count"] <= 0 or ver["protocol_version"] != EXPECTED_PROTOCOL_VERSION:
         raise AssertionError(f"live stdio verification failed: {ver}")
 

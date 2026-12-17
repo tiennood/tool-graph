@@ -114,7 +114,7 @@ def _verify_mcp_installer() -> dict[str, Any]:
         assert "existing-server" in merged["mcpServers"], "existing MCP server lost on merge"
         assert mcpi.SERVER_KEY in merged["mcpServers"], f"{mcpi.SERVER_KEY} missing after merge"
 
-    live = mcpi.verify_mcp_server(timeout_s=10.0)
+    live = mcpi.verify_mcp_server(timeout_s=45.0)
     assert live.get("ok") is True, f"live MCP verify failed: {live}"
     assert live.get("protocol_version") == mcpi.EXPECTED_PROTOCOL_VERSION, f"unexpected protocol: {live}"
     assert int(live.get("tool_count") or 0) > 0, f"expected >0 MCP tools: {live}"

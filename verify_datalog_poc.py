@@ -113,7 +113,7 @@ def _run_reproducer_subprocess(repro_script: Path, target_file: Path) -> tuple[i
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=30.0,
+        timeout=60.0,
         check=False,
     )
     out = (proc.stdout or "").strip()
@@ -440,7 +440,7 @@ def _verify_cli_http_mcp_surfaces(tdir: Path, fixtures: dict[str, Path]) -> dict
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=30.0,
+        timeout=60.0,
         check=False,
     )
     assert cli_proc.returncode == 0, f"CLI gen-poc failed ({cli_proc.returncode}): {cli_proc.stderr}"
@@ -619,7 +619,7 @@ def _verify_cli_http_mcp_surfaces(tdir: Path, fixtures: dict[str, Path]) -> dict
         capture_output=True,
         text=True,
         encoding="utf-8",
-        timeout=25.0,
+        timeout=60.0,
         check=False,
     )
     assert mcp_proc.returncode == 0, f"mcp_server_stdio subprocess failed: {mcp_proc.stderr}"

@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **323** top-level `.py` modules · **1463** local import edges · **62** CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **324** top-level `.py` modules · **1464** local import edges · **63** CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Derived from Real AST Imports)
 
@@ -43,7 +43,7 @@ flowchart TD
 | `warm_daemon.py` | 20 | `L0_Entrypoints` | Core subsystem |
 | `ed25519_signer.py` | 19 | `L5_Exporters_Enforce` | Ed25519 DSSE signing for audit packs & proof-carrying verdicts |
 | `hashing.py` | 19 | `L1_Core_Planner` | Core subsystem |
-| `latency_ledger.py` | 16 | `L6_Aux` | Core subsystem |
+| `universal_artifact_router.py` | 17 | `L1_Core_Planner` | Core subsystem |
 
 ## 3. Hidden Architectural Issues Detected by AST Audit
 
@@ -63,6 +63,6 @@ These cycles currently survive only via **lazy in-function imports** (`# noqa: P
 Unreferenced by any production module (candidates for archival/cleanup in `v8.0`):
 - `bench_heuristic`, `diag_androguard`, `measure_unseen`, `mime_spine`
 
-### D. Verification Coverage Split (`62` CI vs `38` Local-Only)
-- **`ci_runner.py` (`62` checks)**: Runs on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
+### D. Verification Coverage Split (`63` CI vs `38` Local-Only)
+- **`ci_runner.py` (`63` checks)**: Runs on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
 - **Local-only `verify_*.py` (`38` scripts)**: Legacy/hardware-dependent checks (e.g. Ghidra/WSL/local fixtures) run via `run_suite.py` but excluded from clean-machine CI.

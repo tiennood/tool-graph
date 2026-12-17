@@ -503,7 +503,7 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
         else:
             route_family = "recursive_container"
             magic_tag = "zip"
-    elif head.startswith(b"%PDF-"):
+    elif b"%PDF-" in head:
         route_family = "document"
         magic_tag = "pdf"
     # Stage 2: Extension / content-based classification (no conflicting binary magic).
@@ -1003,6 +1003,159 @@ def to_verdict_envelope(scan_result: dict[str, Any]) -> dict[str, Any]:
     return models.normalize_verdict_envelope(scan_result)
 
 
+_REENTRY_SKIP_NAMES = frozenset({
+    "readme", "readme.md", "readme.txt", "readme.rst",
+    "license", "license.txt", "license.md", "copying",
+    "metadata", "wheel", "record", "top_level.txt", "pkg-info",
+    "debian-binary", "manifest.mf",
+})
+_MAX_POLYGLOT_SCAN_BYTES = 16 * 1024 * 1024
+_MAX_REENTRY_CHILDREN = 16
+_MAX_REENTRY_DEPTH = 2
+
+
+def _reenter_extracted_children(
+    extract_dir: Path,
+    *,
+    budget_s: float,
+    profile: str,
+    reentry_depth: int,
+    telemetry: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Re-dispatch extracted container child files back through auto_deep_scan (bounded depth & count)."""
+    if reentry_depth >= _MAX_REENTRY_DEPTH or not extract_dir.is_dir():
+        return []
+    candidates = [
+        p
+        for p in sorted(extract_dir.rglob("*"))
+        if p.is_file()
+        and 0 < p.stat().st_size <= 4 * 1024 * 1024
+        and p.name.lower() not in _REENTRY_SKIP_NAMES
+    ][:_MAX_REENTRY_CHILDREN]
+    if not candidates:
+        return []
+
+    per_child_budget = max(1.5, min(float(budget_s) * 0.5, 8.0))
+    child_findings: list[dict[str, Any]] = []
+    t0 = time.perf_counter()
+    scanned_n = 0
+    for child in candidates:
+        if (time.perf_counter() - t0) > max(2.0, float(budget_s) * 0.8):
+            break
+        try:
+            sub_res = auto_deep_scan(
+                child,
+                budget_s=per_child_budget,
+                profile=profile,
+                _reentry_depth=reentry_depth + 1,
+            )
+            scanned_n += 1
+        except Exception:
+            continue
+        raw_sub = sub_res.get("findings")
+        sub_items = raw_sub.get("items", []) if isinstance(raw_sub, dict) else (raw_sub or [])
+        safe_member = models.strip_host_path(child.name)
+        for item in sub_items:
+            if not isinstance(item, dict):
+                continue
+            # Extracted archive members often lack standard outer extensions (e.g. Debian control files);
+            # skip bare extension-mismatch noise on inner members while keeping all real security rules.
+            if item.get("rule") == "content.magika.extension_mismatch":
+                continue
+            cloned = dict(item)
+            ev = dict(cloned.get("evidence") or {}) if isinstance(cloned.get("evidence"), dict) else {}
+            ev.setdefault("container_member", safe_member)
+            ev["reentry_depth"] = reentry_depth + 1
+            cloned["evidence"] = ev
+            child_findings.append(cloned)
+
+    telemetry.append({
+        "branch": "container_vertical_reentry",
+        "status": "ok",
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "children_scanned": scanned_n,
+        "finding_count": len(child_findings),
+    })
+    return child_findings
+
+
+def _scan_polyglot_appended_archive(
+    target: Path,
+    *,
+    primary_magic: str,
+    budget_s: float,
+    profile: str,
+    reentry_depth: int,
+    telemetry: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Detect & fan-out on EOF-appended ZIP polyglots (e.g. PDF/PE/Image + trailing ZIP payload)."""
+    if reentry_depth >= _MAX_REENTRY_DEPTH:
+        return []
+    if primary_magic in {"zip", "apk_zip", "zip_package", "ooxml", "pytorch_zip", "ipa"}:
+        return []
+    try:
+        fsize = target.stat().st_size
+        if fsize < 30 or fsize > _MAX_POLYGLOT_SCAN_BYTES:
+            return []
+        blob = target.read_bytes()
+    except OSError:
+        return []
+
+    if blob.startswith(b"PK\x03\x04"):
+        return []
+    # For PDFs, ignore PK\x03\x04 that lives strictly inside compressed PDF object streams unless EOCD trails %%EOF.
+    eof_idx = blob.rfind(b"%%EOF") if b"%PDF-" in blob[:1024] else -1
+    search_start = max(4, eof_idx) if eof_idx != -1 else 4
+    pk_off = blob.find(b"PK\x03\x04", search_start)
+    if pk_off == -1 or blob.find(b"PK\x05\x06", pk_off) == -1:
+        return []
+
+    t0 = time.perf_counter()
+    carved = blob[pk_off:]
+    findings: list[dict[str, Any]] = []
+    with tempfile.TemporaryDirectory(prefix="tg_poly_") as tmp:
+        carved_zip = Path(tmp) / "polyglot_overlay.zip"
+        carved_zip.write_bytes(carved)
+        try:
+            sub_res = auto_deep_scan(
+                carved_zip,
+                budget_s=max(1.5, min(float(budget_s) * 0.5, 8.0)),
+                profile=profile,
+                _reentry_depth=reentry_depth + 1,
+            )
+            raw_sub = sub_res.get("findings")
+            sub_items = raw_sub.get("items", []) if isinstance(raw_sub, dict) else (raw_sub or [])
+            for item in sub_items:
+                if isinstance(item, dict) and item.get("rule") != "content.magika.extension_mismatch":
+                    findings.append(item)
+        except Exception:
+            pass
+
+    has_high_inner = any(str(f.get("severity")) == "high" for f in findings)
+    findings.insert(
+        0,
+        {
+            "rule": "content.polyglot.appended_archive",
+            "severity": "high" if has_high_inner else "medium",
+            "tool": "universal_artifact_router",
+            "message": f"Artifact {models.strip_host_path(target.name)} contains an appended ZIP archive overlay at offset {pk_off}.",
+            "evidence": {
+                "appended_format": "zip",
+                "offset": pk_off,
+                "overlay_bytes": len(carved),
+                "inner_finding_count": len(findings),
+            },
+        },
+    )
+    telemetry.append({
+        "branch": "polyglot_secondary_fanout",
+        "status": "ok",
+        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
+        "finding_count": len(findings),
+    })
+    return findings
+
+
 def auto_deep_scan(
     target_path: str | Path,
     *,
@@ -1012,6 +1165,7 @@ def auto_deep_scan(
     auto_setup: bool = False,
     envelope_only: bool = False,
     profile: str = "balanced",
+    _reentry_depth: int = 0,
 ) -> dict[str, Any]:
     """Unified zero-config deep scanner routing any live ref, URL, domain, IP, file, or directory target."""
     prof = _normalize_profile(profile)
@@ -1285,13 +1439,33 @@ def auto_deep_scan(
         import primitive_recursive_unpacker
 
         scanners_invoked.append("primitive_recursive_unpacker")
-        _, f_cont = _run_branch(
-            "primitive_recursive_unpacker",
-            lambda: primitive_recursive_unpacker.unpack_and_inspect(target, max_depth=3),
-            target,
-            telemetry,
-        )
-        all_findings.extend(f_cont)
+        with tempfile.TemporaryDirectory(prefix="tg_unpack_") as unpack_tmp:
+            extract_dir = Path(unpack_tmp) / "members"
+            extract_dir.mkdir(parents=True, exist_ok=True)
+            _, f_cont = _run_branch(
+                "primitive_recursive_unpacker",
+                lambda: primitive_recursive_unpacker.unpack_and_inspect(
+                    target,
+                    out_dir=extract_dir,
+                    max_depth=3,
+                    max_members=32,
+                    max_total_bytes=16 * 1024 * 1024,
+                ),
+                target,
+                telemetry,
+            )
+            all_findings.extend(f_cont)
+            if _reentry_depth < _MAX_REENTRY_DEPTH:
+                f_children = _reenter_extracted_children(
+                    extract_dir,
+                    budget_s=budget_s,
+                    profile=prof,
+                    reentry_depth=_reentry_depth,
+                    telemetry=telemetry,
+                )
+                if f_children:
+                    scanners_invoked.append("container_vertical_reentry")
+                    all_findings.extend(f_children)
 
     elif route_family == "forensic_binary":
         import primitive_forensic_binary
@@ -1374,6 +1548,20 @@ def auto_deep_scan(
             telemetry,
         )
         all_findings.extend(f_list)
+
+    # Secondary polyglot fan-out: inspect EOF-appended archive overlays on non-zip primary formats.
+    if route_family != "recursive_container" and _reentry_depth < _MAX_REENTRY_DEPTH:
+        f_poly = _scan_polyglot_appended_archive(
+            target,
+            primary_magic=str(classification.get("magic") or ""),
+            budget_s=budget_s,
+            profile=prof,
+            reentry_depth=_reentry_depth,
+            telemetry=telemetry,
+        )
+        if f_poly:
+            scanners_invoked.append("polyglot_secondary_fanout")
+            all_findings.extend(f_poly)
 
     all_findings = _dedup_findings(all_findings)
     all_findings = _fuse_findings(all_findings, target, telemetry)
