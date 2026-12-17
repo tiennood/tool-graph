@@ -12,16 +12,16 @@ CLI:
 import argparse
 import hashlib
 import json
-import re
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
+import models
+
 SCHEMA_VERSION = "rewb.otel_trace.v1"
 SCOPE_NAME = "tool-graph"
 SCOPE_VERSION = "2.1.0"
-_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 def _safe_basename(raw: Any) -> str:
@@ -31,19 +31,6 @@ def _safe_basename(raw: Any) -> str:
     if not cleaned:
         return ""
     return cleaned.rsplit("/", 1)[-1]
-
-
-def _extract_sha256(envelope: dict[str, Any]) -> str:
-    for container in (
-        envelope,
-        envelope.get("artifact") if isinstance(envelope.get("artifact"), dict) else {},
-        envelope.get("execution") if isinstance(envelope.get("execution"), dict) else {},
-        envelope.get("route") if isinstance(envelope.get("route"), dict) else {},
-    ):
-        val = container.get("sha256")
-        if isinstance(val, str) and _SHA256_RE.match(val.strip()):
-            return val.strip().lower()
-    return ""
 
 
 def _extract_artifact_name(envelope: dict[str, Any]) -> str:
@@ -155,7 +142,12 @@ def export_otlp_trace(
     findings_count = len(findings) if isinstance(findings, list) else 0
 
     artifact_name = _extract_artifact_name(envelope)
-    artifact_sha256 = _extract_sha256(envelope)
+    artifact_sha256 = (
+        models.extract_sha256(envelope)
+        or (models.extract_sha256(execution) if execution else None)
+        or (models.extract_sha256(route_obj) if route_obj else None)
+        or ""
+    )
     steps = _extract_steps(envelope)
 
     base_ns = int(start_time_unix_nano) if start_time_unix_nano is not None else time.time_ns()

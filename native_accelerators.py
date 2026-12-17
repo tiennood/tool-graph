@@ -15,6 +15,7 @@ import hashlib
 import importlib
 import importlib.util
 import io
+import logging
 import tempfile
 import threading
 from collections.abc import Iterable, Sequence
@@ -38,6 +39,7 @@ _HAS_LIEF = importlib.util.find_spec("lief") is not None
 _HAS_YARAX = importlib.util.find_spec("yara_x") is not None
 _HAS_PYMUPDF = importlib.util.find_spec("pymupdf") is not None
 _HAS_AHOCORASICK = importlib.util.find_spec("ahocorasick_rs") is not None
+_LOG = logging.getLogger(__name__)
 
 _LIEF_LOCK = threading.Lock()
 _LIEF_MOD: Any = None
@@ -149,8 +151,8 @@ def _compiled_yarax_rules(rules_dir: Path | None = None) -> Any:
                     rules = yx.Rules.deserialize_from(fh)
                 _YARAX_COMPILED[fp] = rules
                 return rules
-            except Exception:  # noqa: BLE001 -- version mismatch: recompile cleanly
-                pass
+            except (OSError, ValueError, RuntimeError, TypeError) as exc:  # version mismatch: recompile cleanly
+                _LOG.debug("yarax cache deserialize failed (%s), recompiling: %s", disk_blob.name, exc)
 
         compiler = yx.Compiler()
         for path in files:
@@ -165,8 +167,8 @@ def _compiled_yarax_rules(rules_dir: Path | None = None) -> Any:
             tmp = disk_blob.with_suffix(".bin.tmp")
             tmp.write_bytes(buf.getvalue())
             tmp.replace(disk_blob)
-        except Exception:  # noqa: BLE001
-            pass
+        except (OSError, ValueError, RuntimeError, TypeError) as exc:
+            _LOG.debug("yarax cache write failed (%s): %s", disk_blob.name, exc)
         if len(_YARAX_COMPILED) >= 8:
             _YARAX_COMPILED.clear()
         _YARAX_COMPILED[fp] = rules
@@ -337,8 +339,8 @@ if _HAS_LIEF:
             if any(entry.is_ordinal for entry in lib.entries):
                 try:
                     lib = lief_mod.PE.resolve_ordinals(lib)
-                except Exception:  # noqa: BLE001
-                    pass
+                except (RuntimeError, ValueError, TypeError, AttributeError, LookupError) as exc:
+                    _LOG.debug("lief PE.resolve_ordinals skipped for %s: %s", lib.name, exc)
             dll = str(lib.name or "?")
             bucket = dumped.setdefault(dll, [])
             for entry in lib.entries:

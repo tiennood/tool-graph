@@ -26,6 +26,8 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any
 
+import models
+
 __all__ = [
     "STREAM_SCHEMA",
     "format_stream_event",
@@ -38,19 +40,6 @@ STREAM_SCHEMA = "rewb.stream_event.v1"
 
 def _default_workers() -> int:
     return max(2, min(4, os.cpu_count() or 4))
-
-
-def _safe_basename(raw_path: Any) -> str:
-    if isinstance(raw_path, Path):
-        return raw_path.name or str(raw_path)
-    try:
-        s = os.fspath(raw_path)
-        if isinstance(s, str):
-            name = Path(s).name
-            return name or s
-    except Exception:  # noqa: BLE001
-        pass
-    return str(raw_path)
 
 
 def _error_envelope(exc: BaseException, elapsed_s: float) -> dict[str, Any]:
@@ -151,7 +140,7 @@ def _build_event(
     window: deque[dict[str, Any]] | None,
     include_counterfactual: bool,
 ) -> dict[str, Any]:
-    basename = _safe_basename(raw_path)
+    basename = models.strip_host_path(str(raw_path)) or str(raw_path)
     item_key = f"{input_index}:{basename}"
     campaign_id: str | None = None
 

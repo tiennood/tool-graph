@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **327** top-level `.py` modules · **1523** local import edges · **69** CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **327** top-level `.py` modules · **1534** local import edges · **69** CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Derived from Real AST Imports)
 
@@ -30,8 +30,8 @@ flowchart TD
 | Module | Imported By (Modules) | Layer | Role |
 |---|---:|---|---|
 | `typed_graph.py` | 141 | `L1_Core_Planner` | Product lattice (`Type x Domain`), memoized `is_subtype`/`supertypes` |
+| `models.py` | 122 | `L1_Core_Planner` | Pydantic schemas, `normalize_finding()`, `strip_host_path()`, 4-key envelope |
 | `tools_re.py` | 114 | `L1_Core_Planner` | Tool registry (`@REG.tool`, `TOOL_P90` empirical pricing) |
-| `models.py` | 111 | `L1_Core_Planner` | Pydantic schemas, `normalize_finding()`, `strip_host_path()`, 4-key envelope |
 | `consumers.py` | 76 | `L1_Core_Planner` | Downstream verdict & consumer contracts |
 | `planner_runtime.py` | 70 | `L1_Core_Planner` | 64-bit Steiner/RPG hypergraph planner (`plan`, `_rpg`) |
 | `cost_model.py` | 49 | `L1_Core_Planner` | Zero-weight `log2(1 + empirical_p90)` costing + Kendall audit |

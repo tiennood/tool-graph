@@ -7,6 +7,7 @@ sub-0.2ms Prometheus text exposition (`0.0.4`) and structured JSON renderers for
 """
 from __future__ import annotations
 
+import logging
 import math
 import re
 import threading
@@ -27,6 +28,7 @@ PROMETHEUS_CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
 METRICS_SCHEMA = "rewb.metrics.v1"
 
 _METRIC_NAME_RE = re.compile(r"[^a-zA-Z0-9_:]")
+_LOG = logging.getLogger(__name__)
 _DEFAULT_GAUGES: tuple[tuple[str, str], ...] = (
     ("tools_registered", "Total registered graph nodes in the tool registry."),
     ("tools_priceable", "Total empirically measured priceable tools in cost_model."),
@@ -170,16 +172,16 @@ def collect_live_gauges() -> dict[str, int | float]:
         from typed_graph import REG  # noqa: PLC0415
 
         out["tools_registered"] = len(REG.nodes)
-    except Exception:  # noqa: BLE001
-        pass
+    except (ImportError, AttributeError, TypeError) as exc:
+        _LOG.debug("tools_registered gauge skipped: %s", exc)
     try:
         import cost_model  # noqa: PLC0415
 
         audit = cost_model.audit()
         out["tools_priceable"] = int(audit.get("tools", 0))
         out["cost_inversions"] = int(audit.get("inversions", 0))
-    except Exception:  # noqa: BLE001
-        pass
+    except (ImportError, AttributeError, OSError, RuntimeError, TypeError, ValueError) as exc:
+        _LOG.debug("cost_model gauges skipped: %s", exc)
     try:
         import content_cas  # noqa: PLC0415
 
@@ -187,8 +189,8 @@ def collect_live_gauges() -> dict[str, int | float]:
         out["cas_entries"] = int(stats.get("entries", 0))
         out["cas_hits_live"] = int(stats.get("hits", 0))
         out["cas_misses_live"] = int(stats.get("misses", 0))
-    except Exception:  # noqa: BLE001
-        pass
+    except (ImportError, AttributeError, OSError, RuntimeError, TypeError, ValueError) as exc:
+        _LOG.debug("content_cas gauges skipped: %s", exc)
     return out
 
 

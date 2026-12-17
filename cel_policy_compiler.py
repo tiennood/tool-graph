@@ -24,12 +24,11 @@ import re
 from pathlib import Path
 from typing import Any
 
-import policy_engine
+from rego_policy_compiler import normalize_policy_input as _normalize_input
 
 SCHEMA_VERSION = "rewb.cel_policy.v1"
 
 _DNS1123_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
-_DEFAULT_BLOCK_DECISIONS = ("block",)
 _ANN = "object.metadata.annotations"
 
 
@@ -44,30 +43,6 @@ def _cel_list(items: list[str]) -> str:
 
 def _yaml_scalar(val: str) -> str:
     return json.dumps(str(val), ensure_ascii=False)
-
-
-def _normalize_input(policy_or_path: str | Path | dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    if isinstance(policy_or_path, dict):
-        raw = dict(policy_or_path)
-        body = raw.get("policy") if isinstance(raw.get("policy"), dict) else raw
-        aliased = dict(body)
-        if "block_mitre" in aliased and "block_mitre_techniques" not in aliased:
-            aliased["block_mitre_techniques"] = aliased["block_mitre"]
-        if "allow_signers" in aliased and "allowlist_signers" not in aliased:
-            aliased["allowlist_signers"] = aliased["allow_signers"]
-        if "max_p90_s" in aliased and "max_predicted_p90_s" not in aliased:
-            aliased["max_predicted_p90_s"] = aliased["max_p90_s"]
-        raw_decs = aliased.get("block_decisions")
-        pol = policy_engine.load_policy(aliased)
-    else:
-        pol = policy_engine.load_policy(policy_or_path)
-        raw_decs = None
-
-    if isinstance(raw_decs, list) and all(isinstance(d, str) and d.strip() for d in raw_decs):
-        block_decisions = sorted({d.strip().lower() for d in raw_decs})
-    else:
-        block_decisions = list(_DEFAULT_BLOCK_DECISIONS)
-    return pol, block_decisions
 
 
 def _render_vap_yaml(policy_name: str, policy_sha256: str, expressions: list[dict[str, str]]) -> str:

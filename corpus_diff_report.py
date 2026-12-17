@@ -19,6 +19,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+import models
+
 __all__ = [
     "SCHEMA_VERSION",
     "diff_corpus_runs",
@@ -35,39 +37,6 @@ _VERDICT_RANK: dict[str, int] = {
 }
 
 
-def _is_sha256_hex(value: Any) -> bool:
-    if not isinstance(value, str):
-        return False
-    cleaned = value.strip()
-    if len(cleaned) != 64:
-        return False
-    return all(ch in "0123456789abcdefABCDEF" for ch in cleaned)
-
-
-def _extract_sha256(record: Mapping[str, Any]) -> str | None:
-    for key in ("sha256", "artifact_sha256"):
-        val = record.get(key)
-        if _is_sha256_hex(val):
-            return str(val).strip().lower()
-    exec_obj = record.get("execution")
-    if isinstance(exec_obj, Mapping):
-        for key in ("sha256", "artifact_sha256"):
-            val = exec_obj.get(key)
-            if _is_sha256_hex(val):
-                return str(val).strip().lower()
-    findings = record.get("findings")
-    if isinstance(findings, list):
-        for item in findings:
-            if not isinstance(item, Mapping):
-                continue
-            ev = item.get("evidence")
-            if isinstance(ev, Mapping):
-                val = ev.get("artifact_sha256")
-                if _is_sha256_hex(val):
-                    return str(val).strip().lower()
-    return None
-
-
 def _safe_basename(raw_path: Any) -> str:
     if not isinstance(raw_path, str) or not raw_path.strip():
         return ""
@@ -76,7 +45,9 @@ def _safe_basename(raw_path: Any) -> str:
 
 
 def _artifact_key_and_label(record: Mapping[str, Any], index: int) -> tuple[str, str]:
-    sha = _extract_sha256(record)
+    sha = models.extract_sha256(record)
+    if sha is None and isinstance(record.get("execution"), Mapping):
+        sha = models.extract_sha256(record["execution"])
     base = _safe_basename(record.get("path"))
     if sha is not None:
         return f"sha256:{sha}", (base or sha[:16])

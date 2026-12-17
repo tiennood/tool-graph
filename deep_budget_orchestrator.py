@@ -22,6 +22,7 @@ import argparse
 import concurrent.futures
 import inspect
 import json
+import logging
 import math
 import sys
 import tempfile
@@ -30,6 +31,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+import models
+
 __all__ = [
     "SCHEMA_VERSION",
     "run_deep_scan",
@@ -37,6 +40,7 @@ __all__ = [
 ]
 
 SCHEMA_VERSION = "rewb.deep_orchestrator.v1"
+_LOG = logging.getLogger(__name__)
 
 _CONVERGENT_ASKS: dict[str, tuple[tuple[str, str], ...]] = {
     "pe": (
@@ -73,18 +77,9 @@ def _normalize_finding(item: Any) -> dict[str, Any] | None:
 
 
 def _dedup_findings(raw_findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    merged: list[dict[str, Any]] = []
-    seen: set[tuple[str, str, str]] = set()
-    for raw in raw_findings:
-        norm = _normalize_finding(raw)
-        if norm is None:
-            continue
-        sig = (norm["rule"], norm["severity"], norm["message"])
-        if sig in seen:
-            continue
-        seen.add(sig)
-        merged.append(norm)
-    return merged
+    return models.dedup_findings(
+        [n for r in raw_findings if (n := _normalize_finding(r)) is not None]
+    )
 
 
 def _invoke_apk_fusion(
@@ -182,8 +177,8 @@ def _run_yarax_branch(target: Path, *, budget_s: float) -> tuple[str, list[dict[
             return "scan_yaraforge_rules", [
                 n for n in (_normalize_finding(x) for x in doc.findings) if n is not None
             ]
-        except Exception:
-            pass
+        except (ImportError, OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+            _LOG.debug("scan_yaraforge_rules skipped: %s", exc)
 
     builtin_p90 = cost_model.measured_p90("scan_builtin_yarax")
     if builtin_p90 is not None and builtin_p90 <= budget_s:
@@ -194,8 +189,8 @@ def _run_yarax_branch(target: Path, *, budget_s: float) -> tuple[str, list[dict[
             return "scan_builtin_yarax", [
                 n for n in (_normalize_finding(x) for x in doc.findings) if n is not None
             ]
-        except Exception:
-            pass
+        except (ImportError, OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+            _LOG.debug("scan_builtin_yarax skipped: %s", exc)
 
     return "yarax_skipped", []
 

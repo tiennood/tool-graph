@@ -27,6 +27,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import models
+
 __all__ = [
     "CSAF_CATEGORY",
     "CSAF_VERSION",
@@ -42,9 +44,7 @@ CSAF_CATEGORY = "csaf_vex"
 DEFAULT_PUBLISHER_NAME = "tool-graph"
 DEFAULT_PUBLISHER_NAMESPACE = "https://github.com/tiennood/tool-graph"
 
-_SHA256_RE = re.compile(r"\b[0-9a-fA-F]{64}\b")
 _MITRE_RE = re.compile(r"\bT1\d{3}(?:\.\d{3})?\b")
-_HASH_CHUNK = 1024 * 1024
 
 
 def _utc_iso(timestamp: str | None = None) -> str:
@@ -61,46 +61,6 @@ def _safe_basename(raw: str | Path | None) -> str:
     norm = str(raw).replace("\\", "/")
     name = norm.rsplit("/", 1)[-1].strip()
     return name or "artifact"
-
-
-def _hash_file_sha256(path: Path) -> str | None:
-    if not path.is_file():
-        return None
-    h = hashlib.sha256()
-    try:
-        with path.open("rb") as fh:
-            while True:
-                chunk = fh.read(_HASH_CHUNK)
-                if not chunk:
-                    break
-                h.update(chunk)
-        return h.hexdigest()
-    except OSError:
-        return None
-
-
-def _extract_sha256(envelope: Mapping[str, Any], artifact_path: str | Path | None = None) -> str | None:
-    for key in ("sha256", "artifact_sha256", "hash"):
-        val = envelope.get(key)
-        if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-            return val.lower()
-    art = envelope.get("artifact")
-    if isinstance(art, Mapping):
-        val = art.get("sha256")
-        if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-            return val.lower()
-    for raw in envelope.get("findings") or ():
-        if not isinstance(raw, Mapping):
-            continue
-        ev = raw.get("evidence")
-        if isinstance(ev, Mapping):
-            for k in ("sha256", "file_sha256"):
-                val = ev.get(k)
-                if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-                    return val.lower()
-    if artifact_path is not None:
-        return _hash_file_sha256(Path(artifact_path))
-    return None
 
 
 def _scan_mitre(val: Any, out: set[str]) -> None:
@@ -168,7 +128,7 @@ def _build_csaf_advisory(
             else env.get("path") or (art.get("path") if isinstance(art, Mapping) else None)
         )
         basename = _safe_basename(raw_path)
-        sha256 = _extract_sha256(env, artifact_path=eff_art_path)
+        sha256 = models.extract_sha256(env, artifact_path=eff_art_path)
         prod_key = sha256 or f"{domain}:{basename}"
         product_id = f"CSAFPID-{_short_hex(prod_key)}"
 

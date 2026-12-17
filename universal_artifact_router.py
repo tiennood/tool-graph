@@ -1114,73 +1114,7 @@ _REENTRY_SKIP_NAMES = frozenset({
     "debian-binary", "manifest.mf",
 })
 _MAX_POLYGLOT_SCAN_BYTES = 16 * 1024 * 1024
-_MAX_REENTRY_CHILDREN = 16
 _MAX_REENTRY_DEPTH = 2
-
-
-def _reenter_extracted_children(
-    extract_dir: Path,
-    *,
-    budget_s: float,
-    profile: str,
-    reentry_depth: int,
-    telemetry: list[dict[str, Any]],
-) -> list[dict[str, Any]]:
-    """Re-dispatch extracted container child files back through auto_deep_scan (bounded depth & count)."""
-    if reentry_depth >= _MAX_REENTRY_DEPTH or not extract_dir.is_dir():
-        return []
-    candidates = [
-        p
-        for p in sorted(extract_dir.rglob("*"))
-        if p.is_file()
-        and 0 < p.stat().st_size <= 4 * 1024 * 1024
-        and p.name.lower() not in _REENTRY_SKIP_NAMES
-    ][:_MAX_REENTRY_CHILDREN]
-    if not candidates:
-        return []
-
-    per_child_budget = max(1.5, min(float(budget_s) * 0.5, 8.0))
-    child_findings: list[dict[str, Any]] = []
-    t0 = time.perf_counter()
-    scanned_n = 0
-    for child in candidates:
-        if (time.perf_counter() - t0) > max(2.0, float(budget_s) * 0.8):
-            break
-        try:
-            sub_res = auto_deep_scan(
-                child,
-                budget_s=per_child_budget,
-                profile=profile,
-                _reentry_depth=reentry_depth + 1,
-            )
-            scanned_n += 1
-        except Exception:
-            continue
-        raw_sub = sub_res.get("findings")
-        sub_items = raw_sub.get("items", []) if isinstance(raw_sub, dict) else (raw_sub or [])
-        safe_member = models.strip_host_path(child.name)
-        for item in sub_items:
-            if not isinstance(item, dict):
-                continue
-            # Extracted archive members often lack standard outer extensions (e.g. Debian control files);
-            # skip bare extension-mismatch noise on inner members while keeping all real security rules.
-            if item.get("rule") == "content.magika.extension_mismatch":
-                continue
-            cloned = dict(item)
-            ev = dict(cloned.get("evidence") or {}) if isinstance(cloned.get("evidence"), dict) else {}
-            ev.setdefault("container_member", safe_member)
-            ev["reentry_depth"] = reentry_depth + 1
-            cloned["evidence"] = ev
-            child_findings.append(cloned)
-
-    telemetry.append({
-        "branch": "container_vertical_reentry",
-        "status": "ok",
-        "elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
-        "children_scanned": scanned_n,
-        "finding_count": len(child_findings),
-    })
-    return child_findings
 
 
 def _scan_polyglot_appended_archive(

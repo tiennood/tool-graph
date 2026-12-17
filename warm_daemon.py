@@ -24,6 +24,7 @@ import argparse
 import http.client
 import inspect
 import json
+import logging
 import math
 import os
 import secrets
@@ -69,6 +70,11 @@ HERE = Path(__file__).resolve().parent
 LOOPBACK_HOST = "127.0.0.1"
 MAX_BODY_BYTES = 16 * 1024 * 1024
 DAEMON_META_NAME = "daemon.json"
+_LOG = logging.getLogger(__name__)
+
+
+def _daemon_live_network_allowed() -> bool:
+    return os.environ.get("REWB_ALLOW_LIVE_NETWORK", "0").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def resolve_state_dir(state_dir_path: str | os.PathLike[str] | None = None) -> Path:
@@ -135,8 +141,8 @@ def _close_pooled_conn() -> None:
         _, _, conn = entry
         try:
             conn.close()
-        except Exception:
-            pass
+        except (OSError, http.client.HTTPException) as exc:
+            _LOG.debug("pooled connection close failed: %s", exc)
 
 
 def _get_pooled_conn(host: str, port: int, timeout_s: float) -> http.client.HTTPConnection:
@@ -386,8 +392,8 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             import metrics_exporter  # noqa: PLC0415
 
             metrics_exporter.GLOBAL_METRICS.record_http(self.path, status)
-        except Exception:
-            pass
+        except (ImportError, AttributeError, RuntimeError, TypeError, ValueError) as exc:
+            _LOG.debug("metrics_exporter.record_http skipped: %s", exc)
 
     def _send_json(self, status: int, payload: dict[str, Any], *, close: bool = False) -> None:
         self._record_http_metric(status)
@@ -674,8 +680,8 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
 
                     dec = str((envelope.get("verdict") or {}).get("decision") or "inconclusive")
                     metrics_exporter.GLOBAL_METRICS.record_scan(dec, elapsed_s)
-                except Exception:
-                    pass
+                except (ImportError, AttributeError, RuntimeError, TypeError, ValueError) as exc:
+                    _LOG.debug("metrics_exporter.record_scan skipped: %s", exc)
                 self._send_json(200, envelope)
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
@@ -694,8 +700,8 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                             dec = str((item.get("verdict") or {}).get("decision") or "inconclusive")
                             dur = float((item.get("execution") or {}).get("elapsed_s") or 0.0)
                             metrics_exporter.GLOBAL_METRICS.record_scan(dec, dur)
-                except Exception:
-                    pass
+                except (ImportError, AttributeError, RuntimeError, TypeError, ValueError) as exc:
+                    _LOG.debug("metrics_exporter.record_scan batch skipped: %s", exc)
                 self._send_json(200, batch)
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
@@ -1133,7 +1139,7 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                     raw_target.strip(),
                     budget_s=float(body.get("budget_s", 15.0)),
                     sign_pack=bool(body.get("sign_pack", False)),
-                    live_network=bool(body.get("live_network", False)),
+                    live_network=bool(body.get("live_network", False)) and _daemon_live_network_allowed(),
                 )
                 self._send_json(200, out)
             except (TypeError, ValueError, FileNotFoundError) as exc:
@@ -1269,8 +1275,8 @@ def serve(
 
         if hasattr(content_cas, "load_disk"):
             content_cas.load_disk(resolved_sdir)
-    except Exception:
-        pass
+    except (ImportError, OSError, ValueError, RuntimeError) as exc:
+        _LOG.debug("content_cas.load_disk skipped: %s", exc)
     server = WarmDaemonServer(
         port=port,
         host=host,
@@ -1288,15 +1294,15 @@ def serve(
 
             if hasattr(entrypoint, "flush_autonomous_state"):
                 entrypoint.flush_autonomous_state(resolved_sdir)
-        except Exception:
-            pass
+        except (ImportError, OSError, ValueError, RuntimeError) as exc:
+            _LOG.debug("entrypoint.flush_autonomous_state skipped: %s", exc)
         try:
             import content_cas  # noqa: PLC0415
 
             if hasattr(content_cas, "save_disk"):
                 content_cas.save_disk(resolved_sdir)
-        except Exception:
-            pass
+        except (ImportError, OSError, ValueError, RuntimeError) as exc:
+            _LOG.debug("content_cas.save_disk skipped: %s", exc)
         server.cleanup_meta()
         server.server_close()
 

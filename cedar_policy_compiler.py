@@ -21,12 +21,11 @@ import re
 from pathlib import Path
 from typing import Any
 
-import policy_engine
+from rego_policy_compiler import normalize_policy_input as _normalize_input
 
 SCHEMA_VERSION = "rewb.cedar_policy.v1"
 
 _VALID_NS_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:::[A-Za-z_][A-Za-z0-9_]*)*$")
-_DEFAULT_BLOCK_DECISIONS = ("block",)
 
 
 def _cedar_str(val: str) -> str:
@@ -40,30 +39,6 @@ def _cedar_list(items: list[str]) -> str:
 def _cedar_like_pattern(prefix: str) -> str:
     escaped = prefix.replace("\\", "\\\\").replace("*", "\\*").replace('"', '\\"')
     return f'"{escaped}*"'
-
-
-def _normalize_input(policy_or_path: str | Path | dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
-    if isinstance(policy_or_path, dict):
-        raw = dict(policy_or_path)
-        body = raw.get("policy") if isinstance(raw.get("policy"), dict) else raw
-        aliased = dict(body)
-        if "block_mitre" in aliased and "block_mitre_techniques" not in aliased:
-            aliased["block_mitre_techniques"] = aliased["block_mitre"]
-        if "allow_signers" in aliased and "allowlist_signers" not in aliased:
-            aliased["allowlist_signers"] = aliased["allow_signers"]
-        if "max_p90_s" in aliased and "max_predicted_p90_s" not in aliased:
-            aliased["max_predicted_p90_s"] = aliased["max_p90_s"]
-        raw_decs = aliased.get("block_decisions")
-        pol = policy_engine.load_policy(aliased)
-    else:
-        pol = policy_engine.load_policy(policy_or_path)
-        raw_decs = None
-
-    if isinstance(raw_decs, list) and all(isinstance(d, str) and d.strip() for d in raw_decs):
-        block_decisions = sorted({d.strip().lower() for d in raw_decs})
-    else:
-        block_decisions = list(_DEFAULT_BLOCK_DECISIONS)
-    return pol, block_decisions
 
 
 def compile_policy_to_cedar(

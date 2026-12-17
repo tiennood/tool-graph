@@ -39,7 +39,7 @@ def _rego_set(items: list[str]) -> str:
     return "{" + ", ".join(_rego_str(x) for x in items) + "}"
 
 
-def _normalize_input(policy_or_path: str | Path | dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+def normalize_policy_input(policy_or_path: str | Path | dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
     """Normalize policy via `policy_engine.load_policy` while honoring optional aliases."""
     if isinstance(policy_or_path, dict):
         raw = dict(policy_or_path)
@@ -64,6 +64,9 @@ def _normalize_input(policy_or_path: str | Path | dict[str, Any]) -> tuple[dict[
     return pol, block_decisions
 
 
+_normalize_input = normalize_policy_input
+
+
 def compile_policy_to_rego(
     policy_or_path: str | Path | dict[str, Any],
     *,
@@ -73,7 +76,7 @@ def compile_policy_to_rego(
     if not isinstance(package_name, str) or not _VALID_PKG_RE.fullmatch(package_name):
         raise ValueError(f"invalid Rego package_name {package_name!r}")
 
-    pol, block_decisions = _normalize_input(policy_or_path)
+    pol, block_decisions = normalize_policy_input(policy_or_path)
     canonical_payload = {"package": package_name, "policy": pol, "block_decisions": block_decisions}
     policy_sha256 = hashlib.sha256(
         json.dumps(canonical_payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")

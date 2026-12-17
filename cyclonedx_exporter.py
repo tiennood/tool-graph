@@ -23,6 +23,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import models
+
 try:
     import fast_serializer as _fast_ser
 except ImportError:
@@ -40,7 +42,6 @@ CYCLONEDX_BOM_FORMAT = "CycloneDX"
 CYCLONEDX_SPEC_VERSION = "1.5"
 
 _CDX_NS = uuid.UUID("a34e5c10-6b4d-5f72-9c83-2d1a7e4b90c1")
-_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 _RULE_CWE_HINTS: tuple[tuple[str, int], ...] = (
     ("inject", 94),
@@ -101,23 +102,6 @@ def _norm_finding(raw: Any) -> dict[str, Any]:
     }
 
 
-def _extract_sha256(item: dict[str, Any]) -> str | None:
-    for key in ("sha256", "hash"):
-        v = item.get(key)
-        if isinstance(v, str) and _SHA256_RE.fullmatch(v):
-            return v.lower()
-    for f in item.get("findings") or ():
-        if not isinstance(f, dict):
-            continue
-        ev = f.get("evidence")
-        if isinstance(ev, dict):
-            for k in ("sha256", "file_sha256"):
-                v = ev.get(k)
-                if isinstance(v, str) and _SHA256_RE.fullmatch(v):
-                    return v.lower()
-    return None
-
-
 def _normalize_items(
     payload: dict[str, Any],
     *,
@@ -146,7 +130,7 @@ def _normalize_items(
                     "domain": str(al.get("domain") or "unknown"),
                     "decision": str(al.get("decision") or "warn"),
                     "findings": [_norm_finding(f) for f in (al.get("findings") or [])],
-                    "sha256": _extract_sha256(al),
+                    "sha256": models.extract_sha256(al),
                 })
             else:
                 items.append({
@@ -170,7 +154,7 @@ def _normalize_items(
                 "domain": str(route.get("domain") or "unknown"),
                 "decision": str(verdict.get("decision") or "inconclusive"),
                 "findings": [_norm_finding(f) for f in (res.get("findings") or [])],
-                "sha256": _extract_sha256(res),
+                "sha256": models.extract_sha256(res),
             })
         return items, ts
 
@@ -181,7 +165,7 @@ def _normalize_items(
         "domain": str(route.get("domain") or "unknown"),
         "decision": str(verdict.get("decision") or "inconclusive"),
         "findings": [_norm_finding(f) for f in (payload.get("findings") or [])],
-        "sha256": _extract_sha256(payload),
+        "sha256": models.extract_sha256(payload),
     }]
     return items, ts
 

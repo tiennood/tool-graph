@@ -10,6 +10,7 @@ cleanly to the CLI binary if the Python package is missing.
 """
 import importlib
 import json
+import logging
 import shutil
 import subprocess
 import threading
@@ -30,6 +31,7 @@ _PDFIUM_MOD: Any = None
 
 _FTGUESS_LOCK = threading.Lock()
 _FTGUESS_MOD: Any = None
+_LOG = logging.getLogger(__name__)
 
 
 def _get_magika() -> Any:
@@ -209,14 +211,14 @@ def ftguess_type_inproc(path: str) -> tools_re.TextDoc:
                 if ole is not None:
                     try:
                         ole.close()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except (OSError, AttributeError, ValueError, RuntimeError) as exc:
+                        _LOG.debug("ftguess olefile.close skipped: %s", exc)
                 zf = getattr(guesser, "zipfile", None)
                 if zf is not None:
                     try:
                         zf.close()
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except (OSError, AttributeError, ValueError, RuntimeError) as exc:
+                        _LOG.debug("ftguess zipfile.close skipped: %s", exc)
     except ImportError:
         return tools_re.TextDoc(_cli_fallback(["ftguess", path_str], "ftguess_type"))
 

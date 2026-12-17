@@ -16,6 +16,7 @@ Zero hand-tuned weights, basename-only evidence (0 PII), bounded reads.
 """
 import hashlib
 import json
+import logging
 import struct
 import sys
 import tempfile
@@ -40,6 +41,8 @@ SCHEMA_VERSION = "rewb.binary_diff.v1"
 
 _MAX_DEX_BYTES = 24 * 1024 * 1024
 _MAX_SO_BYTES = 16 * 1024 * 1024
+_LOG = logging.getLogger(__name__)
+_NATIVE_PARSE_ERRORS = (OSError, ValueError, struct.error, IndexError, KeyError, RuntimeError, AttributeError)
 
 _DANGEROUS_INJECTION_APIS = frozenset({
     "VirtualAllocEx",
@@ -182,26 +185,26 @@ def _extract_native_profile(path: Path, mode: str) -> dict[str, Any]:
         try:
             sec_doc = fast_pe_mmap.mmap_pe_sections(str(path))
             rwx_sections = {s.name for s in sec_doc.sections if "w" in s.perm and "x" in s.perm}
-        except Exception:  # noqa: BLE001
-            pass
+        except _NATIVE_PARSE_ERRORS as exc:
+            _LOG.debug("mmap_pe_sections failed for %s: %s", path.name, exc)
         try:
             imp_doc = fast_pe_mmap.mmap_pe_imports(str(path))
             apis = {e.name for e in imp_doc.imports if e.name}
-        except Exception:  # noqa: BLE001
-            pass
+        except _NATIVE_PARSE_ERRORS as exc:
+            _LOG.debug("mmap_pe_imports failed for %s: %s", path.name, exc)
     else:
         try:
             sec_doc = fast_elf_macho_mmap.mmap_elf_sections(str(path))
             rwx_sections = {s.name for s in sec_doc.sections if "w" in s.perm and "x" in s.perm}
-        except Exception:  # noqa: BLE001
-            pass
+        except _NATIVE_PARSE_ERRORS as exc:
+            _LOG.debug("mmap_elf_sections failed for %s: %s", path.name, exc)
         try:
             _code, syms, _arch, _base, has_rwx = elf_pe_callgraph_taint._extract_elf_code_and_symbols(path)
             apis = set(syms)
             if has_rwx and not rwx_sections:
                 rwx_sections.add("PT_LOAD_RWX")
-        except Exception:  # noqa: BLE001
-            pass
+        except _NATIVE_PARSE_ERRORS as exc:
+            _LOG.debug("_extract_elf_code_and_symbols failed for %s: %s", path.name, exc)
 
     return {
         "packing_ratio": round(pack_ratio, 4),

@@ -36,6 +36,7 @@ from typed_graph import (
     Node,
     PortSpec,
     Registry,
+    known_domain,
     normalize,
     parse_port,
     product_is_subtype,
@@ -103,28 +104,6 @@ def _normalize_seeds(seeds: Mapping[str, Sym] | Sequence[Sym]) -> dict[str, Sym]
     return {sym.key: sym for sym in seeds}
 
 
-def _known_domain(dom: str, lattice: DomainLattice) -> bool:
-    """Read-only check whether `dom` or any `:` ancestor exists in `lattice`."""
-    if dom == TOP_DOMAIN:
-        return True
-    known_targets = set(lattice.parent.values())
-    cur: str | None = dom
-    seen: set[str] = set()
-    while cur and cur not in seen:
-        seen.add(cur)
-        if (
-            cur in lattice.parent
-            or cur in known_targets
-            or cur in lattice.exts
-            or cur in lattice.magic
-        ):
-            return True
-        if ":" not in cur:
-            return False
-        cur = cur.rsplit(":", 1)[0]
-    return False
-
-
 def resolve_node_output(
     node: Node,
     in_ports: tuple[PortSpec, ...],
@@ -137,7 +116,7 @@ def resolve_node_output(
     rule = node.out_dom_rule
     if rule is not None and rule.allowed is not None and port.dom not in rule.allowed:
         return PortSpec(port.py, TOP_DOMAIN)
-    if rule is not None and lattice.parent and not _known_domain(port.dom, lattice):
+    if rule is not None and lattice.parent and not known_domain(port.dom, lattice):
         return PortSpec(port.py, TOP_DOMAIN)
     return port
 

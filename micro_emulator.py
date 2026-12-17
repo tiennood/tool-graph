@@ -6,6 +6,7 @@ trapped in-memory) to recover decoded stack/heap strings, self-modifying code
 (SMC) decryption loops, and dynamically reached API/IAT calls.
 """
 import importlib
+import logging
 import mmap
 import os
 import re
@@ -32,6 +33,7 @@ STOP_ADDR = STUB_BASE + STUB_SIZE - STUB_STRIDE
 TEB_BASE = 0x5000_0000
 TEB_SIZE = 0x1_0000
 DEFAULT_PIE_BASE = 0x40_0000
+_LOG = logging.getLogger(__name__)
 
 _ASCII_RE = re.compile(rb"[\x20-\x7e]{6,}")
 _UTF16LE_RE = re.compile(rb"(?:[\x20-\x7e]\x00){6,}")
@@ -614,19 +616,20 @@ def _run_unicorn_image(
             for page in dynamic_pages:
                 try:
                     recovered.update(_extract_strings_bytes(bytes(mu.mem_read(page, PAGE_SIZE)), limit=256))
-                except Exception:
-                    pass
+                except (uc_mod.UcError, ValueError, OverflowError, RuntimeError) as exc:
+                    _LOG.debug("dynamic page read 0x%x skipped: %s", page, exc)
 
             smc_disasm: list[str] = []
             if smc_writes:
                 smc_lo = min(a for a, _ in smc_writes)
                 smc_hi = min(smc_lo + 4096, max(a + s for a, s in smc_writes))
+                cs_err = (cs_mod.CsError,) if cs_mod is not None and hasattr(cs_mod, "CsError") else ()
                 try:
                     smc_bytes = bytes(mu.mem_read(smc_lo, smc_hi - smc_lo))
                     recovered.update(_extract_strings_bytes(smc_bytes, limit=512))
                     smc_disasm = _capstone_sample(cs_mod, arch, smc_bytes, smc_lo, limit=8)
-                except Exception:
-                    pass
+                except (uc_mod.UcError, *cs_err, ValueError, OverflowError, RuntimeError, AttributeError) as exc:
+                    _LOG.debug("smc read/disasm 0x%x..0x%x skipped: %s", smc_lo, smc_hi, exc)
 
             # Lazy O(1)-when-empty static filtering via C fastsearch (avoids scanning 2 MiB upfront).
             new_strings: list[str] = []
@@ -640,8 +643,8 @@ def _run_unicorn_image(
             entry_bytes = b""
             try:
                 entry_bytes = bytes(mu.mem_read(entry & ~1 if arch == "arm" else entry, 64))
-            except Exception:
-                pass
+            except (uc_mod.UcError, ValueError, OverflowError, RuntimeError) as exc:
+                _LOG.debug("entry mem_read 0x%x skipped: %s", entry, exc)
             entry_disasm = _capstone_sample(cs_mod, arch, entry_bytes, entry, limit=6)
 
             return {

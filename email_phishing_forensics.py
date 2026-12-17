@@ -30,7 +30,7 @@ from typing import Annotated, Any
 
 import tools_re
 import web_url_surface_analyzer
-from models import Finding, FindingsDoc
+from models import FindingsDoc, dicts_to_findings
 from typed_graph import REG, Domain
 
 __all__ = [
@@ -348,33 +348,13 @@ def analyze_email_artifact(path: str | Path) -> dict[str, Any]:
     return res
 
 
-_VALID_SEVERITIES = frozenset({"info", "low", "medium", "high"})
-
-
-def _to_findings(raw_items: Any) -> list[Finding]:
-    out: list[Finding] = []
-    for item in raw_items or ():
-        if not isinstance(item, dict):
-            continue
-        rule = str(item.get("rule") or "email.unknown").strip() or "email.unknown"
-        raw_sev = str(item.get("severity") or "info").strip().lower()
-        sev = "high" if raw_sev == "critical" else (raw_sev if raw_sev in _VALID_SEVERITIES else "info")
-        msg = str(item.get("message") or "").strip() or f"{rule} matched"
-        raw_ev = item.get("evidence")
-        ev: dict[str, Any] = dict(raw_ev) if isinstance(raw_ev, dict) else {}
-        if item.get("mitre") and "mitre" not in ev:
-            ev["mitre"] = item["mitre"]
-        out.append(Finding(rule=rule, severity=sev, message=msg, evidence=ev))
-    return out
-
-
 @REG.tool
 def audit_email_phishing(
     f: Annotated[tools_re.ArtifactPath, Domain("eml")],
 ) -> Annotated[FindingsDoc, Domain("findings:email_phishing")]:
     """Offline static email & phishing forensics analyzer (`authority="format"`)."""
     report = analyze_email_artifact(str(f))
-    return FindingsDoc(findings=_to_findings(report.get("findings")), authority="format")
+    return FindingsDoc(findings=dicts_to_findings(report.get("findings") or (), source_tool=TOOL_NAME), authority="format")
 
 
 tools_re.TOOL_P90["audit_email_phishing"] = None

@@ -449,6 +449,32 @@ class DomainLattice:
         return None
 
 
+def known_domain(
+    dom: str,
+    lattice: DomainLattice,
+    known_targets: frozenset[str] | set[str] | None = None,
+) -> bool:
+    """Read-only check whether `dom` or any `:` ancestor exists in `lattice`."""
+    if dom == TOP_DOMAIN:
+        return True
+    targets = set(lattice.parent.values()) if known_targets is None else known_targets
+    cur: str | None = dom
+    seen: set[str] = set()
+    while cur and cur not in seen:
+        seen.add(cur)
+        if (
+            cur in lattice.parent
+            or cur in targets
+            or cur in lattice.exts
+            or cur in lattice.magic
+        ):
+            return True
+        if ":" not in cur:
+            return False
+        cur = cur.rsplit(":", 1)[0]
+    return False
+
+
 @dataclass(frozen=True)
 class PreGuard:
     """Content-first artifact check.

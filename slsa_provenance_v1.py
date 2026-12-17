@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import in_toto_statement
+import models
 
 __all__ = [
     "DEFAULT_BUILDER_ID",
@@ -44,34 +45,11 @@ SLSA_BUILD_TYPE = "https://tool-graph.dev/analysis/v2"
 DEFAULT_BUILDER_ID = "https://github.com/tiennood/tool-graph"
 SLSA_NAMESPACE = uuid.UUID("a94f2d18-7c3e-5b64-9a12-6e8d4f0c3b21")
 
-_HASH_CHUNK = 1024 * 1024
 _HEX64 = frozenset("0123456789abcdefABCDEF")
 
 
 def _is_hex64(value: Any) -> bool:
     return isinstance(value, str) and len(value) == 64 and all(ch in _HEX64 for ch in value)
-
-
-def _safe_basename(raw: str | Path | None) -> str:
-    if raw is None:
-        return "unknown"
-    text = str(raw).strip()
-    if not text:
-        return "unknown"
-    norm = text.replace("\\", "/")
-    name = norm.rsplit("/", 1)[-1].strip()
-    return name or "unknown"
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        while True:
-            chunk = fh.read(_HASH_CHUNK)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _canonical_json_bytes(obj: Any) -> bytes:
@@ -115,9 +93,9 @@ def _resolve_subject(
 
     if artifact_path is not None:
         src = Path(artifact_path)
-        subject_name = _safe_basename(src.name)
+        subject_name = models.strip_host_path(src.name) or "unknown"
         if src.is_file():
-            sha256_hex = _sha256_file(src)
+            sha256_hex = models.hash_file_sha256(src) or ""
     else:
         raw_hint = (
             envelope.get("path")
@@ -125,7 +103,7 @@ def _resolve_subject(
             or art.get("basename")
             or route.get("sample")
         )
-        subject_name = _safe_basename(raw_hint)
+        subject_name = (models.strip_host_path(str(raw_hint)) if raw_hint is not None else "") or "unknown"
 
     if not sha256_hex:
         for cand in (art.get("sha256"), envelope.get("sha256"), envelope.get("artifact_sha256")):

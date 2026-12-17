@@ -19,7 +19,6 @@ Pure Python stdlib only. Zero hand-tuned weights, zero local PII.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import time
@@ -56,9 +55,7 @@ _VERDICT_SEVERITY: dict[str, tuple[int, str]] = {
     "inconclusive": (2, "Low"),
     "allow": (1, "Informational"),
 }
-_SHA256_RE = re.compile(r"\b[0-9a-fA-F]{64}\b")
 _MITRE_RE = re.compile(r"\bT1\d{3}(?:\.\d{3})?\b")
-_HASH_CHUNK = 1024 * 1024
 
 
 def _safe_basename(raw: str | Path | None) -> str:
@@ -75,46 +72,6 @@ def _unwrap_findings(raw_findings: Any) -> list[Any]:
     if isinstance(raw_findings, Sequence) and not isinstance(raw_findings, (str, bytes)):
         return list(raw_findings)
     return []
-
-
-def _hash_file_sha256(path: Path) -> str | None:
-    if not path.is_file():
-        return None
-    h = hashlib.sha256()
-    try:
-        with path.open("rb") as fh:
-            while True:
-                chunk = fh.read(_HASH_CHUNK)
-                if not chunk:
-                    break
-                h.update(chunk)
-        return h.hexdigest()
-    except OSError:
-        return None
-
-
-def _extract_sha256(envelope: Mapping[str, Any], artifact_path: str | Path | None = None) -> str | None:
-    for key in ("sha256", "artifact_sha256", "hash"):
-        val = envelope.get(key)
-        if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-            return val.lower()
-    art = envelope.get("artifact")
-    if isinstance(art, Mapping):
-        val = art.get("sha256")
-        if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-            return val.lower()
-    for raw in _unwrap_findings(envelope.get("findings")):
-        if not isinstance(raw, Mapping):
-            continue
-        ev = raw.get("evidence")
-        if isinstance(ev, Mapping):
-            for k in ("sha256", "file_sha256"):
-                val = ev.get(k)
-                if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-                    return val.lower()
-    if artifact_path is not None:
-        return _hash_file_sha256(Path(artifact_path))
-    return None
 
 
 def _scan_mitre(val: Any, out: set[str]) -> None:
@@ -172,7 +129,7 @@ def export_ocsf_finding(
         or (art.get("path") if isinstance(art, Mapping) else None)
     )
     basename = _safe_basename(raw_path)
-    sha256 = _extract_sha256(envelope, artifact_path=artifact_path)
+    sha256 = models.extract_sha256(envelope, artifact_path=artifact_path)
 
     rules = sorted({str(f["rule"]) for f in findings if f.get("rule")})
     techniques = _extract_mitre_techniques(findings)

@@ -21,10 +21,13 @@ from __future__ import annotations
 
 import argparse
 import io
+import ipaddress
 import json
+import os
 import pickletools
 import posixpath
 import re
+import socket
 import struct
 import sys
 import time
@@ -39,7 +42,7 @@ from typing import Annotated, Any
 from urllib.parse import unquote, urlparse
 
 import tools_re
-from models import Finding, FindingsDoc, strip_host_path
+from models import FindingsDoc, dicts_to_findings
 from typed_graph import REG, Domain
 
 __all__ = [
@@ -549,7 +552,7 @@ def _audit_py_source_sinks(py_text: str) -> list[str]:
         ast_f = _sa._audit_python_ast(py_text)
         if ast_f:
             return sorted({str(f.rule) for f in ast_f if str(f.severity) in ("high", "medium")})
-    except Exception:  # noqa: BLE001
+    except (ImportError, AttributeError, SyntaxError, ValueError, TypeError, OSError):
         pass
     fallback_re = re.compile(
         r"(?:\bos\.(?:system|popen|exec\w*|spawn\w*)\s*\(|\bsubprocess\.(?:Popen|run|call|check_output)\s*\(|\bpty\.spawn\s*\()",
@@ -761,18 +764,102 @@ def analyze_ml_model_artifact(path: str | Path) -> dict[str, Any]:
 
 RangeFetcher = Callable[[str, tuple[int, int] | None], bytes]
 
+_SSRF_BLOCKED_HOST_SUFFIXES = (".local", ".internal", ".localhost")
+_MAX_HTTP_REDIRECTS = 5
+
+
+def _is_public_ip(addr: str) -> bool:
+    ip = ipaddress.ip_address(addr.split("%", 1)[0])
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        mapped = ip.ipv4_mapped
+        if not mapped.is_global or (
+            mapped.is_private
+            or mapped.is_loopback
+            or mapped.is_link_local
+            or mapped.is_multicast
+            or mapped.is_reserved
+            or mapped.is_unspecified
+        ):
+            return False
+    return bool(
+        ip.is_global
+        and not (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        )
+    )
+
+
+def _validate_public_http_url(url: str) -> None:
+    """Reject non-HTTP(S) schemes, local/internal hostnames, and any non-globally-routable IP."""
+    parsed = urlparse(str(url or "").strip())
+    scheme = (parsed.scheme or "").lower()
+    if scheme not in {"http", "https"}:
+        raise ValueError(f"SSRF blocked: disallowed URL scheme {scheme!r}")
+    host = (parsed.hostname or "").strip().rstrip(".").lower()
+    if not host or host == "localhost" or host.endswith(_SSRF_BLOCKED_HOST_SUFFIXES):
+        raise ValueError(f"SSRF blocked: disallowed hostname {host!r}")
+    try:
+        port = parsed.port or (443 if scheme == "https" else 80)
+    except ValueError as exc:
+        raise ValueError(f"SSRF blocked: invalid port in URL for {host!r}") from exc
+
+    # Direct IP literal check (works deterministically offline even without IPv6 stack)
+    try:
+        ipaddress.ip_address(host.split("%", 1)[0])
+    except ValueError:
+        pass
+    else:
+        if not _is_public_ip(host):
+            raise ValueError(f"SSRF blocked: non-public IP literal {host!r}")
+        return
+
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise ValueError(f"SSRF blocked: DNS resolution failed for {host!r}") from exc
+    if not infos:
+        raise ValueError(f"SSRF blocked: no DNS records for {host!r}")
+    for info in infos:
+        ip_str = str(info[4][0])
+        try:
+            public = _is_public_ip(ip_str)
+        except ValueError as exc:
+            raise ValueError(f"SSRF blocked: unparseable resolved IP {ip_str!r} for {host!r}") from exc
+        if not public:
+            raise ValueError(f"SSRF blocked: non-public resolved IP {ip_str!r} for {host!r}")
+
+
+class _SsrfSafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """HTTPRedirectHandler that enforces `_validate_public_http_url` on every redirect hop."""
+
+    max_redirections = _MAX_HTTP_REDIRECTS
+    max_repeats = 2
+
+    def redirect_request(
+        self,
+        req: urllib.request.Request,
+        fp: Any,
+        code: int,
+        msg: str,
+        headers: Any,
+        newurl: str,
+    ) -> urllib.request.Request | None:
+        _validate_public_http_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
 
 def _default_http_fetcher(timeout_s: float = 15.0) -> tuple[RangeFetcher, list[int]]:
     bytes_counter = [0]
-    hf_tok = ""
-    try:
-        import os as _os  # noqa: PLC0415
-
-        hf_tok = (_os.environ.get("HF_TOKEN") or _os.environ.get("HUGGING_FACE_HUB_TOKEN") or "").strip()
-    except Exception:  # noqa: BLE001
-        hf_tok = ""
+    hf_tok = (os.environ.get("HF_TOKEN") or os.environ.get("HUGGING_FACE_HUB_TOKEN") or "").strip()
+    http_opener = urllib.request.build_opener(_SsrfSafeRedirectHandler)
 
     def _fetch(url: str, byte_range: tuple[int, int] | None = None) -> bytes:
+        _validate_public_http_url(url)
         headers = {"User-Agent": "toolgraph-sec/7.5"}
         if hf_tok:
             headers["Authorization"] = f"Bearer {hf_tok}"
@@ -780,7 +867,7 @@ def _default_http_fetcher(timeout_s: float = 15.0) -> tuple[RangeFetcher, list[i
             lo, hi = byte_range
             headers["Range"] = f"bytes={lo}-{hi}"
         req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=max(2.0, float(timeout_s))) as resp:
+        with http_opener.open(req, timeout=max(2.0, float(timeout_s))) as resp:
             cap = (byte_range[1] - byte_range[0] + 1) if byte_range is not None else (4 * 1024 * 1024)
             chunk = resp.read(min(cap, 8 * 1024 * 1024))
             bytes_counter[0] += len(chunk)
@@ -1150,7 +1237,7 @@ def analyze_hf_model_repo(
             except urllib.error.HTTPError as exc:
                 if exc.code in (401, 403):
                     gated_files.append(_safe_basename(c_name))
-            except Exception:  # noqa: BLE001
+            except (OSError, ValueError, KeyError, struct.error, zlib.error, zipfile.BadZipFile):
                 pass
         for s_name, sfut in shard_futs:
             try:
@@ -1160,7 +1247,7 @@ def analyze_hf_model_repo(
             except urllib.error.HTTPError as exc:
                 if exc.code in (401, 403):
                     gated_files.append(_safe_basename(s_name))
-            except Exception:  # noqa: BLE001
+            except (OSError, ValueError, KeyError, struct.error, zlib.error, zipfile.BadZipFile):
                 pass
 
     if gated_files and not any(f.get("severity") == "high" for f in findings):
@@ -1219,53 +1306,16 @@ def analyze_hf_model_repo(
     }
 
 
-_VALID_SEVERITIES = frozenset({"info", "low", "medium", "high"})
-_HOST_LEAK_RE = re.compile(
-    r"(?:[A-Za-z]:[/\\]Users(?:[/\\][^\s'\"<>|]*)?|(?<![A-Za-z0-9_.:])/(?:home|Users)/(?:[^\s'\"<>|]*)?)",
-    re.IGNORECASE,
-)
-
-
-def _clean_pii(val: Any) -> Any:
-    if isinstance(val, str):
-        return _HOST_LEAK_RE.sub(lambda m: strip_host_path(m.group(0)) or "redacted_user_path", val)
-    if isinstance(val, Mapping):
-        return {str(k): _clean_pii(v) for k, v in val.items()}
-    if isinstance(val, (list, tuple)):
-        return [_clean_pii(v) for v in val]
-    return val
-
-
-def _dict_to_finding(raw: Mapping[str, Any], default_rule: str) -> Finding:
-    rule = str(raw.get("rule") or default_rule).strip() or default_rule
-    raw_sev = str(raw.get("severity") or "info").strip().lower()
-    if raw_sev == "critical":
-        sev = "high"
-    elif raw_sev in _VALID_SEVERITIES:
-        sev = raw_sev
-    else:
-        sev = "info"
-    msg = _clean_pii(str(raw.get("message") or "").strip()) or f"ML model supply-chain rule {rule} matched."
-    raw_ev = raw.get("evidence")
-    ev: dict[str, Any] = _clean_pii(dict(raw_ev)) if isinstance(raw_ev, Mapping) else {}
-    mitre = raw.get("mitre")
-    if mitre and "mitre" not in ev:
-        ev["mitre"] = _clean_pii(mitre)
-    return Finding(rule=rule, severity=sev, message=msg, evidence=ev)
-
-
 @REG.tool
 def audit_ml_supplychain(
     f: Annotated[tools_re.ArtifactPath, Domain("artifact")],
 ) -> Annotated[FindingsDoc, Domain("enrich:findings:ml_supplychain")]:
     """Zero-execution AI/ML model supply-chain audit across pickle, PyTorch, GGUF, ONNX, Safetensors, and HF configs."""
     report = analyze_ml_model_artifact(str(f))
-    findings = [
-        _dict_to_finding(item, "ml.supplychain.finding")
-        for item in (report.get("findings") or [])
-        if isinstance(item, Mapping)
-    ]
-    return FindingsDoc(findings=findings, authority="enrichment")
+    return FindingsDoc(
+        findings=dicts_to_findings(report.get("findings") or (), source_tool=TOOL_NAME),
+        authority="enrichment",
+    )
 
 
 tools_re.TOOL_P90["audit_ml_supplychain"] = None
@@ -1371,6 +1421,36 @@ def _run_self_check() -> dict[str, Any]:
     } <= hf_rules, hf_rules
 
     assert classify_ml_model_artifact("readme.md", data=b"# hello") == "not_ml_model"
+
+    # 7. Offline SSRF & HTTP-redirect guard check
+    for blocked_url in (
+        "http://127.0.0.1/x",
+        "http://169.254.169.254/latest/meta-data/",
+        "http://[::1]/x",
+        "file:///etc/passwd",
+    ):
+        try:
+            _validate_public_http_url(blocked_url)
+        except ValueError as exc:
+            assert "SSRF blocked" in str(exc), str(exc)
+        else:
+            raise AssertionError(f"SSRF guard failed to block {blocked_url}")
+
+    redir_handler = _SsrfSafeRedirectHandler()
+    dummy_req = urllib.request.Request("https://huggingface.co/acme/model")
+    try:
+        redir_handler.redirect_request(
+            dummy_req,
+            io.BytesIO(),
+            302,
+            "Found",
+            {},
+            "http://169.254.169.254/secret",
+        )
+    except ValueError as exc:
+        assert "SSRF blocked" in str(exc), str(exc)
+    else:
+        raise AssertionError("SSRF redirect handler failed to block redirect to 169.254.169.254")
 
     payload = {
         "self_check": "PASS",

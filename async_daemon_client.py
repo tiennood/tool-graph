@@ -15,6 +15,7 @@ Security invariants:
 import asyncio
 import http.client
 import json
+import logging
 import os
 import socket
 import threading
@@ -43,6 +44,7 @@ __all__ = [
 LOOPBACK_HOST = "127.0.0.1"
 DAEMON_META_NAME = "daemon.json"
 DEFAULT_STATE_DIR = Path(__file__).with_name(".rewb_state")
+_LOG = logging.getLogger(__name__)
 
 _RETRYABLE_ERRORS = (
     http.client.RemoteDisconnected,
@@ -170,20 +172,14 @@ class WarmDaemonClient:
     def _drain_pool_locked(self) -> None:
         while self._pool:
             _, conn = self._pool.popleft()
-            try:
-                conn.close()
-            except Exception:
-                pass
+            self._close_conn(conn)
 
     def _checkout(self, port: int, timeout_s: float) -> tuple[http.client.HTTPConnection, bool]:
         with self._lock:
             while self._pool:
                 c_port, conn = self._pool.pop()
                 if c_port != port:
-                    try:
-                        conn.close()
-                    except Exception:
-                        pass
+                    self._close_conn(conn)
                     continue
                 self._pool_hits += 1
                 conn.timeout = timeout_s
@@ -191,10 +187,7 @@ class WarmDaemonClient:
                     try:
                         conn.sock.settimeout(timeout_s)
                     except OSError:
-                        try:
-                            conn.close()
-                        except Exception:
-                            pass
+                        self._close_conn(conn)
                         continue
                 return conn, True
             self._pool_misses += 1
@@ -205,17 +198,14 @@ class WarmDaemonClient:
             if len(self._pool) < self.max_connections and self._port == port:
                 self._pool.append((port, conn))
                 return
-        try:
-            conn.close()
-        except Exception:
-            pass
+        self._close_conn(conn)
 
     @staticmethod
     def _close_conn(conn: http.client.HTTPConnection) -> None:
         try:
             conn.close()
-        except Exception:
-            pass
+        except (OSError, http.client.HTTPException) as exc:
+            _LOG.debug("daemon client connection close failed: %s", exc)
 
     def close(self) -> None:
         """Close all idle Keep-Alive sockets in the pool."""

@@ -15,6 +15,7 @@ from typing import Any
 
 import ed25519_signer
 import evidence_bundle
+import models
 
 __all__ = [
     "DSSE_PAYLOAD_TYPE",
@@ -30,30 +31,6 @@ __all__ = [
 STATEMENT_TYPE = "https://in-toto.io/Statement/v1"
 PREDICATE_TYPE = "https://tool-graph.dev/verdict/v1"
 DSSE_PAYLOAD_TYPE = "application/vnd.in-toto+json"
-
-_HASH_CHUNK = 1024 * 1024
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as handle:
-        while True:
-            chunk = handle.read(_HASH_CHUNK)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def _safe_basename(raw: str | Path | None) -> str:
-    if raw is None:
-        return "unknown"
-    text = str(raw).strip()
-    if not text:
-        return "unknown"
-    norm = text.replace("\\", "/")
-    name = norm.rsplit("/", 1)[-1].strip()
-    return name or "unknown"
 
 
 def _extract_mitre_techniques(findings: list[dict[str, Any]]) -> list[str]:
@@ -104,17 +81,18 @@ def build_intoto_statement(
     sha256_hex = ""
     if artifact_path is not None:
         src = Path(artifact_path)
-        subject_name = _safe_basename(src.name)
+        subject_name = models.strip_host_path(src.name) or "unknown"
         if src.is_file():
-            sha256_hex = _sha256_file(src)
+            sha256_hex = models.hash_file_sha256(src) or ""
     else:
-        subject_name = _safe_basename(
+        raw_hint = (
             envelope.get("path")
             or route.get("sample")
             or (envelope.get("artifact") or {}).get("basename")
             if isinstance(envelope.get("artifact"), dict)
             else envelope.get("path") or route.get("sample")
         )
+        subject_name = (models.strip_host_path(str(raw_hint)) if raw_hint is not None else "") or "unknown"
 
     if not sha256_hex:
         art = envelope.get("artifact") if isinstance(envelope.get("artifact"), dict) else {}

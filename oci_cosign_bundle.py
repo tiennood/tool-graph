@@ -26,6 +26,7 @@ from typing import Any
 
 import evidence_transparency_log
 import in_toto_statement
+import models
 
 __all__ = [
     "SIGSTORE_BUNDLE_MEDIA_TYPE",
@@ -40,34 +41,11 @@ SIGSTORE_BUNDLE_MEDIA_TYPE = "application/vnd.dev.sigstore.bundle.v0.3+json"
 TLOG_KIND = "rewb.tlog"
 TLOG_VERSION = "1"
 _TLOG_LOG_ID_B64 = base64.b64encode(hashlib.sha256(b"rewb.tlog.v1").digest()).decode("ascii")
-_HASH_CHUNK = 1024 * 1024
 _HEX64 = frozenset("0123456789abcdefABCDEF")
 
 
 def _is_hex64(value: Any) -> bool:
     return isinstance(value, str) and len(value) == 64 and all(ch in _HEX64 for ch in value)
-
-
-def _safe_basename(raw: str | Path | None) -> str:
-    if raw is None:
-        return "unknown"
-    text = str(raw).strip()
-    if not text:
-        return "unknown"
-    norm = text.replace("\\", "/")
-    name = norm.rsplit("/", 1)[-1].strip()
-    return name or "unknown"
-
-
-def _sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as fh:
-        while True:
-            chunk = fh.read(_HASH_CHUNK)
-            if not chunk:
-                break
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def _parse_unix_ts(iso_ts: Any) -> int:
@@ -239,7 +217,7 @@ def build_oci_bundle(
         art = envelope.get("artifact")
         raw_hint = art.get("path") if isinstance(art, Mapping) else None
         if raw_hint:
-            subjects[0]["name"] = _safe_basename(raw_hint)
+            subjects[0]["name"] = models.strip_host_path(str(raw_hint)) or "unknown"
 
     dsse_env = in_toto_statement.sign_dsse_envelope(
         statement,
@@ -338,7 +316,7 @@ def verify_oci_bundle(
             target_match = False
             errors.append("target_path does not exist or is not a file")
         else:
-            actual_sha = _sha256_file(tpath).lower()
+            actual_sha = models.hash_file_sha256(tpath) or ""
             subj_hashes = {
                 str(s.get("digest", {}).get("sha256") or "").strip().lower()
                 for s in subjects

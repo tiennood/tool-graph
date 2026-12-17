@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -59,6 +60,7 @@ _OCI_EXTS = frozenset({".tar"})
 _DECISION_RANK = {"allow": 0, "inconclusive": 1, "warn": 2, "block": 3}
 _SARIF_LEVEL = {"high": "error", "medium": "warning", "low": "note", "info": "note"}
 _PREFILTER_MAX_BYTES = 16 * 1024 * 1024
+_LOG = logging.getLogger(__name__)
 
 
 def _default_tool_bin_dir() -> Path | None:
@@ -66,8 +68,8 @@ def _default_tool_bin_dir() -> Path | None:
         import setup_tools  # noqa: PLC0415
 
         return Path(setup_tools.default_bin_dir())
-    except Exception:  # noqa: BLE001
-        pass
+    except (ImportError, AttributeError, OSError, TypeError, ValueError) as exc:
+        _LOG.debug("setup_tools.default_bin_dir unavailable: %s", exc)
     if os.name == "nt":
         local_app = os.environ.get("LOCALAPPDATA", "").strip()
         return Path(local_app) / "tool-graph" / "bin" if local_app else None
@@ -700,8 +702,8 @@ def scan_workspace(
                     nf = _normalize_finding(rf, ".")
                     if nf is not None:
                         trivy_findings.append(nf)
-        except Exception:  # noqa: BLE001
-            pass
+        except (ImportError, AttributeError, OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            _LOG.debug("trivy secrets scan skipped: %s", exc)
 
     sast_findings: list[dict[str, Any]] = []
     if include_sast and (deadline is None or time.perf_counter() < deadline):
@@ -718,8 +720,8 @@ def scan_workspace(
                     nf = _normalize_finding(rf, rel or ".")
                     if nf is not None:
                         sast_findings.append(nf)
-        except Exception:  # noqa: BLE001
-            pass
+        except (ImportError, AttributeError, OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            _LOG.debug("opengrep SAST scan skipped: %s", exc)
 
     secret_findings: list[dict[str, Any]] = []
     if include_secrets and (deadline is None or time.perf_counter() < deadline):
@@ -736,8 +738,8 @@ def scan_workspace(
                     nf = _normalize_finding(rf, rel or ".")
                     if nf is not None:
                         secret_findings.append(nf)
-        except Exception:  # noqa: BLE001
-            pass
+        except (ImportError, AttributeError, OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            _LOG.debug("gitleaks secret scan skipped: %s", exc)
 
     verdict_counts: Counter[str] = Counter()
     overall = "allow"
@@ -765,8 +767,8 @@ def scan_workspace(
                 if nf is not None and (nf["rule"], nf["path"]) not in existing_rules:
                     existing_rules.add((nf["rule"], nf["path"]))
                     all_findings.append(nf)
-        except Exception:  # noqa: BLE001
-            pass
+        except (ImportError, AttributeError, KeyError, TypeError, ValueError, RuntimeError) as exc:
+            _LOG.debug("convergent fusion skipped: %s", exc)
 
     if all_findings:
         agg_dec = _decide_from_findings(all_findings)

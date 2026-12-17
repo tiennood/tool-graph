@@ -35,7 +35,7 @@ from typing import Annotated, Any
 from urllib.parse import urlparse
 
 import tools_re
-from models import Finding, FindingsDoc
+from models import FindingsDoc, dicts_to_findings
 from typed_graph import REG, Domain
 
 __all__ = [
@@ -716,9 +716,6 @@ def analyze_network_target(
     }
 
 
-_VALID_SEVERITIES = frozenset({"info", "low", "medium", "high"})
-
-
 def _extract_network_target(raw_input: str) -> str:
     candidate = str(raw_input or "").strip()
     if not candidate:
@@ -745,23 +742,6 @@ def _extract_network_target(raw_input: str) -> str:
     return "example.com"
 
 
-def _to_findings(raw_items: Any) -> list[Finding]:
-    out: list[Finding] = []
-    for item in raw_items or ():
-        if not isinstance(item, dict):
-            continue
-        rule = str(item.get("rule") or "net.unknown").strip() or "net.unknown"
-        raw_sev = str(item.get("severity") or "info").strip().lower()
-        sev = "high" if raw_sev == "critical" else (raw_sev if raw_sev in _VALID_SEVERITIES else "info")
-        msg = str(item.get("message") or "").strip() or f"{rule} matched"
-        raw_ev = item.get("evidence")
-        ev: dict[str, Any] = dict(raw_ev) if isinstance(raw_ev, dict) else {}
-        if item.get("mitre") and "mitre" not in ev:
-            ev["mitre"] = item["mitre"]
-        out.append(Finding(rule=rule, severity=sev, message=msg, evidence=ev))
-    return out
-
-
 @REG.tool
 def audit_ip_domain_recon(
     f: Annotated[tools_re.ArtifactPath, Domain("domain")],
@@ -769,7 +749,10 @@ def audit_ip_domain_recon(
     """Offline IP, domain, and DNS reconnaissance analyzer (`live_network=False`)."""
     target_str = _extract_network_target(str(f))
     report = analyze_network_target(target_str, live_network=False)
-    return FindingsDoc(findings=_to_findings(report.get("findings")), authority="enrichment")
+    return FindingsDoc(
+        findings=dicts_to_findings(report.get("findings") or (), source_tool="ip_domain_recon_analyzer"),
+        authority="enrichment",
+    )
 
 
 tools_re.TOOL_P90["audit_ip_domain_recon"] = None

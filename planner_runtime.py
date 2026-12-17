@@ -136,6 +136,7 @@ from typed_graph import (
     EffectPrior,
     ExecutionEvidence,
     PortSpec,
+    known_domain,
     normalize,
     parse_port,
     post_assert,
@@ -157,27 +158,6 @@ LAT.parent["converged:pe"] = "converged_stage"
 LAT.parent["converged:pe_full"] = "converged_stage"
 LOG = Path(__file__).with_name("runlog.jsonl")
 log = logging.getLogger("planner")
-
-
-def _known_domain(dom: str) -> bool:
-    """Is this label, or one of its ':' ancestors, a registered lattice node?
-
-    READ-ONLY on purpose. Resolving an output port is a query, and the version
-    that did `LAT.parent[root] = ROOT` mutated global state on every call: the
-    answer then depended on which labels happened to be resolved first, in this
-    process, in this order. A lane label is legal when an ancestor is registered
-    -- findings:manifest hangs off findings -- so a plugin can mint
-    findings:<anything> without an edit to the generated table. The walk mirrors
-    DomainLattice._parent_of, which is what is_subtype would do anyway.
-    """
-    cur = dom
-    while cur:
-        if cur in LAT.parent or cur == domains.ROOT:
-            return True
-        if ":" not in cur:
-            return False
-        cur = cur.rsplit(":", 1)[0]
-    return False
 
 
 _OUTDOM_WARNED: set[tuple[str, str]] = set()
@@ -207,7 +187,7 @@ def output_port(node: Any, in_ports: tuple[PortSpec, ...]) -> PortSpec:
             log.debug("OutDomain rejected %r for %s (allowed=%s)",
                       port.dom, node.name, sorted(rule.allowed))
         return PortSpec(port.py, TOP_DOMAIN)
-    if not _known_domain(port.dom):
+    if not known_domain(port.dom, LAT):
         # Invisible to the subtype check means it would flow as if it were a real
         # type; TOP at least says "any artifact", which is true.
         return PortSpec(port.py, TOP_DOMAIN)

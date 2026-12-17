@@ -28,6 +28,7 @@ from typing import Any
 
 import csaf_vex_exporter
 import cyclonedx_exporter
+import models
 import ocsf_event_exporter
 import sarif_stix_exporter
 import spdx3_sbom_exporter
@@ -53,9 +54,7 @@ FORMAT_FILENAMES: dict[str, str] = {
     "ocsf": "event.ocsf.json",
 }
 
-_SHA256_RE = re.compile(r"\b[0-9a-fA-F]{64}\b")
 _HOST_PATH_RE = re.compile(r"(?:[A-Za-z]:\\Users\\|[A-Za-z]:/Users/|/Users/|/home/)")
-_HASH_CHUNK = 1024 * 1024
 
 
 def _utc_iso(timestamp: str | None = None) -> str:
@@ -82,37 +81,6 @@ def _safe_basename(raw: str | Path | None) -> str:
     return name or "artifact"
 
 
-def _hash_file_sha256(path: Path) -> str | None:
-    if not path.is_file():
-        return None
-    h = hashlib.sha256()
-    try:
-        with path.open("rb") as fh:
-            while True:
-                chunk = fh.read(_HASH_CHUNK)
-                if not chunk:
-                    break
-                h.update(chunk)
-        return h.hexdigest()
-    except OSError:
-        return None
-
-
-def _extract_sha256(envelope: Mapping[str, Any], artifact_path: str | Path | None = None) -> str | None:
-    for key in ("sha256", "artifact_sha256", "hash"):
-        val = envelope.get(key)
-        if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-            return val.lower()
-    art = envelope.get("artifact")
-    if isinstance(art, Mapping):
-        val = art.get("sha256")
-        if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-            return val.lower()
-    if artifact_path is not None:
-        return _hash_file_sha256(Path(artifact_path))
-    return None
-
-
 def _canonical_json_bytes(obj: Any) -> bytes:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8")
 
@@ -133,7 +101,7 @@ def _sanitize_envelope(
         or (route.get("sample") if route else None)
     )
     basename = _safe_basename(raw_path)
-    sha256 = _extract_sha256(envelope, artifact_path=artifact_path)
+    sha256 = models.extract_sha256(envelope, artifact_path=artifact_path)
 
     clean: dict[str, Any] = dict(envelope)
     clean["path"] = basename

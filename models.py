@@ -9,8 +9,11 @@ a schema root, and `class ImportsDoc(dict[str, Any])` validates nothing. With a
 BaseModel root, `is_subtype(ImportsDoc, JsonDoc)` is just the MRO, so a generic
 consumer of JsonDoc still accepts every document subtype.
 """
+import hashlib
 import re
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -610,3 +613,75 @@ def normalize_verdict_envelope(env: dict[str, Any]) -> dict[str, Any]:
         "verdict": verdict,
         "execution": execution,
     }
+
+
+_SHA256_HEX_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+def hash_file_sha256(path: str | Path) -> str | None:
+    """Compute lowercase SHA-256 hex digest of a file using stdlib `hashlib.file_digest`."""
+    p = Path(path)
+    if not p.is_file():
+        return None
+    try:
+        with p.open("rb") as fh:
+            return hashlib.file_digest(fh, "sha256").hexdigest()
+    except OSError:
+        return None
+
+
+def extract_sha256(envelope: Mapping[str, Any], artifact_path: str | Path | None = None) -> str | None:
+    """Extract a canonical 64-hex SHA-256 digest from an envelope/report or fall back to hashing `artifact_path`."""
+    for key in ("sha256", "artifact_sha256", "hash"):
+        val = envelope.get(key)
+        if isinstance(val, str) and len(val) == 64 and _SHA256_HEX_RE.fullmatch(val):
+            return val.lower()
+    art = envelope.get("artifact")
+    if isinstance(art, Mapping):
+        val = art.get("sha256")
+        if isinstance(val, str) and len(val) == 64 and _SHA256_HEX_RE.fullmatch(val):
+            return val.lower()
+    raw_findings = envelope.get("findings")
+    items = raw_findings.get("items") if isinstance(raw_findings, Mapping) else raw_findings
+    for raw in items or ():
+        if not isinstance(raw, Mapping):
+            continue
+        ev = raw.get("evidence")
+        if isinstance(ev, Mapping):
+            for k in ("sha256", "file_sha256"):
+                val = ev.get(k)
+                if isinstance(val, str) and len(val) == 64 and _SHA256_HEX_RE.fullmatch(val):
+                    return val.lower()
+    if artifact_path is not None:
+        return hash_file_sha256(artifact_path)
+    return None
+
+
+def dedup_findings(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Deduplicate finding dicts preserving order by `(rule, severity, message)`."""
+    seen: set[tuple[str, str, str]] = set()
+    out: list[dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, Mapping):
+            continue
+        key = (
+            str(item.get("rule") or ""),
+            str(item.get("severity") or ""),
+            str(item.get("message") or ""),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(dict(item))
+    return out
+
+
+def dicts_to_findings(raw_findings: Sequence[Mapping[str, Any]], source_tool: str = "analyzer") -> list[Finding]:
+    """Convert raw analyzer finding dicts into validated canonical `Finding` models."""
+    out: list[Finding] = []
+    for item in raw_findings:
+        if isinstance(item, Finding):
+            out.append(item)
+        elif isinstance(item, Mapping):
+            out.append(normalize_finding(item, source_tool, strict_internal=False))
+    return out

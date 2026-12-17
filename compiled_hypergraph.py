@@ -26,6 +26,7 @@ from typed_graph import (
     Node,
     PortSpec,
     Registry,
+    known_domain,
     parse_port,
     product_is_subtype,
     resolve_out_port,
@@ -68,26 +69,6 @@ def _normalize_seeds(seeds: Mapping[str, Any] | Sequence[Any]) -> dict[str, Any]
     return {sym.key: sym for sym in seeds}
 
 
-def _known_domain(dom: str, lattice: DomainLattice, known_targets: frozenset[str]) -> bool:
-    if dom == TOP_DOMAIN:
-        return True
-    cur: str | None = dom
-    seen: set[str] = set()
-    while cur and cur not in seen:
-        seen.add(cur)
-        if (
-            cur in lattice.parent
-            or cur in known_targets
-            or cur in lattice.exts
-            or cur in lattice.magic
-        ):
-            return True
-        if ":" not in cur:
-            return False
-        cur = cur.rsplit(":", 1)[0]
-    return False
-
-
 def _resolve_node_output(
     node: Node,
     in_ports: tuple[PortSpec, ...],
@@ -105,7 +86,7 @@ def _resolve_node_output(
     rule = node.out_dom_rule
     if rule is not None and rule.allowed is not None and port.dom not in rule.allowed:
         return PortSpec(port.py, TOP_DOMAIN)
-    if rule is not None and lattice.parent and not _known_domain(port.dom, lattice, known_targets):
+    if rule is not None and lattice.parent and not known_domain(port.dom, lattice, known_targets):
         return PortSpec(port.py, TOP_DOMAIN)
     return port
 

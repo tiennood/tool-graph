@@ -21,12 +21,12 @@ import json
 import re
 import sys
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
 import tools_re
-from models import Finding, FindingsDoc, strip_host_path
+from models import FindingsDoc, dicts_to_findings
 from typed_graph import REG, Domain
 
 __all__ = [
@@ -398,54 +398,16 @@ def analyze_evm_artifact(path: str | Path) -> dict[str, Any]:
     return res
 
 
-_VALID_SEVERITIES = frozenset({"info", "low", "medium", "high"})
-_HOST_LEAK_RE = re.compile(
-    r"(?:[A-Za-z]:[/\\]Users(?:[/\\][^\s'\"<>|]*)?|(?<![A-Za-z0-9_.:])/(?:home|Users)/(?:[^\s'\"<>|]*)?)",
-    re.IGNORECASE,
-)
-
-
-def _clean_pii(val: Any) -> Any:
-    if isinstance(val, str):
-        return _HOST_LEAK_RE.sub(lambda m: strip_host_path(m.group(0)) or "redacted_user_path", val)
-    if isinstance(val, Mapping):
-        return {str(k): _clean_pii(v) for k, v in val.items()}
-    if isinstance(val, (list, tuple)):
-        return [_clean_pii(v) for v in val]
-    return val
-
-
-def _dict_to_finding(raw: Mapping[str, Any], default_rule: str) -> Finding:
-    rule = str(raw.get("rule") or default_rule).strip() or default_rule
-    raw_sev = str(raw.get("severity") or "info").strip().lower()
-    if raw_sev == "critical":
-        sev = "high"
-    elif raw_sev in _VALID_SEVERITIES:
-        sev = raw_sev
-    else:
-        sev = "info"
-    msg = _clean_pii(str(raw.get("message") or "").strip()) or f"Smart contract EVM rule {rule} matched."
-    raw_ev = raw.get("evidence")
-    ev: dict[str, Any] = _clean_pii(dict(raw_ev)) if isinstance(raw_ev, Mapping) else {}
-    for extra_key in ("mitre", "swc"):
-        val = raw.get(extra_key)
-        if val and extra_key not in ev:
-            ev[extra_key] = _clean_pii(val)
-    return Finding(rule=rule, severity=sev, message=msg, evidence=ev)
-
-
 @REG.tool
 def audit_evm_smart_contract(
     f: Annotated[tools_re.ArtifactPath, Domain("source")],
 ) -> Annotated[FindingsDoc, Domain("findings:evm_contract")]:
     """Static Smart Contract & EVM bytecode audit across Solidity (.sol), Vyper (.vy), and EVM bytecode (.evm)."""
     report = analyze_evm_artifact(str(f))
-    findings = [
-        _dict_to_finding(item, "evm.contract.finding")
-        for item in (report.get("findings") or [])
-        if isinstance(item, Mapping)
-    ]
-    return FindingsDoc(findings=findings, authority="format")
+    return FindingsDoc(
+        findings=dicts_to_findings(report.get("findings") or (), source_tool=TOOL_NAME),
+        authority="format",
+    )
 
 
 tools_re.TOOL_P90["audit_evm_smart_contract"] = None

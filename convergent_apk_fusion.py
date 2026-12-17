@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from bitmask_fusion_engine import evaluate_bitmask
-from models import Finding, FindingsDoc
+from models import Finding, FindingsDoc, dedup_findings
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -203,19 +203,7 @@ def _as_finding_dicts(source: Any) -> list[dict[str, Any]]:
 
 
 def _dedup_findings(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    seen: set[tuple[str, str]] = set()
-    out: list[dict[str, Any]] = []
-    for item in items:
-        rule = str(item.get("rule") or "")
-        msg = str(item.get("message") or "")
-        if not rule:
-            continue
-        key = (rule, msg)
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(item)
-    return out
+    return dedup_findings([item for item in items if item.get("rule")])
 
 
 def fuse_apk_branches(

@@ -42,6 +42,10 @@ _JsonResponse = tuple[int, dict[str, Any]]
 _GetResult = _RawResponse | _JsonResponse
 
 
+def _daemon_live_network_allowed() -> bool:
+    return os.environ.get("REWB_ALLOW_LIVE_NETWORK", "0").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _tool_count() -> int:
     global _TOOL_COUNT
     if _TOOL_COUNT is None:
@@ -235,7 +239,7 @@ def _post_auto_deep(body: dict[str, Any]) -> dict[str, Any]:
         _req_str(body, "target", "path", "url", label="target"),
         budget_s=float(body.get("budget_s", 15.0)),
         sign_pack=bool(body.get("sign_pack", False)),
-        live_network=bool(body.get("live_network", False)),
+        live_network=bool(body.get("live_network", False)) and _daemon_live_network_allowed(),
     )
 
 

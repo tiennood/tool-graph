@@ -19,7 +19,6 @@ Pure Python stdlib only. Deterministic UUIDv5 IDs. Zero magic weights, zero PII.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import uuid
@@ -27,6 +26,8 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+import models
 
 __all__ = [
     "STIX_NAMESPACE",
@@ -40,7 +41,6 @@ __all__ = [
 STIX_SPEC_VERSION = "2.1"
 STIX_NAMESPACE = uuid.UUID("6b7e91c4-3a12-5d48-9e10-4f2b8a7c1d3e")
 
-_SHA256_RE = re.compile(r"\b[0-9a-fA-F]{64}\b")
 _MITRE_RE = re.compile(r"\bT1\d{3}(?:\.\d{3})?\b")
 
 
@@ -67,46 +67,6 @@ def _safe_basename(raw_path: str | Path | None) -> str:
 
 def _escape_stix_pattern_val(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'")
-
-
-def _hash_file_sha256(path: Path) -> str | None:
-    if not path.is_file():
-        return None
-    h = hashlib.sha256()
-    try:
-        with path.open("rb") as fh:
-            while True:
-                chunk = fh.read(1024 * 1024)
-                if not chunk:
-                    break
-                h.update(chunk)
-        return h.hexdigest()
-    except OSError:
-        return None
-
-
-def _extract_sha256(envelope: Mapping[str, Any], artifact_path: str | Path | None = None) -> str | None:
-    for key in ("sha256", "artifact_sha256", "hash"):
-        val = envelope.get(key)
-        if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-            return val.lower()
-    art = envelope.get("artifact")
-    if isinstance(art, Mapping):
-        val = art.get("sha256")
-        if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-            return val.lower()
-    for f in envelope.get("findings") or ():
-        if not isinstance(f, Mapping):
-            continue
-        ev = f.get("evidence")
-        if isinstance(ev, Mapping):
-            for k in ("sha256", "file_sha256"):
-                val = ev.get(k)
-                if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-                    return val.lower()
-    if artifact_path is not None:
-        return _hash_file_sha256(Path(artifact_path))
-    return None
 
 
 def _scan_mitre_val(val: Any, found: set[str]) -> None:
@@ -160,7 +120,7 @@ def _emit_envelope_objects(
         else envelope.get("path") or (art.get("path") if isinstance(art, Mapping) else None)
     )
     basename = _safe_basename(raw_path)
-    sha256 = _extract_sha256(envelope, artifact_path=artifact_path)
+    sha256 = models.extract_sha256(envelope, artifact_path=artifact_path)
     file_key = sha256 or f"{domain}:{basename}"
 
     file_obj: dict[str, Any] = {
