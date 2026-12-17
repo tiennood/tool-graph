@@ -18,6 +18,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import models
+
 SCHEMA_VERSION = "rewb.yara_synth.v1"
 MAX_STRINGS = 32
 _MIN_TOKEN_LEN = 4
@@ -90,19 +92,6 @@ def _sanitize_rule_name(raw: str | None, *, domain: str, fallback_seed: str) -> 
     if cleaned.lower() in _YARA_KEYWORDS:
         cleaned = f"tg_{cleaned}"
     return cleaned
-
-
-def _extract_sha256(envelope: dict[str, Any]) -> str:
-    for container in (
-        envelope,
-        envelope.get("artifact") if isinstance(envelope.get("artifact"), dict) else {},
-        envelope.get("execution") if isinstance(envelope.get("execution"), dict) else {},
-        envelope.get("route") if isinstance(envelope.get("route"), dict) else {},
-    ):
-        val = container.get("sha256")
-        if isinstance(val, str) and re.fullmatch(r"[0-9a-fA-F]{64}", val.strip()):
-            return val.strip().lower()
-    return ""
 
 
 def _extract_domain(envelope: dict[str, Any]) -> str:
@@ -208,7 +197,7 @@ def synthesize_yara_rule(
         else str(envelope.get("decision") or "unknown").strip().lower()
     )
     domain = _extract_domain(envelope)
-    sha256 = _extract_sha256(envelope)
+    sha256 = models.extract_sha256(envelope) or ""
     findings = envelope.get("findings")
     findings_list = findings if isinstance(findings, list) else []
 

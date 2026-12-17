@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import logging
 import math
 import os
 import re
@@ -1166,8 +1167,8 @@ def _scan_polyglot_appended_archive(
             for item in sub_items:
                 if isinstance(item, dict) and item.get("rule") != "content.magika.extension_mismatch":
                     findings.append(item)
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug("polyglot overlay auto_deep_scan failed: %s", exc)
 
     has_high_inner = any(str(f.get("severity")) == "high" for f in findings)
     findings.insert(
@@ -1213,8 +1214,8 @@ def auto_deep_scan(
             import setup_tools
 
             setup_tools.install_tools()
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug("auto_setup install_tools failed: %s", exc)
     missing_tools = _detect_missing_optional_tools()
 
     raw_target = str(target_path).strip()

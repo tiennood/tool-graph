@@ -87,19 +87,12 @@ def _safe_basename(raw_path: str | Path | None) -> str:
 
 
 def _norm_finding(raw: Any) -> dict[str, Any]:
-    if not isinstance(raw, dict):
-        if _fast_ser is not None:
-            raw = _fast_ser.fast_dump_model(raw)
-        elif hasattr(raw, "model_dump"):
-            raw = raw.model_dump()
-        else:
+    if not isinstance(raw, (dict, models.Finding)):
+        if not hasattr(raw, "model_dump"):
             return {}
-    return {
-        "rule": str(raw.get("rule") or raw.get("id") or "unknown"),
-        "severity": str(raw.get("severity") or "info").lower(),
-        "message": str(raw.get("message") or raw.get("detail") or raw.get("rule") or ""),
-        "evidence": raw.get("evidence") if isinstance(raw.get("evidence"), dict) else {},
-    }
+        raw = _fast_ser.fast_dump_model(raw) if _fast_ser is not None else raw.model_dump()
+    f = models.normalize_finding(raw, "cyclonedx_exporter", strict_internal=False)
+    return {"rule": f.rule, "severity": f.severity, "message": f.message or f.rule, "evidence": f.evidence}
 
 
 def _normalize_items(

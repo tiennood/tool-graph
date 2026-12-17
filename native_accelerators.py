@@ -41,8 +41,8 @@ _HAS_PYMUPDF = importlib.util.find_spec("pymupdf") is not None
 _HAS_AHOCORASICK = importlib.util.find_spec("ahocorasick_rs") is not None
 _LOG = logging.getLogger(__name__)
 
-_LIEF_LOCK = threading.Lock()
-_LIEF_MOD: Any = None
+_LAZY_LOCK = threading.Lock()
+_LAZY_MODS: dict[str, Any] = {}
 
 _YARAX_LOCK = threading.Lock()
 _YARAX_MOD: Any = None
@@ -76,16 +76,45 @@ _MACHO_MAGICS = frozenset({
 _MACHO_ZEROFILL = frozenset({0x1, 0xC, 0x12})
 
 
-def _get_lief() -> Any:
-    global _LIEF_MOD
-    if _LIEF_MOD is None:
-        with _LIEF_LOCK:
-            if _LIEF_MOD is None:
+def _lazy_import(name: str) -> Any:
+    if name in _LAZY_MODS:
+        return _LAZY_MODS[name]
+    with _LAZY_LOCK:
+        if name not in _LAZY_MODS:
+            try:
+                _LAZY_MODS[name] = importlib.import_module(name)
+            except ImportError:
+                _LAZY_MODS[name] = None
+    return _LAZY_MODS[name]
+
+
+def get_lief() -> Any:
+    """Return the cached `lief` module (with C++ logging disabled) or None."""
+    if "lief" in _LAZY_MODS:
+        return _LAZY_MODS["lief"]
+    with _LAZY_LOCK:
+        if "lief" not in _LAZY_MODS:
+            try:
                 mod = importlib.import_module("lief")
                 if hasattr(mod, "logging") and hasattr(mod.logging, "disable"):
                     mod.logging.disable()
-                _LIEF_MOD = mod
-    return _LIEF_MOD
+                _LAZY_MODS["lief"] = mod
+            except ImportError:
+                _LAZY_MODS["lief"] = None
+    return _LAZY_MODS["lief"]
+
+
+def get_capstone() -> Any:
+    """Return the cached `capstone` module or None."""
+    return _lazy_import("capstone")
+
+
+def get_z3() -> Any:
+    """Return the cached `z3` module or None."""
+    return _lazy_import("z3")
+
+
+_get_lief = get_lief
 
 
 def _get_yarax() -> Any:

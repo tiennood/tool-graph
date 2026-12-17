@@ -16,6 +16,7 @@ zero float literals/weights, `TOOL_P90[...] = None`.
 import bz2
 import gzip
 import importlib
+import logging
 import lzma
 import shutil
 import struct
@@ -260,8 +261,8 @@ def unix_archive_extract_elf(
                         for obj in reversed(closables):
                             try:
                                 obj.close()
-                            except Exception:  # noqa: BLE001
-                                pass
+                            except Exception as exc:  # noqa: BLE001
+                                logging.getLogger(__name__).debug("decompressed stream close failed: %s", exc)
                     if extracted_path is not None:
                         break
             else:
@@ -272,8 +273,8 @@ def unix_archive_extract_elf(
                     for obj in reversed(closables):
                         try:
                             obj.close()
-                        except Exception:  # noqa: BLE001
-                            pass
+                        except Exception as exc:  # noqa: BLE001
+                            logging.getLogger(__name__).debug("decompressed stream close failed: %s", exc)
 
             if extracted_path is None:
                 raise RuntimeError(f"unix_archive_extract_elf: no valid ELF binary found in {src.name}")

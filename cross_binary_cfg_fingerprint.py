@@ -14,16 +14,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib
 import json
 import sys
-import threading
 import time
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
+
+from native_accelerators import get_capstone as _get_capstone
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -35,10 +35,6 @@ __all__ = [
 ]
 
 SCHEMA_VERSION = "rewb.cfg_fingerprint.v1"
-
-_CS_LOCK = threading.Lock()
-_CS_MOD: Any = None
-_CS_TRIED = False
 
 _RET_OPS = frozenset({"ret", "retn", "retf", "iret", "iretd", "iretq", "retaa", "retab", "eret"})
 _SYSCALL_OPS = frozenset({"syscall", "sysenter", "int", "int3", "svc", "hvc", "smc"})
@@ -59,21 +55,6 @@ _ARITH_OPS = frozenset({
     "madd", "msub", "inc", "dec", "neg", "and", "ands", "or", "orr", "xor", "eor", "not", "mvn",
     "shl", "shr", "sar", "sal", "rol", "ror", "lsl", "lsr", "asr", "cmp", "cmn", "test", "tst",
 })
-
-
-def _get_capstone() -> Any:
-    global _CS_MOD, _CS_TRIED
-    if not _CS_TRIED:
-        with _CS_LOCK:
-            if not _CS_TRIED:
-                try:
-                    _CS_MOD = importlib.import_module("capstone")
-                except ImportError:
-                    _CS_MOD = None
-                _CS_TRIED = True
-    if _CS_MOD is None:
-        raise RuntimeError("capstone is required for CFG disassembly")
-    return _CS_MOD
 
 
 def normalize_mnemonic(mnemonic: str) -> str:
@@ -121,6 +102,8 @@ def build_cfg_from_bytes(
 ) -> dict[str, Any]:
     """Disassemble `code` via Capstone and recover a normalized basic-block CFG."""
     cs = _get_capstone()
+    if cs is None:
+        raise RuntimeError("capstone is required for CFG disassembly")
     arch_norm = str(arch or "x86_64").strip().lower()
     if arch_norm in ("x86_64", "amd64", "x64"):
         md = cs.Cs(cs.CS_ARCH_X86, cs.CS_MODE_64)

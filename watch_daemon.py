@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import logging
 import os
 import threading
 import time
@@ -379,8 +380,8 @@ class WatchDaemon:
                         )
                         if isinstance(resp, dict) and isinstance(resp.get("results"), list):
                             return resp, "warm_daemon"
-                except Exception:  # noqa: BLE001 -- clean fallback to inproc analyze_batch
-                    pass
+                except (ImportError, OSError, ValueError, RuntimeError, TimeoutError, KeyError, TypeError) as exc:
+                    logging.getLogger(__name__).debug("warm_daemon fallback failed: %s", exc)
 
         import entrypoint  # noqa: PLC0415
 
@@ -581,8 +582,8 @@ class WatchDaemon:
                     try:
                         observer.stop()
                         observer.join(timeout=2.0)
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except (RuntimeError, OSError, AttributeError) as exc:
+                        logging.getLogger(__name__).debug("watchdog observer cleanup failed: %s", exc)
                 observer = None
                 self.backend_name = "scandir"
                 with self._lock:

@@ -19,6 +19,7 @@ import argparse
 import email
 import email.policy
 import json
+import logging
 import re
 import sys
 import tempfile
@@ -263,8 +264,8 @@ def analyze_email_bytes(
                 payload = part.get_payload(decode=True)
                 if isinstance(payload, bytes):
                     body_chunks.append(payload.decode("utf-8", errors="ignore"))
-            except Exception:  # noqa: BLE001
-                pass
+            except (ValueError, TypeError, LookupError, AttributeError) as exc:
+                logging.getLogger(__name__).debug("email part payload decode failed: %s", exc)
 
     if suspicious_attachments:
         findings.append({

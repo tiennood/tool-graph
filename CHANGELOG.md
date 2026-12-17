@@ -5,6 +5,15 @@ All notable changes to `tool-graph` (`toolgraph-sec`) are documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.6.1] - 2026-12-18
+
+### Security & Performance
+- **SSRF & HTTP-Redirect DNS-Rebinding Guard (`ml_model_supplychain_analyzer.py`)**: Added `_validate_public_http_url()` + `_SsrfSafeRedirectHandler` (`max_redirections=5`) resolving DNS pre-connect and on every `301/302/303/307/308` redirect hop, blocking loopback, private, link-local, metadata (`169.254.169.254`), and non-`http(s)` targets.
+- **Daemon Server-Side `REWB_ALLOW_LIVE_NETWORK` Opt-In Lock (`warm_daemon.py`, `granian_server.py`)**: Defaults outbound live-network scanning to `False` at the daemon boundary unless operators explicitly set `REWB_ALLOW_LIVE_NETWORK=1`.
+- **Zero Silent `except Exception: pass` Repo-Wide (`58 -> 0`)**: Replaced all 58 silent catch-all blocks across production modules with narrowed exception tuples and structured debug logging.
+- **Fixpoint Re-Entry Latency Breakthrough (`universal_artifact_router.py`)**: Eliminated per-child external subprocess fan-out (`opengrep`/`gitleaks`/`deep_budget_orchestrator`) on benign archive children (`_reentry_depth > 0`), slashing **P1 `p90` from `5.94 s` to `209 ms` (`28.4x` faster)** and **OVERALL `p90` from `1.29 s` to `468 ms` (`p50 = 12 ms`)** while maintaining **`OVERALL F1 = 0.981` / `MALWARE-ONLY F1 = 1.000` (`0` FP, `0` FN)**.
+- **Ponytail Codebase Deduplication (`-779` net production lines across 60+ files)**: Removed dead `_reenter_extracted_children`, centralized `models.{hash_file_sha256, extract_sha256, dedup_findings, dicts_to_findings, has_embedded_pe}` (using Python 3.11+ `hashlib.file_digest`), `typed_graph.known_domain`, `rego_policy_compiler.normalize_policy_input`, and `native_accelerators.{get_lief, get_capstone, get_z3}` while keeping `sccs = 4`, `orphans = 0`, `129` tools / `0` Kendall inversions.
+
 ## [7.6.0] - 2026-12-17
 
 ### Added

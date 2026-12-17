@@ -18,15 +18,15 @@ Standalone CLI:
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import re
-import threading
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
+
+from native_accelerators import get_z3 as _get_z3
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -88,23 +88,6 @@ _C2_PROTOCOL_KEYS: dict[str, Any] = {
     "timestamp": _DEFAULT_MOCK_EPOCH,
     "config": {},
 }
-
-_MOD_LOCK = threading.Lock()
-_Z3_MOD: Any = False
-
-
-def _get_z3() -> Any:
-    global _Z3_MOD  # noqa: PLW0603
-    if _Z3_MOD is not False:
-        return _Z3_MOD
-    with _MOD_LOCK:
-        if _Z3_MOD is False:
-            try:
-                _Z3_MOD = importlib.import_module("z3")
-            except ImportError:
-                _Z3_MOD = None
-    return _Z3_MOD
-
 
 def _safe_basename(name: str | Path) -> str:
     raw = str(name or "memory.bin")

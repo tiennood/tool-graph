@@ -14,6 +14,7 @@ guessed p90 fallbacks:
 """
 from __future__ import annotations
 
+import logging
 import math
 import os
 import struct
@@ -254,8 +255,8 @@ def _log_lesson(kind: str, detail: str) -> None:
         import plugin_loader  # noqa: PLC0415
 
         plugin_loader.lesson(kind, detail)
-    except Exception:
-        pass
+    except (ImportError, OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+        logging.getLogger(__name__).debug("plugin_loader.lesson skipped: %s", exc)
 
 
 def probe_tool(

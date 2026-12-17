@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sys
 import time
@@ -289,8 +290,8 @@ def stream_triage(
         if daemon_client is not None:
             try:
                 daemon_client.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except (OSError, RuntimeError, ValueError, AttributeError) as exc:
+                logging.getLogger(__name__).debug("daemon_client.close() failed: %s", exc)
 
 
 def stream_triage_ndjson(

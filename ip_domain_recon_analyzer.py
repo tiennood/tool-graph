@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import json
+import logging
 import math
 import os
 import re
@@ -111,8 +112,8 @@ def _discover_pd_binary(env_var: str, base_name: str) -> str | None:
         tdir = Path(setup_tools.default_bin_dir())
         candidates.append(tdir / f"{base_name}.exe")
         candidates.append(tdir / base_name)
-    except Exception:  # noqa: BLE001
-        pass
+    except (ImportError, OSError, AttributeError, TypeError, ValueError) as exc:
+        logging.getLogger(__name__).debug("setup_tools bin dir lookup skipped: %s", exc)
     local_app = os.environ.get("LOCALAPPDATA", "").strip()
     if local_app:
         candidates.append(Path(local_app) / "tool-graph" / "bin" / f"{base_name}.exe")

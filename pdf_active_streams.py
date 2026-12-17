@@ -20,11 +20,11 @@ Strict invariants:
 """
 import importlib
 import re
-import struct
 import threading
 from pathlib import Path
 from typing import Annotated, Any
 
+import models
 import tools_re
 from models import Finding, FindingsDoc
 from typed_graph import REG, Domain
@@ -97,24 +97,6 @@ def _decode_pdf_hex(hex_str: str) -> str:
     if raw.startswith((b"\xfe\xff", b"\xff\xfe")):
         return raw.decode("utf-16", "replace")
     return raw.decode("utf-8", "replace")
-
-
-def _has_embedded_pe(data: bytes) -> bool:
-    pos = 0
-    end = min(len(data), 4096)
-    while pos < end:
-        idx = data.find(b"MZ", pos, end)
-        if idx < 0 or idx + 64 > len(data):
-            return False
-        pe_off, = struct.unpack_from("<I", data, idx + 60)
-        if (
-            64 <= pe_off <= 4096
-            and idx + pe_off + 4 <= len(data)
-            and data[idx + pe_off : idx + pe_off + 4] == b"PE\x00\x00"
-        ):
-            return True
-        pos = idx + 2
-    return False
 
 
 def _is_suspicious_uri(uri: str) -> bool:
@@ -221,7 +203,7 @@ def _inspect_pdf_doc(doc: Any) -> list[Finding]:
         low_name = name.lower()
         ext = Path(low_name).suffix
         magic_kind = ""
-        if _has_embedded_pe(payload):
+        if models.has_embedded_pe(payload, max_scan=4096):
             magic_kind = "pe"
         elif payload.startswith(b"\x7fELF"):
             magic_kind = "elf"

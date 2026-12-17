@@ -25,6 +25,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from native_accelerators import get_z3 as _get_z3
+
 __all__ = [
     "SCHEMA_VERSION",
     "TOOL_NAME",
@@ -72,7 +74,6 @@ _SUPPORTED_PREDICATES = (
 
 _MOD_LOCK = threading.Lock()
 _UC_MOD: Any = False
-_Z3_MOD: Any = False
 
 
 def _get_unicorn() -> Any:
@@ -89,19 +90,6 @@ def _get_unicorn() -> Any:
             except ImportError:
                 _UC_MOD = None
     return _UC_MOD
-
-
-def _get_z3() -> Any:
-    global _Z3_MOD  # noqa: PLW0603
-    if _Z3_MOD is not False:
-        return _Z3_MOD
-    with _MOD_LOCK:
-        if _Z3_MOD is False:
-            try:
-                _Z3_MOD = importlib.import_module("z3")
-            except ImportError:
-                _Z3_MOD = None
-    return _Z3_MOD
 
 
 def _extract_ascii_strings(buf: bytes) -> list[str]:

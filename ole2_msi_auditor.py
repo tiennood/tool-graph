@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import config
+import models
 import tools_re
 from models import Finding, FindingsDoc
 from typed_graph import REG, Domain
@@ -183,24 +184,6 @@ def _is_anomalous_entropy(sample: bytes) -> tuple[bool, float, float]:
     return False, round(ratio, 4), 0
 
 
-def _has_embedded_pe(data: bytes) -> bool:
-    pos = 0
-    end = len(data)
-    while pos < end:
-        idx = data.find(b"MZ", pos)
-        if idx < 0 or idx + 64 > end:
-            return False
-        pe_off, = struct.unpack_from("<I", data, idx + 60)
-        if (
-            64 <= pe_off <= 4096
-            and idx + pe_off + 4 <= end
-            and data[idx + pe_off : idx + pe_off + 4] == b"PE\x00\x00"
-        ):
-            return True
-        pos = idx + 2
-    return False
-
-
 def _parse_ole10native(data: bytes) -> dict[str, Any]:
     """Extract embedded filename and magic from a \\x01Ole10Native stream."""
     info: dict[str, Any] = {"size": len(data), "label": "", "suspicious": False}
@@ -213,7 +196,7 @@ def _parse_ole10native(data: bytes) -> dict[str, Any]:
         info["label"] = label[:120]
         if label.lower().endswith(_EXEC_EXTS):
             info["suspicious"] = True
-    if _has_embedded_pe(data):
+    if models.has_embedded_pe(data):
         info["embedded_pe"] = True
         info["suspicious"] = True
     exec_ac, _ = _get_ac_matchers()
@@ -321,7 +304,7 @@ def _inspect_ole2_mmap(mm: mmap.mmap, file_size: int) -> list[Finding]:
                 elif len(dec_parts) == 1 and dec_parts[0].startswith("Binary.") and is_stream:
                     msi_binary_streams.append(dec_parts[0])
                     raw = _bounded_read(ole, entry, min(_PER_STREAM_CAP, stream_sz))
-                    if _has_embedded_pe(raw):
+                    if models.has_embedded_pe(raw):
                         msi_binary_pe.append(dec_parts[0])
                     msi_exec_markers.update(_match_tokens(raw.lower(), exec_ac, _EXEC_SCRIPT_TOKENS))
 

@@ -11,6 +11,7 @@ consumer of JsonDoc still accepts every document subtype.
 """
 import hashlib
 import re
+import struct
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -634,13 +635,18 @@ def extract_sha256(envelope: Mapping[str, Any], artifact_path: str | Path | None
     """Extract a canonical 64-hex SHA-256 digest from an envelope/report or fall back to hashing `artifact_path`."""
     for key in ("sha256", "artifact_sha256", "hash"):
         val = envelope.get(key)
-        if isinstance(val, str) and len(val) == 64 and _SHA256_HEX_RE.fullmatch(val):
-            return val.lower()
-    art = envelope.get("artifact")
-    if isinstance(art, Mapping):
-        val = art.get("sha256")
-        if isinstance(val, str) and len(val) == 64 and _SHA256_HEX_RE.fullmatch(val):
-            return val.lower()
+        if isinstance(val, str):
+            s = val.strip()
+            if len(s) == 64 and _SHA256_HEX_RE.fullmatch(s):
+                return s.lower()
+    for subkey in ("artifact", "execution", "route"):
+        sub = envelope.get(subkey)
+        if isinstance(sub, Mapping):
+            val = sub.get("sha256")
+            if isinstance(val, str):
+                s = val.strip()
+                if len(s) == 64 and _SHA256_HEX_RE.fullmatch(s):
+                    return s.lower()
     raw_findings = envelope.get("findings")
     items = raw_findings.get("items") if isinstance(raw_findings, Mapping) else raw_findings
     for raw in items or ():
@@ -650,11 +656,33 @@ def extract_sha256(envelope: Mapping[str, Any], artifact_path: str | Path | None
         if isinstance(ev, Mapping):
             for k in ("sha256", "file_sha256"):
                 val = ev.get(k)
-                if isinstance(val, str) and len(val) == 64 and _SHA256_HEX_RE.fullmatch(val):
-                    return val.lower()
+                if isinstance(val, str):
+                    s = val.strip()
+                    if len(s) == 64 and _SHA256_HEX_RE.fullmatch(s):
+                        return s.lower()
     if artifact_path is not None:
         return hash_file_sha256(artifact_path)
     return None
+
+
+def has_embedded_pe(data: bytes, *, max_scan: int | None = None) -> bool:
+    """Return True if `data` contains a valid MZ + e_lfanew + PE\\x00\\x00 header."""
+    pos = 0
+    end = len(data)
+    scan_end = end if max_scan is None else min(end, max_scan)
+    while pos < scan_end:
+        idx = data.find(b"MZ", pos, scan_end)
+        if idx < 0 or idx + 64 > end:
+            return False
+        pe_off = struct.unpack_from("<I", data, idx + 60)[0]
+        if (
+            64 <= pe_off <= 4096
+            and idx + pe_off + 4 <= end
+            and data[idx + pe_off : idx + pe_off + 4] == b"PE\x00\x00"
+        ):
+            return True
+        pos = idx + 2
+    return False
 
 
 def dedup_findings(items: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:

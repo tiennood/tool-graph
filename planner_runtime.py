@@ -357,8 +357,8 @@ def guard_check(path: Any, required: str) -> tuple[str, str]:
                     # UNRELATED, not contradictory: Magika files an APK under
                     # family:archive, which says nothing about "apk". Treating
                     # that as reject blocked every real APK. Fall through to magic.
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug("magika identify_path failed for %s: %s", path, exc)
     magic = MAGIC.get(required)
     if magic:
         try:
@@ -1801,8 +1801,8 @@ def run(
                             and float(est) > 0.0
                         ):
                             estimate = float(est)
-                    except Exception:  # noqa: BLE001 -- fall back to measured p90
-                        pass
+                    except Exception as exc:  # noqa: BLE001 -- fall back to measured p90
+                        logging.getLogger(__name__).debug("p90_estimate failed for %s: %s", step[0], exc)
                 if estimate is None:
                     if node.kind == "adapter":
                         estimate = 0.0

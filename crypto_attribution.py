@@ -28,10 +28,9 @@ from typing import Annotated, Any
 
 import tools_re
 from models import Finding, FindingsDoc
+from native_accelerators import get_lief as _get_lief
 from typed_graph import REG, Domain
 
-_LIEF_MOD: Any = None
-_LIEF_TRIED = False
 _LIEF_LOCK = threading.Lock()
 
 _CRYPTO_MODS: tuple[Any, Any, Any] | None = None
@@ -44,21 +43,6 @@ _APK_SIG_BLOCK_MAGIC = b"APK Sig Block 42"
 _APK_V2_BLOCK_ID = 0x7109871A
 _APK_V3_BLOCK_ID = 0xF05368C0
 _IMPHASH_STRIP_EXTS = (".ocx", ".sys", ".dll")
-
-
-def _get_lief() -> Any:
-    global _LIEF_MOD, _LIEF_TRIED
-    if not _LIEF_TRIED:
-        with _LIEF_LOCK:
-            if not _LIEF_TRIED:
-                try:
-                    _LIEF_MOD = importlib.import_module("lief")
-                    if hasattr(_LIEF_MOD, "logging") and hasattr(_LIEF_MOD.logging, "disable"):
-                        _LIEF_MOD.logging.disable()
-                except ImportError:
-                    _LIEF_MOD = None
-                _LIEF_TRIED = True
-    return _LIEF_MOD
 
 
 def _get_crypto() -> tuple[Any, Any, Any] | None:

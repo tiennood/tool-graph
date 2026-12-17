@@ -512,8 +512,8 @@ def _audit_clr_assembly(
     finally:
         try:
             pe.close()
-        except Exception:
-            pass
+        except (OSError, AttributeError, ValueError, RuntimeError) as exc:
+            logging.getLogger(__name__).debug("pe.close() failed: %s", exc)
 
 
 @REG.tool

@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import logging
 import os
 import re
 import shutil
@@ -665,8 +666,8 @@ def run_dynamic_frida_probe(
         if session is not None:
             try:
                 session.detach()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001
+                logging.getLogger(__name__).debug("frida session.detach() failed: %s", exc)
 
     parsed = parse_runtime_trace_events(captured)
     return {

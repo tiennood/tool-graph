@@ -7,6 +7,7 @@ isolates per-file exceptions into structured inconclusive error envelopes, and
 preserves exact input ordering in `results`.
 """
 import atexit
+import logging
 import os
 import threading
 import time
@@ -30,8 +31,8 @@ def _shutdown_warm_pools() -> None:
     for pool in pools:
         try:
             pool.shutdown(wait=False, cancel_futures=True)
-        except Exception:  # noqa: BLE001
-            pass
+        except (RuntimeError, OSError, AttributeError) as exc:
+            logging.getLogger(__name__).debug("warm pool shutdown skipped: %s", exc)
 
 
 atexit.register(_shutdown_warm_pools)

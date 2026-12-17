@@ -9,16 +9,16 @@ Audits ELF32/ELF64 (LE/BE) binaries in sub-millisecond time without external CLI
   - Suspicious dynamic imports (`ptrace`, `memfd_create`, `execveat`, `process_vm_writev`,
     `dlopen`, `dlsym`, `mprotect`, `system`, `popen`, `execve`)
 """
-import importlib
 import mmap
 import os
 import struct
 import threading
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
 
 import tools_re
 from models import Finding, FindingsDoc
+from native_accelerators import get_lief as _get_lief
 from typed_graph import REG, Domain
 
 _ELF_MAGIC = b"\x7fELF"
@@ -104,22 +104,6 @@ _COMMAND_EXEC_IMPORTS = frozenset({
 _WATCHED_IMPORTS = _CANARY_SYMS | _HIGH_RISK_IMPORTS | _DYNAMIC_RWX_IMPORTS | _COMMAND_EXEC_IMPORTS
 
 _LIEF_LOCK = threading.Lock()
-_LIEF_MOD: Any = None
-_LIEF_PROBED = False
-
-
-def _get_lief() -> Any:
-    global _LIEF_MOD, _LIEF_PROBED
-    if _LIEF_PROBED:
-        return _LIEF_MOD
-    with _LIEF_LOCK:
-        if not _LIEF_PROBED:
-            try:
-                _LIEF_MOD = importlib.import_module("lief")
-            except ImportError:
-                _LIEF_MOD = None
-            _LIEF_PROBED = True
-    return _LIEF_MOD
 
 
 def _vaddr_to_offset(vaddr: int, loads: list[tuple[int, int, int]]) -> int | None:

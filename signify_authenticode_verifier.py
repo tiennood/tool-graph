@@ -7,6 +7,7 @@ signify 0.9.3 (mscerts + certvalidator) to cryptographically verify the PE
 Authenticode digest, countersignature, and Microsoft trusted root chain.
 """
 import importlib
+import logging
 import mmap
 import os
 import struct
@@ -145,8 +146,8 @@ def _extract_sig_metadata(auth_file: Any) -> dict[str, Any]:
         if certs:
             meta["signer"] = str(getattr(certs[0].subject, "dn", "") or "")
             meta["issuer"] = str(getattr(certs[0].issuer, "dn", "") or "")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001
+        logging.getLogger(__name__).debug("authenticode metadata extraction failed: %s", exc)
     return meta
 
 

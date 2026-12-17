@@ -7,6 +7,7 @@ the external ruleset is absent. Scans files via bounded 64 MiB zero-copy mmap
 using lock-free per-call `yara_x.Scanner` instances.
 """
 import importlib
+import logging
 import mmap
 import os
 import threading
@@ -86,8 +87,8 @@ def get_yaraforge_rules(*, state_dir: str | Path | None = None) -> tuple[str, An
                 with _FORGE_LOCK:
                     _CACHED_STATE = result
             return result
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug("yara-forge compile failed, falling back to builtin: %s", exc)
 
     try:
         rules, meta = yr_cache.get_or_compile_source(

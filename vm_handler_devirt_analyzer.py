@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import logging
 import struct
 import sys
 import time
@@ -169,8 +170,8 @@ def _disasm(code_bytes: bytes, arch: str, max_insns: int) -> tuple[str, list[tup
                 if len(out) >= max_insns:
                     break
             return "capstone", out
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).debug("capstone disassembly fallback for arch=%s: %s", arch, exc)
     if arch_norm in ("arm64", "aarch64"):
         return "fallback", _disasm_arm64_fallback(code_bytes, max_insns)
     if arch_norm in ("x86_64", "amd64", "x64"):

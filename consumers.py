@@ -10,7 +10,6 @@ every entry point.
 """
 import re
 import shutil
-import struct
 import subprocess
 import threading
 from bisect import bisect_right
@@ -18,6 +17,7 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import config
+import models
 import tools_re
 from models import (
     DisasmDoc,
@@ -673,20 +673,6 @@ def audit_macho_sections(
     return FindingsDoc(findings=findings, authority="format")
 
 
-def _has_embedded_pe(raw: bytes) -> bool:
-    pos = 0
-    end = len(raw)
-    while pos < end:
-        idx = raw.find(b"MZ", pos)
-        if idx < 0 or idx + 64 > end:
-            return False
-        pe_off = struct.unpack_from("<I", raw, idx + 60)[0]
-        if 64 <= pe_off <= 4096 and idx + pe_off + 4 <= end and raw[idx + pe_off : idx + pe_off + 4] == b"PE\x00\x00":
-            return True
-        pos = idx + 2
-    return False
-
-
 @REG.tool
 def audit_office_document(
     f: Annotated[tools_re.ArtifactPath, Domain("oledoc")],
@@ -715,7 +701,7 @@ def audit_office_document(
             message="Office document contains DDE/DDEAUTO command markers",
             evidence={"bytes_scanned": len(raw)},
         ))
-    if _has_embedded_pe(raw):
+    if models.has_embedded_pe(raw):
         findings.append(Finding(
             rule="office.embedded.pe",
             severity="high",

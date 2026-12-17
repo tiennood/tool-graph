@@ -21,7 +21,6 @@ Standalone CLI:
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import mmap
 import os
@@ -34,6 +33,8 @@ from collections.abc import Sequence
 from fractions import Fraction
 from pathlib import Path
 from typing import Any
+
+from native_accelerators import get_capstone as _get_capstone
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -118,21 +119,6 @@ _PRIORITY_SYM_TOKENS = (
 )
 
 _CS_LOCK = threading.Lock()
-_CS_MOD: Any = False
-
-
-def _get_capstone() -> Any:
-    global _CS_MOD  # noqa: PLW0603
-    if _CS_MOD is not False:
-        return _CS_MOD
-    with _CS_LOCK:
-        if _CS_MOD is False:
-            try:
-                _CS_MOD = importlib.import_module("capstone")
-            except ImportError:
-                _CS_MOD = None
-    return _CS_MOD
-
 
 def _read_cstr(buf: bytes | memoryview, offset: int, limit: int = 256) -> str:
     buf_len = len(buf)

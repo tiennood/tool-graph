@@ -29,6 +29,7 @@ import datetime as _dt
 import http.client
 import ipaddress
 import json
+import logging
 import os
 import re
 import shutil
@@ -496,8 +497,8 @@ def _discover_tool(name: str, env_var: str) -> dict[str, Any]:
             p = tdir / fname
             if p.is_file():
                 return {"name": name, "available": True, "path": str(p), "source": "setup_tools"}
-    except Exception:  # noqa: BLE001
-        pass
+    except (ImportError, OSError, AttributeError, TypeError, ValueError) as exc:
+        logging.getLogger(__name__).debug("setup_tools bin dir lookup skipped: %s", exc)
 
     local_app = os.environ.get("LOCALAPPDATA", "").strip()
     if local_app:

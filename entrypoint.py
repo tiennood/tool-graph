@@ -140,8 +140,8 @@ def _silence_libraries() -> None:
 
         logger.remove()
         logger.add(sys.stderr, level="ERROR")
-    except Exception:
-        pass
+    except (ImportError, ValueError, OSError, RuntimeError, AttributeError) as exc:
+        logging.getLogger(__name__).debug("loguru stderr sink configuration skipped: %s", exc)
 
 
 def _telemetry(

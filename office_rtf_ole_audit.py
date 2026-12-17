@@ -27,13 +27,13 @@ Strict invariants:
 import mmap
 import os
 import re
-import struct
 from email import policy as email_policy
 from email.parser import BytesParser
 from email.utils import parseaddr
 from pathlib import Path
 from typing import Annotated, Any
 
+import models
 import tools_re
 from models import Finding, FindingsDoc
 from typed_graph import REG, Domain
@@ -122,20 +122,6 @@ def _detect_rtf_or_eml(head: bytes) -> str | None:
     return None
 
 
-def _has_embedded_pe(data: bytes) -> bool:
-    pos = 0
-    end = len(data)
-    while pos < end:
-        idx = data.find(b"MZ", pos)
-        if idx < 0 or idx + 64 > end:
-            return False
-        pe_off, = struct.unpack_from("<I", data, idx + 60)
-        if 64 <= pe_off <= 4096 and idx + pe_off + 4 <= end and data[idx + pe_off : idx + pe_off + 4] == b"PE\x00\x00":
-            return True
-        pos = idx + 2
-    return False
-
-
 def _extract_rtf_objdata_blobs(raw: bytes) -> list[bytes]:
     blobs: list[bytes] = []
     for match in _RTF_OBJDATA_RE.finditer(raw):
@@ -175,7 +161,7 @@ def _audit_rtf_bytes(raw: bytes) -> list[Finding]:
     for blob in decoded_blobs:
         if b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" in blob:
             embedded_ole += 1
-        if _has_embedded_pe(blob):
+        if models.has_embedded_pe(blob):
             embedded_pe += 1
         if b"Equation Native" in blob or b"E\x00q\x00u\x00a\x00t\x00i\x00o\x00n" in blob:
             eq_hits.append("Equation Native (decoded \\objdata)")
@@ -311,7 +297,7 @@ def _audit_eml_bytes(raw: bytes) -> list[Finding]:
 
             payload = part.get_payload(decode=True) or b""
             magic_spoof = ""
-            if len(payload) >= 64 and _has_embedded_pe(payload[:4096]) and ext not in (".exe", ".dll", ".scr"):
+            if len(payload) >= 64 and models.has_embedded_pe(payload[:4096]) and ext not in (".exe", ".dll", ".scr"):
                 magic_spoof = "embedded_pe"
             elif payload.startswith(_LNK_MAGIC) and ext != ".lnk":
                 magic_spoof = "embedded_lnk"

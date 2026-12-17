@@ -56,7 +56,6 @@ SARIF_VERSION = "2.1.0"
 STIX_SPEC_VERSION = "2.1"
 
 _STIX_NS = uuid.UUID("7f3c9a42-9c5d-5e1b-8b11-6c4d2e9a1b0f")
-_SHA256_RE = re.compile(r"\b[0-9a-fA-F]{64}\b")
 _URL_RE = re.compile(r"https?://[^\s'\"<>\\]{4,256}", re.IGNORECASE)
 _IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 
@@ -134,23 +133,6 @@ def _norm_finding(raw: Any, source_tool: str = "sarif_exporter") -> dict[str, An
     return out
 
 
-def _extract_sha256(item: dict[str, Any]) -> str | None:
-    for key in ("sha256", "hash"):
-        val = item.get(key)
-        if isinstance(val, str) and len(val) == 64 and _SHA256_RE.fullmatch(val):
-            return val.lower()
-    for f in _unwrap_findings(item.get("findings")):
-        if not isinstance(f, dict):
-            continue
-        ev = f.get("evidence")
-        if isinstance(ev, dict):
-            for k in ("sha256", "file_sha256"):
-                v = ev.get(k)
-                if isinstance(v, str) and len(v) == 64 and _SHA256_RE.fullmatch(v):
-                    return v.lower()
-    return None
-
-
 def _normalize_payload(
     payload: dict[str, Any],
     *,
@@ -214,7 +196,7 @@ def _normalize_payload(
                 "reasons": list(verdict.get("reasons") or []),
                 "severity_counts": dict(verdict.get("severity_counts") or {}),
                 "findings": [nf for f in _unwrap_findings(res.get("findings")) if (nf := _norm_finding(f))],
-                "sha256": _extract_sha256(res),
+                "sha256": models.extract_sha256(res),
             })
         corr = payload.get("correlation")
         return items, corr if isinstance(corr, dict) else None, ts
@@ -234,7 +216,7 @@ def _normalize_payload(
         "reasons": list(verdict.get("reasons") or []),
         "severity_counts": dict(verdict.get("severity_counts") or {}),
         "findings": [nf for f in _unwrap_findings(payload.get("findings")) if (nf := _norm_finding(f))],
-        "sha256": _extract_sha256(payload),
+        "sha256": models.extract_sha256(payload),
     }]
     return items, None, ts
 

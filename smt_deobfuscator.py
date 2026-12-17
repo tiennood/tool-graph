@@ -22,11 +22,8 @@ from typing import Annotated, Any
 import hashing
 import tools_re
 from models import Finding, FindingsDoc
+from native_accelerators import get_z3 as _get_z3
 from typed_graph import REG, Domain
-
-_Z3_MOD: Any = None
-_Z3_TRIED = False
-_Z3_INIT_LOCK = threading.Lock()
 
 _NP_MOD: Any = None
 _NP_TRIED = False
@@ -79,19 +76,6 @@ _OPAQUE_BYTECODE_TEMPLATES: tuple[tuple[str, str, bytes], ...] = (
     ("ollvm_consecutive_even", "lea rcx,[rax+1]; imul rcx,rax; test cl,1; jz", b"\x48\x8d\x48\x01\x48\x0f\xaf\xc8\xf6\xc1\x01\x74"),
     ("ollvm_consecutive_even", "lea rcx,[rax+1]; imul rcx,rax; test cl,1; jnz", b"\x48\x8d\x48\x01\x48\x0f\xaf\xc8\xf6\xc1\x01\x75"),
 )
-
-
-def _get_z3() -> Any:
-    global _Z3_MOD, _Z3_TRIED
-    if not _Z3_TRIED:
-        with _Z3_INIT_LOCK:
-            if not _Z3_TRIED:
-                try:
-                    _Z3_MOD = importlib.import_module("z3")
-                except ImportError:
-                    _Z3_MOD = None
-                _Z3_TRIED = True
-    return _Z3_MOD
 
 
 def _get_numpy() -> Any:
