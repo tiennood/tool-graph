@@ -26,12 +26,25 @@ from typing import Any
 
 SCHEMA_VERSION = "rewb.opengrep_ast.v1"
 
+SCANNED_EXTENSIONS: frozenset[str] = frozenset({
+    ".py",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".tsx",
+    ".java",
+    ".sol",
+})
+
 _RULE_PREFIX = "sast.opengrep."
 _RULE_SEVERITY: dict[str, str] = {
     "sast.opengrep.code_exec": "high",
     "sast.opengrep.deserialization": "high",
     "sast.opengrep.command_injection": "high",
     "sast.opengrep.dynamic_class_loading": "medium",
+    "sast.opengrep.solidity_reentrancy": "high",
+    "sast.opengrep.solidity_tx_origin": "high",
 }
 _OPENGREP_SEV_MAP: dict[str, str] = {
     "ERROR": "high",
@@ -44,8 +57,7 @@ _OPENGREP_SEV_MAP: dict[str, str] = {
 }
 _MAX_MATCHES_REPORTED = 100
 
-_EMBEDDED_RULES_YAML = """\
-rules:
+_EMBEDDED_RULES_YAML = r"""rules:
   - id: sast.opengrep.code_exec.py
     languages: [python]
     severity: ERROR
@@ -94,6 +106,22 @@ rules:
     pattern-either:
       - pattern: new DexClassLoader(...)
       - pattern: new PathClassLoader(...)
+
+  - id: sast.opengrep.solidity_reentrancy.sol
+    languages: [solidity]
+    severity: ERROR
+    message: Potential Solidity reentrancy with external call before state write
+    pattern-regex: '\.call\s*(?:\{[^}]*\})?\s*\([^)]*\)[^;]*;[\s\S]{0,240}?\b[A-Za-z_][A-Za-z0-9_]*\s*\[[^\]]+\]\s*(?:-=|=)(?!=)'
+
+  - id: sast.opengrep.solidity_tx_origin.sol
+    languages: [solidity]
+    severity: ERROR
+    message: Insecure Solidity authorization using tx.origin instead of msg.sender
+    pattern-either:
+      - pattern: require(tx.origin == $OWNER, ...)
+      - pattern: require($OWNER == tx.origin, ...)
+      - pattern: if (tx.origin == $OWNER) ...
+      - pattern: if (tx.origin != $OWNER) ...
 """
 
 
@@ -356,12 +384,24 @@ def _self_check() -> dict[str, Any]:
                 "start": {"line": 22},
                 "extra": {"severity": "WARNING", "message": "DexClassLoader"},
             },
+            {
+                "check_id": "sast.opengrep.solidity_reentrancy.sol",
+                "path": "contracts/Vault.sol",
+                "start": {"line": 12},
+                "extra": {"severity": "ERROR", "message": "reentrancy"},
+            },
+            {
+                "check_id": "sast.opengrep.solidity_tx_origin.sol",
+                "path": "contracts/Vault.sol",
+                "start": {"line": 20},
+                "extra": {"severity": "ERROR", "message": "tx.origin auth"},
+            },
         ]
     }
     parsed = parse_opengrep_report(fixture, target_name="fixture")
     got_rules = {f["rule"]: f["severity"] for f in parsed["findings"]}
     parser_ok = (
-        parsed["match_count"] == 4
+        parsed["match_count"] == 6
         and got_rules == _RULE_SEVERITY
         and all("/" not in m["file"] and "\\" not in m["file"] for m in parsed["matches"])
     )

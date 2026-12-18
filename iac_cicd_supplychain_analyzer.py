@@ -35,8 +35,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
+import setup_tools
 import tools_re
-from models import FindingsDoc, dicts_to_findings
+from models import FindingsDoc, dicts_to_findings, normalize_finding
 from typed_graph import REG, Domain
 
 __all__ = [
@@ -47,7 +48,10 @@ __all__ = [
     "audit_iac_cicd_manifest",
     "classify_iac_artifact",
     "discover_trivy_binary",
+    "discover_zizmor_binary",
     "main",
+    "parse_zizmor_json",
+    "run_zizmor_json",
 ]
 
 SCHEMA_VERSION = "rewb.iac_cicd_supplychain.v1"
@@ -341,6 +345,14 @@ def discover_trivy_binary() -> str | None:
     return shutil.which("trivy")
 
 
+def discover_zizmor_binary() -> str | None:
+    """Locate optional `zizmor` binary via `REWB_ZIZMOR_BIN` or `setup_tools.find_installed_binary`."""
+    env_override = os.environ.get("REWB_ZIZMOR_BIN", "").strip()
+    if env_override and Path(env_override).is_file():
+        return str(Path(env_override))
+    return setup_tools.find_installed_binary("zizmor")
+
+
 def classify_iac_artifact(path: str | Path, *, content: str | None = None) -> str:
     """Classify an artifact path/content into an IaC/CI-CD family or `'not_iac'`."""
     raw_str = str(path or "").replace("\\", "/")
@@ -375,8 +387,9 @@ def classify_iac_artifact(path: str | Path, *, content: str | None = None) -> st
 
 
 def _decide(findings: Sequence[dict[str, Any]]) -> str:
-    highs = sum(1 for f in findings if f.get("severity") == "high")
-    meds = sum(1 for f in findings if f.get("severity") == "medium")
+    verdict_findings = [f for f in findings if f.get("authority") != "enrichment"]
+    highs = sum(1 for f in verdict_findings if f.get("severity") == "high")
+    meds = sum(1 for f in verdict_findings if f.get("severity") == "medium")
     if highs >= 1:
         return "block"
     if meds >= 1:
@@ -594,40 +607,217 @@ def analyze_iac_text(text: str, *, kind: str, artifact_name: str = "artifact") -
     }
 
 
-def _run_trivy_config(path: Path, *, use_trivy: bool, timeout_s: float) -> dict[str, Any]:
-    bin_path = discover_trivy_binary()
-    if not use_trivy:
-        return {"status": "skipped_disabled", "available": bin_path is not None, "misconfigs": 0}
+_EXT_SEV_MAP: dict[str, str] = {
+    "CRITICAL": "high",
+    "HIGH": "high",
+    "MEDIUM": "medium",
+    "MODERATE": "medium",
+    "LOW": "low",
+    "INFO": "info",
+    "INFORMATIONAL": "info",
+    "UNKNOWN": "info",
+}
+
+
+def parse_zizmor_json(
+    raw_json: str | list[Any] | dict[str, Any],
+    *,
+    artifact_name: str = "artifact",
+) -> list[dict[str, Any]]:
+    """Pure parser for `zizmor --format json` output -> canonical `authority='enrichment'` findings."""
+    parsed: Any = raw_json
+    if isinstance(raw_json, str):
+        s = raw_json.strip()
+        if not s:
+            return []
+        try:
+            parsed = json.loads(s)
+        except json.JSONDecodeError:
+            return []
+    if isinstance(parsed, dict):
+        items = parsed.get("findings") or parsed.get("results") or []
+    elif isinstance(parsed, list):
+        items = parsed
+    else:
+        return []
+
+    safe_name = _safe_basename(artifact_name)
+    out: list[dict[str, Any]] = []
+    for entry in items:
+        if not isinstance(entry, dict):
+            continue
+        ident = str(entry.get("ident") or entry.get("id") or "audit").strip()
+        slug = re.sub(r"[^a-zA-Z0-9_.-]+", "_", ident).strip("_").lower() or "audit"
+        det = entry.get("determinations") if isinstance(entry.get("determinations"), dict) else {}
+        raw_sev = str(det.get("severity") or entry.get("severity") or "MEDIUM").upper()
+        severity = _EXT_SEV_MAP.get(raw_sev, "medium")
+        desc = str(entry.get("desc") or entry.get("message") or f"Zizmor audit hit: {ident}").strip()
+        confidence = str(det.get("confidence") or "").strip()
+        raw_item = {
+            "rule": f"cicd.zizmor.{slug}",
+            "severity": severity,
+            "authority": "enrichment",
+            "tool": "zizmor",
+            "artifact": safe_name,
+            "message": desc[:240],
+            "evidence": {
+                "ident": ident,
+                "confidence": confidence,
+                "artifact": safe_name,
+            },
+        }
+        out.append(normalize_finding(raw_item, "zizmor", strict_internal=False).model_dump())
+    return out
+
+
+def run_zizmor_json(
+    path: str | Path,
+    *,
+    use_zizmor: bool = False,
+    timeout_s: float = 15.0,
+) -> dict[str, Any]:
+    """Run optional offline `zizmor --format json --offline <file>` on a GitHub Actions workflow."""
+    bin_path = discover_zizmor_binary()
+    if not use_zizmor:
+        return {
+            "status": "skipped_disabled",
+            "available": bin_path is not None,
+            "authority": "enrichment",
+            "finding_count": 0,
+            "findings": [],
+        }
     if not bin_path:
-        return {"status": "skipped_missing_binary", "available": False, "misconfigs": 0}
+        return {
+            "status": "skipped_missing_binary",
+            "available": False,
+            "authority": "enrichment",
+            "finding_count": 0,
+            "findings": [],
+        }
+    p = Path(path)
     started = time.perf_counter()
     try:
         proc = subprocess.run(
-            [bin_path, "config", "--format", "json", "--quiet", str(path)],
+            [bin_path, "--format", "json", "--offline", str(p)],
             capture_output=True,
             text=True,
-            timeout=timeout_s,
+            encoding="utf-8",
+            errors="replace",
+            timeout=max(1.0, float(timeout_s)),
             check=False,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return {
             "status": f"error:{type(exc).__name__}",
             "available": True,
-            "misconfigs": 0,
+            "authority": "enrichment",
+            "finding_count": 0,
+            "findings": [],
             "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
         }
-    misconfigs = 0
+
+    findings = parse_zizmor_json(proc.stdout or "", artifact_name=_safe_basename(p))
+    stdout_ok = (proc.stdout or "").lstrip().startswith(("[", "{"))
+    return {
+        "status": "ok" if (proc.returncode == 0 or stdout_ok) else f"rc:{proc.returncode}",
+        "available": True,
+        "authority": "enrichment",
+        "finding_count": len(findings),
+        "findings": findings,
+        "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+    }
+
+
+def _run_trivy_config(
+    path: Path,
+    *,
+    use_trivy: bool | None,
+    timeout_s: float,
+    iac_kind: str = "",
+) -> dict[str, Any]:
+    bin_path = discover_trivy_binary()
+    if use_trivy is False:
+        return {
+            "status": "skipped_disabled",
+            "available": bin_path is not None,
+            "authority": "enrichment",
+            "misconfigs": 0,
+            "findings": [],
+        }
+    if use_trivy is None and iac_kind == "not_iac":
+        return {
+            "status": "skipped_not_iac",
+            "available": bin_path is not None,
+            "authority": "enrichment",
+            "misconfigs": 0,
+            "findings": [],
+        }
+    if not bin_path:
+        return {
+            "status": "skipped_missing_binary",
+            "available": False,
+            "authority": "enrichment",
+            "misconfigs": 0,
+            "findings": [],
+        }
+    started = time.perf_counter()
+    try:
+        proc = subprocess.run(
+            [bin_path, "config", "--format", "json", "--quiet", str(path)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=max(1.0, float(timeout_s)),
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {
+            "status": f"error:{type(exc).__name__}",
+            "available": True,
+            "authority": "enrichment",
+            "misconfigs": 0,
+            "findings": [],
+            "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+        }
+    safe_name = _safe_basename(path)
+    trivy_findings: list[dict[str, Any]] = []
     if proc.stdout.strip().startswith("{"):
         try:
             obj = json.loads(proc.stdout)
             for res in obj.get("Results") or []:
-                misconfigs += len(res.get("Misconfigurations") or [])
+                if not isinstance(res, dict):
+                    continue
+                for mis in res.get("Misconfigurations") or []:
+                    if not isinstance(mis, dict):
+                        continue
+                    avd_id = str(mis.get("AVDID") or mis.get("ID") or "misconfig").strip()
+                    slug = re.sub(r"[^a-zA-Z0-9_.-]+", "_", avd_id).strip("_").lower() or "misconfig"
+                    sev = _EXT_SEV_MAP.get(str(mis.get("Severity") or "MEDIUM").upper(), "medium")
+                    title = str(mis.get("Title") or mis.get("Message") or avd_id).strip()
+                    trivy_findings.append(
+                        normalize_finding(
+                            {
+                                "rule": f"iac.trivy.{slug}",
+                                "severity": sev,
+                                "authority": "enrichment",
+                                "tool": "trivy_config",
+                                "artifact": safe_name,
+                                "message": title[:240],
+                                "evidence": {"id": avd_id, "artifact": safe_name},
+                            },
+                            "trivy_config",
+                            strict_internal=False,
+                        ).model_dump()
+                    )
         except json.JSONDecodeError:
             pass
     return {
         "status": "ok" if proc.returncode == 0 else f"rc:{proc.returncode}",
         "available": True,
-        "misconfigs": misconfigs,
+        "authority": "enrichment",
+        "misconfigs": len(trivy_findings),
+        "findings": trivy_findings,
         "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
     }
 
@@ -635,10 +825,16 @@ def _run_trivy_config(path: Path, *, use_trivy: bool, timeout_s: float) -> dict[
 def analyze_iac_artifact(
     path: str | Path,
     *,
-    use_trivy: bool = False,
+    use_trivy: bool | None = None,
+    use_zizmor: bool = False,
     timeout_s: float = 15.0,
 ) -> dict[str, Any]:
-    """Classify and analyze an IaC or CI/CD file on disk (offline by default)."""
+    """Classify and analyze an IaC or CI/CD file on disk.
+
+    When `use_trivy is None`, auto-enables `trivy config` with `authority="enrichment"`
+    if `trivy` is installed and the artifact is classified as IaC. Explicit `use_trivy=False`
+    always disables `trivy`.
+    """
     started = time.perf_counter()
     p = Path(path)
     safe_name = _safe_basename(p)
@@ -650,15 +846,28 @@ def analyze_iac_artifact(
             "artifact": safe_name,
             "iac_kind": "not_iac",
             "findings": [],
+            "enrichment_findings": [],
             "decision": "inconclusive",
-            "trivy_probe": _run_trivy_config(p, use_trivy=False, timeout_s=timeout_s),
+            "trivy_probe": _run_trivy_config(p, use_trivy=False, timeout_s=timeout_s, iac_kind="not_iac"),
+            "zizmor_probe": run_zizmor_json(p, use_zizmor=False, timeout_s=timeout_s),
             "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
         }
 
     text = p.read_bytes()[:_MAX_READ_BYTES].decode("utf-8", errors="ignore")
     kind = classify_iac_artifact(p, content=text)
     report = analyze_iac_text(text, kind=kind, artifact_name=safe_name)
-    report["trivy_probe"] = _run_trivy_config(p, use_trivy=use_trivy, timeout_s=timeout_s)
+    trivy_probe = _run_trivy_config(p, use_trivy=use_trivy, timeout_s=timeout_s, iac_kind=kind)
+    zizmor_probe = run_zizmor_json(
+        p,
+        use_zizmor=bool(use_zizmor and kind == "github_actions"),
+        timeout_s=timeout_s,
+    )
+    report["trivy_probe"] = trivy_probe
+    report["zizmor_probe"] = zizmor_probe
+    report["enrichment_findings"] = [
+        *(trivy_probe.get("findings") or []),
+        *(zizmor_probe.get("findings") or []),
+    ]
     report["elapsed_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
     return report
 
@@ -878,6 +1087,21 @@ def _run_self_check() -> dict[str, Any]:
         for f in r_ms["findings"]
     ), r_ms
 
+    # Zizmor parser + disabled/fallback verification (offline, zero PII)
+    zizmor_fixture = [
+        {
+            "ident": "template-injection",
+            "desc": "Untrusted expression interpolated in run script",
+            "determinations": {"severity": "High", "confidence": "High"},
+        }
+    ]
+    zm_findings = parse_zizmor_json(zizmor_fixture, artifact_name="/opt/repo/.github/workflows/ci.yml")
+    assert len(zm_findings) == 1 and zm_findings[0]["rule"] == "cicd.zizmor.template-injection", zm_findings
+    assert zm_findings[0]["authority"] == "enrichment", zm_findings
+    assert zm_findings[0]["artifact"] == "ci.yml", zm_findings
+    zm_disabled = run_zizmor_json("ci.yml", use_zizmor=False)
+    assert zm_disabled["status"] == "skipped_disabled" and zm_disabled["findings"] == [], zm_disabled
+
     payload = {
         "self_check": "PASS",
         "pass": True,
@@ -887,8 +1111,10 @@ def _run_self_check() -> dict[str, Any]:
         "dockerfile_rules": doc_rules,
         "kubernetes_rules": k8s_rules,
         "terraform_rules": tf_rules,
+        "zizmor_parser_ok": True,
         "clean_findings": 0,
         "trivy_available": discover_trivy_binary() is not None,
+        "zizmor_available": discover_zizmor_binary() is not None,
         "network_io": False,
         "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
     }
@@ -904,7 +1130,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         description="Pure-stdlib IaC & CI/CD Supply-Chain Security Analyzer.",
     )
     parser.add_argument("path", nargs="?", help="Path to Dockerfile, Kubernetes YAML, Terraform .tf, or GitHub Actions workflow.")
-    parser.add_argument("--use-trivy", action="store_true", help="Enable optional local `trivy config` bridge (off by default).")
+    parser.add_argument("--use-trivy", dest="use_trivy", action="store_true", default=None, help="Force-enable local `trivy config` enrichment.")
+    parser.add_argument("--no-trivy", dest="use_trivy", action="store_false", help="Explicitly disable `trivy config` enrichment.")
+    parser.add_argument("--use-zizmor", action="store_true", help="Enable optional offline `zizmor` GHA enrichment.")
     parser.add_argument("--compact", action="store_true", help="Emit compact single-line JSON.")
     parser.add_argument("--self-check", action="store_true", help="Run offline deterministic self-check.")
     opts = parser.parse_args(argv)
@@ -914,7 +1142,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         if not opts.path:
             parser.error("artifact path is required unless --self-check is specified")
-        report = analyze_iac_artifact(opts.path, use_trivy=opts.use_trivy)
+        report = analyze_iac_artifact(opts.path, use_trivy=opts.use_trivy, use_zizmor=opts.use_zizmor)
 
     rendered = (
         json.dumps(report, ensure_ascii=False, separators=(",", ":")) + "\n"

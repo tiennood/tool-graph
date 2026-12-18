@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import http.client
+import importlib.util
 import io
 import ipaddress
 import json
@@ -676,6 +677,73 @@ def analyze_ml_model_bytes(
     }
 
 
+def _probe_optional_modelscan_fickling(path: str | Path) -> list[dict[str, Any]]:
+    """Optional lazy enrichment via installed `modelscan` / `fickling` (returns [] when absent)."""
+    target = Path(path)
+    if not target.is_file():
+        return []
+    safe_name = _safe_basename(target)
+    findings: list[dict[str, Any]] = []
+
+    try:
+        if importlib.util.find_spec("fickling") is not None:
+            from fickling.analysis import check_safety  # noqa: PLC0415
+            from fickling.fickle import Pickled  # noqa: PLC0415
+
+            with target.open("rb") as fh:
+                raw = fh.read(_MAX_READ_BYTES)
+            if raw and not raw.startswith(b"PK\x03\x04"):
+                pickled = Pickled.load(io.BytesIO(raw))
+                res = check_safety(pickled)
+                sev_obj = getattr(res, "severity", None)
+                sev_name = str(getattr(sev_obj, "name", sev_obj) or "").upper()
+                if sev_name in ("OVERTLY_MALICIOUS", "LIKELY_OVERTLY_MALICIOUS", "SUSPICIOUS", "POSSIBLY_UNSAFE"):
+                    findings.append({
+                        "rule": "ml.fickling.unsafe_pickle_ast",
+                        "severity": "high" if "MALICIOUS" in sev_name else "medium",
+                        "message": f"fickling static AST analysis flagged {safe_name} ({sev_name})",
+                        "evidence": {"artifact": safe_name, "fickling_severity": sev_name},
+                        "authority": "enrichment",
+                    })
+    except ImportError:
+        pass
+    except Exception:  # noqa: BLE001
+        pass
+
+    try:
+        if importlib.util.find_spec("modelscan") is not None:
+            from modelscan.modelscan import ModelScan  # noqa: PLC0415
+
+            ms = ModelScan()
+            scan_res = ms.scan(target)
+            issues = (scan_res or {}).get("issues") or []
+            if issues:
+                sev_map = {"CRITICAL": "high", "HIGH": "high", "MEDIUM": "medium", "LOW": "low"}
+                top_sev = "medium"
+                descriptions: list[str] = []
+                for issue in issues[:8]:
+                    if isinstance(issue, Mapping):
+                        s_raw = str(issue.get("severity") or "").upper()
+                        if sev_map.get(s_raw) == "high":
+                            top_sev = "high"
+                        desc = str(issue.get("description") or issue.get("operator") or "")[:120]
+                        if desc:
+                            descriptions.append(desc)
+                findings.append({
+                    "rule": "ml.modelscan.unsafe_operator",
+                    "severity": top_sev,
+                    "message": f"modelscan reported {len(issues)} issue(s) in {safe_name}",
+                    "evidence": {"artifact": safe_name, "issue_count": len(issues), "samples": descriptions[:8]},
+                    "authority": "enrichment",
+                })
+    except ImportError:
+        pass
+    except Exception:  # noqa: BLE001
+        pass
+
+    return findings
+
+
 def analyze_ml_model_artifact(path: str | Path) -> dict[str, Any]:
     """Classify and statically analyze an AI/ML model file on disk (zero execution)."""
     started = time.perf_counter()
@@ -700,6 +768,7 @@ def analyze_ml_model_artifact(path: str | Path) -> dict[str, Any]:
 
     if kind == "pytorch_zip":
         findings = _analyze_pytorch_zip_path(p, safe_name)
+        findings.extend(_probe_optional_modelscan_fickling(p))
         return {
             "schema": SCHEMA_VERSION,
             "schema_version": SCHEMA_VERSION,
@@ -724,6 +793,7 @@ def analyze_ml_model_artifact(path: str | Path) -> dict[str, Any]:
             else:
                 st_data = prefix
         findings = _analyze_safetensors(st_data, safe_name, total_file_size=file_size)
+        findings.extend(_probe_optional_modelscan_fickling(p))
         return {
             "schema": SCHEMA_VERSION,
             "schema_version": SCHEMA_VERSION,
@@ -759,6 +829,11 @@ def analyze_ml_model_artifact(path: str | Path) -> dict[str, Any]:
             "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
         }
     res = analyze_ml_model_bytes(data, kind=kind, artifact_name=safe_name)
+    if kind != "not_ml_model":
+        extra = _probe_optional_modelscan_fickling(p)
+        if extra:
+            res["findings"] = list(res.get("findings") or []) + extra
+            res["decision"] = _decide(res["findings"])
     res["elapsed_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
     return res
 
@@ -1492,6 +1567,7 @@ def _run_self_check() -> dict[str, Any]:
     } <= hf_rules, hf_rules
 
     assert classify_ml_model_artifact("readme.md", data=b"# hello") == "not_ml_model"
+    assert _probe_optional_modelscan_fickling("__nonexistent_model__.pkl") == []
 
     # 7. Offline SSRF & HTTP-redirect guard check
     for blocked_url in (

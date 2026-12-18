@@ -480,13 +480,17 @@ def _normalize_finding(raw: Any, rel_path: str) -> dict[str, Any] | None:
     sev = str(raw.get("severity") or "info").strip().lower()
     if sev not in ("high", "medium", "low", "info"):
         sev = "info"
-    msg = str(raw.get("message") or "").strip()
-    return {
+    msg = str(raw.get("message") or raw.get("detail") or "").strip()
+    out: dict[str, Any] = {
         "rule": rule,
         "severity": sev,
         "message": msg,
         "path": rel_path,
     }
+    auth = str(raw.get("authority") or "").strip().lower()
+    if auth:
+        out["authority"] = auth
+    return out
 
 
 def _scan_pkg_fallback(path: Path, rel_path: str) -> list[dict[str, Any]]:
@@ -531,8 +535,9 @@ def _call_optional_scanner(mod_name: str, fn_candidates: tuple[str, ...], path: 
 
 
 def _decide_from_findings(findings: list[dict[str, Any]]) -> str:
-    highs = sum(1 for f in findings if f["severity"] == "high")
-    meds = sum(1 for f in findings if f["severity"] == "medium")
+    verdict_findings = [f for f in findings if f.get("authority") != "enrichment"]
+    highs = sum(1 for f in verdict_findings if f["severity"] == "high")
+    meds = sum(1 for f in verdict_findings if f["severity"] == "medium")
     if highs >= 1:
         return "block"
     if meds >= 2:
@@ -658,7 +663,7 @@ def scan_workspace(
     max_files: int = 500,
     budget_s: float | None = 30.0,
     workers: int | None = None,
-    include_trivy: bool = False,
+    include_trivy: bool | None = None,
     include_sast: bool = False,
     include_secrets: bool = False,
     include_sarif: bool = False,
@@ -691,8 +696,9 @@ def scan_workspace(
             file_results = [fut.result() for fut in futs]
 
     trivy_findings: list[dict[str, Any]] = []
-    if include_trivy and (deadline is None or time.perf_counter() < deadline):
+    if include_trivy is not False and (deadline is None or time.perf_counter() < deadline):
         rem = max(1.0, (deadline - time.perf_counter())) if deadline is not None else 15.0
+        auto_enrichment = include_trivy is None
         try:
             import supply_chain_trivy_syft as scts  # noqa: PLC0415
 
@@ -701,6 +707,8 @@ def scan_workspace(
                 for rf in tr_out.get("findings") or []:
                     nf = _normalize_finding(rf, ".")
                     if nf is not None:
+                        if auto_enrichment:
+                            nf["authority"] = "enrichment"
                         trivy_findings.append(nf)
         except (ImportError, AttributeError, OSError, RuntimeError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
             _LOG.debug("trivy secrets scan skipped: %s", exc)
@@ -896,7 +904,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-files", type=int, default=500, help="Maximum files to discover (default: 500).")
     parser.add_argument("--budget", type=float, default=30.0, help="Wall-clock budget in seconds (default: 30.0).")
     parser.add_argument("--workers", type=int, default=None, help="Bounded worker thread count.")
-    parser.add_argument("--trivy", action="store_true", help="Include Trivy secrets scan if binary is installed.")
+    parser.add_argument("--trivy", dest="trivy", action="store_true", default=None, help="Force-enable Trivy secrets scan if binary is installed.")
+    parser.add_argument("--no-trivy", dest="trivy", action="store_false", help="Explicitly disable Trivy secrets scan.")
     parser.add_argument("--sast", action="store_true", help="Include Opengrep AST SAST scan if binary is installed.")
     parser.add_argument("--secrets", action="store_true", help="Include Gitleaks secret scan if binary is installed.")
     parser.add_argument("--sarif", action="store_true", help="Attach SARIF 2.1.0 summary to output JSON.")

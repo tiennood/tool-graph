@@ -115,6 +115,7 @@ CORE_NAMES = frozenset({
     "primitive_recursive_unpacker.py", "primitive_declarative_text.py",
     "primitive_live_resolver.py", "primitive_forensic_binary.py",
     "fixpoint_decomposer.py", "datalog_poc_reasoner.py",
+    "osv_grype_vuln_adapter.py", "floss_qpdf_adapter.py",
 })
 LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
 # A structural analyser speaks with this authority; anything else may describe

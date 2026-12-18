@@ -62,7 +62,7 @@ def classify_layer(mod: str) -> str:
         return "L5_Exporters_Enforce"
     if mod in {"ci_runner", "run_suite", "benchmark_gate", "corpus_eval", "setup", "setup_tools", "vendor_bootstrap", "generate_arch_map", "install_git_hooks", "suite_xdist_plugin", "bench_heuristic", "diag_androguard", "measure_unseen", "mime_spine"}:
         return "L6_Tooling_CI"
-    if any(mod.endswith(s) for s in ("_analyzer", "_scanner", "_extractor", "_verifier", "_forensics", "_bridge", "_tracer", "_audit", "_unpacker", "_sandbox")) or mod.startswith(("yara_", "apk_", "pe_", "elf_", "macho_", "dex_", "native_", "inproc_")):
+    if any(mod.endswith(s) for s in ("_analyzer", "_scanner", "_extractor", "_verifier", "_forensics", "_bridge", "_tracer", "_audit", "_unpacker", "_sandbox", "_adapter")) or mod.startswith(("yara_", "apk_", "pe_", "elf_", "macho_", "dex_", "native_", "inproc_")):
         return "L3_Analyzers"
     return "L6_Aux"
 

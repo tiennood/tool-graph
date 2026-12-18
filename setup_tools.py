@@ -10,7 +10,7 @@ Zero third-party dependencies, zero hand-tuned weights, zero PII in JSON output,
 zero network I/O in `--check` and `--self-check`.
 
 Standalone CLI:
-    python setup_tools.py [--check] [--only rg,fd,...] [--with-jadx | --all]
+    python setup_tools.py [--check] [--only rg,fd,...] [--with-jadx | --with-extended | --all]
                           [--latest] [--force] [--dest <dir>] [--compact] [--self-check]
 """
 from __future__ import annotations
@@ -119,7 +119,7 @@ def find_installed_binary(name: str, *, bin_dir: Path | None = None) -> str | No
         return shutil.which("jadx")
 
     exe = _exe_name(name)
-    for cand in (bdir / exe, bdir / name):
+    for cand in (bdir / exe, bdir / name, bdir / name / "bin" / exe, bdir / name / "bin" / name):
         if cand.is_file():
             return str(cand)
     return shutil.which(name)
@@ -223,7 +223,9 @@ def extract_binary_from_archive(
                         shutil.copyfileobj(src, dst)
                     if out_p.name.lower() in want_set:
                         _chmod_exec(out_p)
-                return target_root / "bin" / ("jadx.bat" if os.name == "nt" else "jadx")
+                if (dir_name or primary_base) == "jadx":
+                    return target_root / "bin" / ("jadx.bat" if os.name == "nt" else "jadx")
+                return target_root / "bin" / _exe_name(primary_base)
 
             matched_primary: Path | None = None
             for info in zf.infolist():
@@ -331,6 +333,7 @@ def install_tools(
     *,
     only: Sequence[str] | None = None,
     with_jadx: bool = False,
+    with_extended: bool = False,
     use_latest: bool = False,
     force: bool = False,
     dest: Path | None = None,
@@ -351,7 +354,10 @@ def install_tools(
         requested = [
             name
             for name in sorted(tools_map)
-            if with_jadx or str(tools_map[name].get("group") or "core") != "java"
+            if (
+                (with_jadx or str(tools_map[name].get("group") or "core") != "java")
+                and (with_extended or str(tools_map[name].get("group") or "core") != "extended")
+            )
         ]
 
     results: dict[str, dict[str, Any]] = {}
@@ -530,7 +536,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--check", action="store_true", help="Report installed vs missing tools without downloading.")
     parser.add_argument("--only", default="", help="Comma-separated list of tools to install (e.g. rg,fd,tlsx,katana).")
     parser.add_argument("--with-jadx", action="store_true", help="Include optional Java-based jadx decompiler.")
-    parser.add_argument("--all", dest="install_all", action="store_true", help="Install all tools including jadx.")
+    parser.add_argument("--with-extended", action="store_true", help="Include extended Tier-S security and binary analysis tools.")
+    parser.add_argument("--all", dest="install_all", action="store_true", help="Install all tools including jadx and extended Tier-S binaries.")
     parser.add_argument("--latest", action="store_true", help="Skip pinned SHA-256 verification (opt-in).")
     parser.add_argument("--force", action="store_true", help="Re-download and overwrite already-installed binaries.")
     parser.add_argument("--dest", type=Path, default=None, help="Override destination bin directory.")
@@ -550,6 +557,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         report = install_tools(
             only=only_list,
             with_jadx=bool(opts.with_jadx or opts.install_all),
+            with_extended=bool(opts.with_extended or opts.install_all),
             use_latest=bool(opts.latest),
             force=bool(opts.force),
             dest=opts.dest,

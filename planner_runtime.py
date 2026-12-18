@@ -67,6 +67,7 @@ import fast_pe_mmap  # noqa: F401  -- zero-copy mmap PE imports/sections
 import fast_strings_mmap  # noqa: F401  -- zero-copy SIMD/mmap ASCII+UTF-16LE strings
 import firmware_rom_audit  # noqa: F401  -- UEFI/SquashFS/U-Boot/Android/CramFS/JFFS2 audit
 import fixpoint_decomposer  # noqa: F401  -- Universal bounded fixpoint decomposer & opaque boundary audit
+import floss_qpdf_adapter  # noqa: F401  -- FLOSS obfuscated strings & QPDF PDF structure enrichment
 import forensic_analyzers  # noqa: F401  -- Minidump/SQLite/PCAP zero-copy analyzers
 import go_rust_attribution  # noqa: F401  -- Zero-copy Go buildinfo & Rust Cargo attribution
 import iac_cicd_supplychain_analyzer  # noqa: F401  -- Dockerfile/K8s/Terraform/GitHub Actions audit
@@ -82,6 +83,7 @@ import native_accelerators  # noqa: F401  -- C++/Rust native LIEF/yara_x/PyMuPDF
 import office_rtf_ole_audit  # noqa: F401  -- RTF objdata/CVE-2017-11882 & EML attachment audit
 import ole2_msi_auditor  # noqa: F401  -- Deep OLE2/MSI CFBF & CustomAction/Ole10Native audit
 import oletools_macro_deobf  # noqa: F401  -- oletools VBA/XLM macro deobfuscator & MacroRaptor
+import osv_grype_vuln_adapter  # noqa: F401  -- OSV-Scanner & Grype SCA/SBOM vulnerability enrichment
 import pdf_active_streams  # noqa: F401  -- PyMuPDF decompressed /JS, /Launch, /EmbeddedFile audit
 import pdf_ocr_bridge  # noqa: F401  -- PyMuPDF + Tesseract OCR bridge for scanned PDFs
 import pe_authenticode_audit  # noqa: F401  -- PE Authenticode, Rich Header, PDB & delay-imports

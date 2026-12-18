@@ -1276,6 +1276,20 @@ def auto_deep_scan(
             telemetry,
         )
         all_findings.extend(ws_findings)
+        import osv_grype_vuln_adapter
+
+        scanners_invoked.append("osv_grype_vuln_adapter")
+        _, f_vuln = _run_branch(
+            "osv_grype_vuln_adapter",
+            lambda: osv_grype_vuln_adapter.scan_osv_grype(
+                target,
+                live_network=live_network,
+                timeout_s=min(15.0, float(budget_s)),
+            ),
+            target,
+            telemetry,
+        )
+        all_findings.extend(f_vuln)
         if (
             (target / "config.json").is_file()
             or (target / "tokenizer_config.json").is_file()
@@ -1538,11 +1552,13 @@ def auto_deep_scan(
         import iac_cicd_supplychain_analyzer
 
         scanners_invoked.append("iac_cicd_supplychain_analyzer")
+        use_zizmor = bool(iac_cicd_supplychain_analyzer.discover_zizmor_binary())
         _, f_iac = _run_branch(
             "iac_cicd_supplychain_analyzer",
             lambda: iac_cicd_supplychain_analyzer.analyze_iac_artifact(
                 target,
-                use_trivy=False,
+                use_trivy=None,
+                use_zizmor=use_zizmor,
                 timeout_s=min(15.0, float(budget_s)),
             ),
             target,

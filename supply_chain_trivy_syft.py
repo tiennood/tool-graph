@@ -380,6 +380,101 @@ def run_syft_sbom(path: str | Path, *, timeout_s: float = 20) -> dict[str, Any]:
     return parsed
 
 
+def chain_syft_to_grype(target: str | Path, *, timeout_s: float = 20.0) -> dict[str, Any]:
+    """Run `syft -o cyclonedx-json` and feed the SBOM into `osv_grype_vuln_adapter.scan_grype_sbom()`.
+
+    Returns graceful `{"available": False, ...}` when either `syft` or `grype` is absent.
+    """
+    import osv_grype_vuln_adapter as ogva  # noqa: PLC0415
+
+    t0 = time.perf_counter_ns()
+    target_path = Path(target)
+    target_name = _safe_basename(target_path)
+    syft_bin = find_syft_bin()
+    grype_bin = ogva.find_grype_bin()
+
+    if not syft_bin or not grype_bin:
+        return {
+            "schema": SCHEMA_VERSION,
+            "tool": "syft_grype_chain",
+            "available": False,
+            "syft_available": syft_bin is not None,
+            "grype_available": grype_bin is not None,
+            "authority": "enrichment",
+            "target": target_name,
+            "component_count": 0,
+            "finding_count": 0,
+            "findings": [],
+            "elapsed_ms": round((time.perf_counter_ns() - t0) / 1_000_000, 2),
+            "error": "syft and/or grype binary not found",
+        }
+
+    if not target_path.exists():
+        return {
+            "schema": SCHEMA_VERSION,
+            "tool": "syft_grype_chain",
+            "available": True,
+            "syft_available": True,
+            "grype_available": True,
+            "authority": "enrichment",
+            "target": target_name,
+            "component_count": 0,
+            "finding_count": 0,
+            "findings": [],
+            "elapsed_ms": round((time.perf_counter_ns() - t0) / 1_000_000, 2),
+            "error": "target path does not exist",
+        }
+
+    bounded = max(2.0, float(timeout_s))
+    scheme = "dir" if target_path.is_dir() else "file"
+    cmd = [syft_bin, "scan", f"{scheme}:{target_path}", "-o", "cyclonedx-json", "-q"]
+    raw_sbom, syft_err, _ = _run_json_cmd(cmd, timeout_s=bounded * 0.5)
+    if syft_err or raw_sbom is None:
+        return {
+            "schema": SCHEMA_VERSION,
+            "tool": "syft_grype_chain",
+            "available": True,
+            "syft_available": True,
+            "grype_available": True,
+            "authority": "enrichment",
+            "target": target_name,
+            "component_count": 0,
+            "finding_count": 0,
+            "findings": [],
+            "elapsed_ms": round((time.perf_counter_ns() - t0) / 1_000_000, 2),
+            "error": syft_err or "syft execution failed",
+        }
+
+    syft_parsed = parse_syft_sbom_report(raw_sbom, target_name=target_name)
+    elapsed_s = (time.perf_counter_ns() - t0) / 1_000_000_000
+    rem_s = max(1.0, bounded - elapsed_s)
+    grype_res = ogva.scan_grype_sbom(
+        raw_sbom,
+        target_name=target_name,
+        live_network=False,
+        timeout_s=rem_s,
+    )
+    findings = list(grype_res.get("findings") or [])
+    out: dict[str, Any] = {
+        "schema": SCHEMA_VERSION,
+        "tool": "syft_grype_chain",
+        "available": True,
+        "syft_available": True,
+        "grype_available": True,
+        "authority": "enrichment",
+        "target": target_name,
+        "component_count": syft_parsed["component_count"],
+        "finding_count": len(findings),
+        "findings": findings,
+        "syft": syft_parsed,
+        "grype": grype_res,
+        "elapsed_ms": round((time.perf_counter_ns() - t0) / 1_000_000, 2),
+    }
+    if grype_res.get("error"):
+        out["error"] = grype_res["error"]
+    return out
+
+
 def run_quark_enrichment(path: str | Path, *, timeout_s: float = 90) -> dict[str, Any]:
     """Run optional Quark-Engine Dalvik analysis (strictly `authority='enrichment'`, never blocks)."""
     target = Path(path)
@@ -629,8 +724,10 @@ def _self_check() -> dict[str, Any]:
             live_ok = False
         if live_syft and res["syft"].get("error"):
             live_ok = False
+        chain_res = chain_syft_to_grype(sample_file, timeout_s=10.0)
+        chain_ok = isinstance(chain_res.get("available"), bool) and isinstance(chain_res.get("findings"), list)
 
-    passed = trivy_parser_ok and syft_parser_ok and quark_parser_ok and live_ok
+    passed = trivy_parser_ok and syft_parser_ok and quark_parser_ok and live_ok and chain_ok
     return {
         "pass": passed,
         "schema": SCHEMA_VERSION,
@@ -640,6 +737,7 @@ def _self_check() -> dict[str, Any]:
         "live_trivy_available": live_trivy,
         "live_syft_available": live_syft,
         "live_ok": live_ok,
+        "chain_syft_to_grype_ok": chain_ok,
     }
 
 

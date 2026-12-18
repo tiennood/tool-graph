@@ -188,13 +188,59 @@ def _scan_ooxml_bytes(data: bytes, basename: str, max_member_bytes: int) -> tupl
     }
 
 
+def _enrich_office_with_oletools(target: Path) -> list[dict[str, Any]]:
+    """Optional in-process oletools enrichment for OLE2/OOXML/RTF; returns [] in CLEAN-ENV."""
+    try:
+        import oletools_macro_deobf  # noqa: PLC0415
+
+        if not getattr(oletools_macro_deobf, "_HAS_OLETOOLS", False):
+            return []
+        doc = oletools_macro_deobf.deobfuscate_office_macros(str(target))
+    except Exception:  # noqa: BLE001
+        return []
+    out: list[dict[str, Any]] = []
+    for item in getattr(doc, "findings", ()) or ():
+        rule = getattr(item, "rule", "")
+        if not rule:
+            continue
+        out.append({
+            "rule": str(rule),
+            "severity": str(getattr(item, "severity", "info")),
+            "message": str(getattr(item, "message", "")),
+            "evidence": dict(getattr(item, "evidence", {}) or {}),
+            "authority": "enrichment",
+        })
+    return out
+
+
+def _enrich_pdf_with_qpdf(target: Path) -> list[dict[str, Any]]:
+    """Optional QPDF object-graph enrichment for PDFs; returns [] when qpdf binary is absent."""
+    try:
+        import floss_qpdf_adapter  # noqa: PLC0415
+
+        if not floss_qpdf_adapter.find_qpdf_binary():
+            return []
+        res = floss_qpdf_adapter.run_qpdf_inspect(target)
+    except Exception:  # noqa: BLE001
+        return []
+    if not isinstance(res, dict) or not res.get("available"):
+        return []
+    out: list[dict[str, Any]] = []
+    for item in res.get("findings") or ():
+        if isinstance(item, dict) and item.get("rule"):
+            row = dict(item)
+            row["authority"] = "enrichment"
+            out.append(row)
+    return out
+
+
 def extract_document_payloads(
     path: str | Path,
     *,
     max_disk_ratio: float = _DEFAULT_MAX_DISK_RATIO,
     max_member_bytes: int = _DEFAULT_MAX_MEMBER_BYTES,
 ) -> dict[str, Any]:
-    """Inspect a PDF or OOXML document safely in-memory and return deterministic findings."""
+    """Inspect a PDF or Office (OOXML/OLE2/RTF) document safely and return deterministic findings."""
     started = time.perf_counter()
     target = Path(path)
     if not target.is_file():
@@ -208,8 +254,28 @@ def extract_document_payloads(
 
     if b"%PDF-" in raw[:1024]:
         findings, meta = _scan_pdf_bytes(raw, basename, max_member_bytes)
+        qpdf_findings = _enrich_pdf_with_qpdf(target)
+        if qpdf_findings:
+            findings.extend(qpdf_findings)
+            meta["qpdf_enriched"] = True
     elif raw.startswith(b"PK\x03\x04"):
         findings, meta = _scan_ooxml_bytes(raw, basename, max_member_bytes)
+        ole_findings = _enrich_office_with_oletools(target)
+        if ole_findings:
+            findings.extend(ole_findings)
+            meta["oletools_enriched"] = True
+    elif raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        findings, meta = [], {"format": "ole2"}
+        ole_findings = _enrich_office_with_oletools(target)
+        if ole_findings:
+            findings.extend(ole_findings)
+            meta["oletools_enriched"] = True
+    elif raw.lstrip()[:5] == b"{\\rtf":
+        findings, meta = [], {"format": "rtf"}
+        ole_findings = _enrich_office_with_oletools(target)
+        if ole_findings:
+            findings.extend(ole_findings)
+            meta["oletools_enriched"] = True
     else:
         findings, meta = [], {"format": "unknown"}
 

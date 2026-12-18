@@ -1307,9 +1307,22 @@ def _find_capa_sigs() -> str | None:
     return None
 
 
+def _find_managed_binary(name: str) -> str | None:
+    try:
+        import setup_tools  # noqa: PLC0415
+
+        return setup_tools.find_installed_binary(name)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 _VENDOR_DIE = Path(__file__).resolve().parent / "vendor" / "die" / "diec.exe"
-DIE_EXE = shutil.which("diec") or (str(_VENDOR_DIE) if _VENDOR_DIE.is_file() else None)
-CAPA_EXE = shutil.which("capa")
+DIE_EXE = (
+    shutil.which("diec")
+    or (str(_VENDOR_DIE) if _VENDOR_DIE.is_file() else None)
+    or _find_managed_binary("diec")
+)
+CAPA_EXE = shutil.which("capa") or _find_managed_binary("capa")
 CAPA_RULES = _find_capa_rules()
 CAPA_SIGS = _find_capa_sigs()
 

@@ -98,6 +98,7 @@ CI_CHECKS: list[str] = [
     "verify_online_adaptation.py",
     "verify_retrieval_scaling.py",
     "verify_runtime_healing.py",
+    "verify_v77_oss_plugins.py",
 ]
 
 # Legacy / hardware-coupled verification scripts requiring local Ghidra, WSL, or workstation sample fixtures.

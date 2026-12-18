@@ -459,6 +459,211 @@
           "binary": "jadx/bin/jadx"
         }
       }
+    },
+    "zizmor": {
+      "repo": "zizmorcore/zizmor",
+      "version": "1.33.1",
+      "tag": "v1.33.1",
+      "group": "extended",
+      "version_args": [
+        "--version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "zizmor-x86_64-pc-windows-msvc.zip",
+          "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-pc-windows-msvc.zip",
+          "sha256": "f02ebeedf651da468b4de19d31f0609050af74e11be41dc46d82e355cf44f68b",
+          "size_bytes": 9282813,
+          "archive_format": "zip",
+          "binary": "zizmor.exe"
+        },
+        "linux_amd64": {
+          "asset": "zizmor-x86_64-unknown-linux-gnu.tar.gz",
+          "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz",
+          "sha256": "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43",
+          "size_bytes": 10289697,
+          "archive_format": "tar.gz",
+          "binary": "zizmor"
+        },
+        "darwin_arm64": {
+          "asset": "zizmor-aarch64-apple-darwin.tar.gz",
+          "url": "https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-apple-darwin.tar.gz",
+          "sha256": "68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011",
+          "size_bytes": 9523364,
+          "archive_format": "tar.gz",
+          "binary": "zizmor"
+        }
+      }
+    },
+    "osv-scanner": {
+      "repo": "google/osv-scanner",
+      "version": "2.8.0",
+      "tag": "v2.8.0",
+      "group": "extended",
+      "version_args": [
+        "--version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "osv-scanner_windows_amd64.exe",
+          "url": "https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_windows_amd64.exe",
+          "sha256": "ab2fb619a98d3288f99d275e4076054abf70d0acdc79b27a88c083533d2aed47",
+          "size_bytes": 63972352,
+          "archive_format": "raw",
+          "binary": "osv-scanner.exe"
+        },
+        "linux_amd64": {
+          "asset": "osv-scanner_linux_amd64",
+          "url": "https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64",
+          "sha256": "8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494",
+          "size_bytes": 62714016,
+          "archive_format": "raw",
+          "binary": "osv-scanner"
+        },
+        "darwin_arm64": {
+          "asset": "osv-scanner_darwin_arm64",
+          "url": "https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_darwin_arm64",
+          "sha256": "43dae2cfd45e3ccddeef50218a098a89b35e6f72aad500b94095cea58fad3ee8",
+          "size_bytes": 60070594,
+          "archive_format": "raw",
+          "binary": "osv-scanner"
+        }
+      }
+    },
+    "grype": {
+      "repo": "anchore/grype",
+      "version": "0.124.0",
+      "tag": "v0.124.0",
+      "group": "extended",
+      "version_args": [
+        "version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "grype_0.124.0_windows_amd64.zip",
+          "url": "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_windows_amd64.zip",
+          "sha256": "e9d699622f579ee1b0d59b2bac2a1acdde839a47f7fe38226310c694c278bcbb",
+          "size_bytes": 32012927,
+          "archive_format": "zip",
+          "binary": "grype.exe"
+        },
+        "linux_amd64": {
+          "asset": "grype_0.124.0_linux_amd64.tar.gz",
+          "url": "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz",
+          "sha256": "eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe",
+          "size_bytes": 33110825,
+          "archive_format": "tar.gz",
+          "binary": "grype"
+        },
+        "darwin_arm64": {
+          "asset": "grype_0.124.0_darwin_arm64.tar.gz",
+          "url": "https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_darwin_arm64.tar.gz",
+          "sha256": "0b7a3ebc5060c8b5d45c3f888c8d51c7d07b722326618c4bd3b1cfcffc5ed2e8",
+          "size_bytes": 29789326,
+          "archive_format": "tar.gz",
+          "binary": "grype"
+        }
+      }
+    },
+    "capa": {
+      "repo": "mandiant/capa",
+      "version": "10.0.0",
+      "tag": "v10.0.0",
+      "group": "extended",
+      "version_args": [
+        "--version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "capa-v10.0.0-windows.zip",
+          "url": "https://github.com/mandiant/capa/releases/download/v10.0.0/capa-v10.0.0-windows.zip",
+          "sha256": "8712991044321dbb2a5b0d60f7a5327a50c9c30a295e7ddb5c1088cb17fb59df",
+          "size_bytes": 36108928,
+          "archive_format": "zip",
+          "binary": "capa.exe"
+        },
+        "linux_amd64": {
+          "asset": "capa-v10.0.0-linux.zip",
+          "url": "https://github.com/mandiant/capa/releases/download/v10.0.0/capa-v10.0.0-linux.zip",
+          "sha256": "96cb5115f495024a478b0e9f9f77f9027058155589235fbd4c50e7382055fcca",
+          "size_bytes": 47594454,
+          "archive_format": "zip",
+          "binary": "capa"
+        },
+        "darwin_arm64": {
+          "asset": "capa-v10.0.0-macos-arm64.zip",
+          "url": "https://github.com/mandiant/capa/releases/download/v10.0.0/capa-v10.0.0-macos-arm64.zip",
+          "sha256": "04a827aef9517da045403da6927721c6489263a4a7e3846cc7da05f745062b73",
+          "size_bytes": 35952584,
+          "archive_format": "zip",
+          "binary": "capa"
+        }
+      }
+    },
+    "floss": {
+      "repo": "mandiant/flare-floss",
+      "version": "3.2.0",
+      "tag": "v3.2.0",
+      "group": "extended",
+      "version_args": [
+        "--version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "floss-v3.2.0-windows.zip",
+          "url": "https://github.com/mandiant/flare-floss/releases/download/v3.2.0/floss-v3.2.0-windows.zip",
+          "sha256": "c0c73bb99d043fedd8e913038b65d1591fd6308cd938d8a91df87b733b369af5",
+          "size_bytes": 33134130,
+          "archive_format": "zip",
+          "binary": "floss.exe"
+        },
+        "linux_amd64": {
+          "asset": "floss-v3.2.0-linux.zip",
+          "url": "https://github.com/mandiant/flare-floss/releases/download/v3.2.0/floss-v3.2.0-linux.zip",
+          "sha256": "c449366960b688769b6510662cd6db6a3bf9edada4e8a8878056becd324df52c",
+          "size_bytes": 44286277,
+          "archive_format": "zip",
+          "binary": "floss"
+        }
+      }
+    },
+    "qpdf": {
+      "repo": "qpdf/qpdf",
+      "version": "12.4.3",
+      "tag": "v12.4.3",
+      "group": "extended",
+      "version_args": [
+        "--version"
+      ],
+      "platforms": {
+        "windows_amd64": {
+          "asset": "qpdf-12.4.3-msvc64.zip",
+          "url": "https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-msvc64.zip",
+          "sha256": "ca71e0cf021ba87613d791ac4c5ce735c10b6e21aee3ed1dae40a87f48cb7e30",
+          "size_bytes": 28114690,
+          "archive_format": "zip",
+          "binary": "qpdf.exe",
+          "extract_globs": [
+            "*.dll"
+          ]
+        },
+        "linux_amd64": {
+          "asset": "qpdf-12.4.3-bin-linux-x86_64.zip",
+          "url": "https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-bin-linux-x86_64.zip",
+          "sha256": "03de273657212297dd27d1c7d827e30b181a96dac7f0ce8466f20b38455c1781",
+          "size_bytes": 4045728,
+          "archive_format": "zip_dir",
+          "binary": "qpdf/bin/qpdf"
+        },
+        "darwin_arm64": {
+          "asset": "qpdf-12.4.3-bin-macos-arm64.zip",
+          "url": "https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-bin-macos-arm64.zip",
+          "sha256": "037bd95c5ebce1fea87ee4da7e4c03a0fa1dd3aba048965e0fd666280154f7bb",
+          "size_bytes": 3230004,
+          "archive_format": "zip_dir",
+          "binary": "qpdf/bin/qpdf"
+        }
+      }
     }
   }
 }
