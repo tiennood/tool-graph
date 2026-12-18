@@ -316,7 +316,7 @@ def _dispatch_scan(payload: dict[str, Any]) -> dict[str, Any]:
             budget_s=float(budget) if budget is not None else 10.0,
             approve=bool(payload.get("approve", False)),
         )
-    import entrypoint  # noqa: PLC0415
+    import scan_driver  # noqa: PLC0415
 
     kwargs: dict[str, Any] = {
         "ask": payload.get("ask"),
@@ -327,23 +327,23 @@ def _dispatch_scan(payload: dict[str, Any]) -> dict[str, Any]:
         "auto_adapt": payload.get("auto_adapt"),
         "autonomous": bool(payload.get("autonomous", False)),
     }
-    params = inspect.signature(entrypoint.analyze).parameters
+    params = inspect.signature(scan_driver.analyze).parameters
     if "parallel_waves" in params:
         kwargs["parallel_waves"] = bool(payload.get("parallel_waves", True))
     if "defer_persist" in params:
         kwargs["defer_persist"] = bool(payload.get("defer_persist", True))
-    return entrypoint.analyze(path, **kwargs)
+    return scan_driver.analyze(path, **kwargs)
 
 
 def _dispatch_scan_batch(payload: dict[str, Any]) -> dict[str, Any]:
-    import entrypoint  # noqa: PLC0415
+    import scan_driver  # noqa: PLC0415
 
     paths = payload.get("paths")
     if not isinstance(paths, list) or not all(isinstance(p, str) and p.strip() for p in paths):
         raise ValueError("missing required list[str] field 'paths'")
     budget = payload.get("budget_s", payload.get("budget"))
     budget_val = float(budget) if budget is not None else None
-    if hasattr(entrypoint, "analyze_batch"):
+    if hasattr(scan_driver, "analyze_batch"):
         kwargs: dict[str, Any] = {
             "ask": payload.get("ask"),
             "budget_s": budget_val,
@@ -353,12 +353,12 @@ def _dispatch_scan_batch(payload: dict[str, Any]) -> dict[str, Any]:
             "auto_adapt": payload.get("auto_adapt"),
             "autonomous": bool(payload.get("autonomous", False)),
         }
-        params = inspect.signature(entrypoint.analyze_batch).parameters
+        params = inspect.signature(scan_driver.analyze_batch).parameters
         if "parallel_waves" in params:
             kwargs["parallel_waves"] = bool(payload.get("parallel_waves", True))
         if "max_workers" in params and payload.get("max_workers") is not None:
             kwargs["max_workers"] = int(payload["max_workers"])
-        return entrypoint.analyze_batch(paths, **kwargs)
+        return scan_driver.analyze_batch(paths, **kwargs)
     started = time.perf_counter()
     results = [_dispatch_scan({**payload, "path": p}) for p in paths]
     return {
@@ -1272,10 +1272,11 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
 
 
 def _prewarm_runtime() -> dict[str, bool]:
-    """Pre-import core planner/router/entrypoint and in-process native/ML singletons."""
-    import entrypoint  # noqa: F401, PLC0415
+    """Pre-import core planner/router/scan_driver and in-process native/ML singletons."""
+    import consumers  # noqa: F401, PLC0415
     import planner_runtime  # noqa: F401, PLC0415
     import router  # noqa: F401, PLC0415
+    import scan_driver  # noqa: F401, PLC0415
 
     status: dict[str, bool] = {}
     for mod_name in ("inproc_tools", "native_accelerators"):
@@ -1328,12 +1329,12 @@ def serve(
         pass
     finally:
         try:
-            import entrypoint  # noqa: PLC0415
+            import scan_driver  # noqa: PLC0415
 
-            if hasattr(entrypoint, "flush_autonomous_state"):
-                entrypoint.flush_autonomous_state(resolved_sdir)
+            if hasattr(scan_driver, "flush_autonomous_state"):
+                scan_driver.flush_autonomous_state(resolved_sdir)
         except (ImportError, OSError, ValueError, RuntimeError) as exc:
-            _LOG.debug("entrypoint.flush_autonomous_state skipped: %s", exc)
+            _LOG.debug("scan_driver.flush_autonomous_state skipped: %s", exc)
         try:
             import content_cas  # noqa: PLC0415
 

@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, get_args, get_origin
 
 import cost_model
-from planner_runtime import Step, Sym
+from planner_types import Step, Sym
 from typed_graph import (
     TOP_DOMAIN,
     DomainLattice,

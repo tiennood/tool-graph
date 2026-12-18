@@ -1331,12 +1331,14 @@ def _verify_z3_parity(sample_sets: list[set[str]]) -> dict[str, Any]:
     }
 
 
-def _verify_apk_fusion_parity(rng: random.Random, n_combos: int = 100) -> dict[str, Any]:
-    """Cross-check dotted finding rules against convergent_apk_fusion.fuse_apk_branches."""
-    try:
-        from convergent_apk_fusion import fuse_apk_branches
-    except Exception as exc:
-        return {"checked": False, "reason": str(exc), "mismatches": 0}
+def _verify_apk_fusion_parity(
+    rng: random.Random,
+    n_combos: int = 100,
+    fuse_fn: Any = None,
+) -> dict[str, Any]:
+    """Cross-check dotted finding rules against an injected fuse_apk_branches callable."""
+    if fuse_fn is None:
+        return {"checked": False, "reason": "fuse_fn not supplied", "mismatches": 0}
 
     apk_rule_ids = {r.rule_id for r in _COMPILED_RULE_TUPLE if r.module == "convergent_apk_fusion"}
     dotted_rules = sorted(FINDING_RULE_TO_PREDICATE)
@@ -1347,7 +1349,7 @@ def _verify_apk_fusion_parity(rng: random.Random, n_combos: int = 100) -> dict[s
         chosen = rng.sample(dotted_rules, k)
         # Use severity="info" so other_hm_static_native doesn't auto-fire unless explicit
         findings = [{"rule": r, "severity": "info", "message": "parity"} for r in chosen]
-        res = fuse_apk_branches(findings)
+        res = fuse_fn(findings)
         apk_fired = sorted(r for r in res.get("killchain_rules_fired", []) if r in apk_rule_ids)
         bm_fired = sorted(r for r in evaluate_bitmask(chosen) if r in apk_rule_ids)
         if apk_fired != bm_fired:
@@ -1360,7 +1362,7 @@ def _verify_apk_fusion_parity(rng: random.Random, n_combos: int = 100) -> dict[s
     ]
     for chosen, expected_subset in prefix_cases:
         findings = [{"rule": r, "severity": "info", "message": "parity"} for r in chosen]
-        apk_fired = sorted(fuse_apk_branches(findings).get("killchain_rules_fired", []))
+        apk_fired = sorted(fuse_fn(findings).get("killchain_rules_fired", []))
         bm_fired = sorted(r for r in evaluate_bitmask(chosen) if r in apk_rule_ids)
         if apk_fired != bm_fired or not set(expected_subset).issubset(bm_fired):
             mismatches += 1

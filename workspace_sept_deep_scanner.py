@@ -838,7 +838,7 @@ def _run_self_check() -> dict[str, Any]:
             zf.writestr("evil-0.1.0.dist-info/METADATA", "Metadata-Version: 2.1\nName: evil\nVersion: 0.1.0\n")
             zf.writestr("evil_hook.pth", "import os; os.system('whoami')\n")
 
-        rep = scan_workspace(root, max_files=50, budget_s=20.0, workers=2, include_sarif=True)
+        rep = scan_workspace(root, max_files=50, budget_s=20.0, workers=2, include_trivy=False, include_sarif=True)
         assert rep["schema"] == SCHEMA_VERSION
         assert rep["files_discovered"] == 3, rep["files_discovered"]
         assert rep["files_scanned"] == 3, rep["files_scanned"]

@@ -55,6 +55,7 @@ ALLOWED_REPO_IMPORTS = {
     "cost_model",
     "hashing",
     "planner_runtime",
+    "planner_types",
     "router",
     "tools_re",
     "config",

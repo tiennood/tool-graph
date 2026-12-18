@@ -460,8 +460,8 @@ def run_deep_scan(
         raise ValueError(f"max_disk_ratio must be in (0, 1], got {max_disk_ratio!r}")
 
     import cost_model  # noqa: PLC0415
-    import entrypoint as ep  # noqa: PLC0415
     import router  # noqa: PLC0415
+    import scan_driver as ep  # noqa: PLC0415
     from models import Finding, FindingsDoc  # noqa: PLC0415
     from verdict import decide  # noqa: PLC0415
 

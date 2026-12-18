@@ -22,7 +22,7 @@ from typing import Annotated, Any, Literal
 
 import cost_model
 import hashing
-from planner_runtime import Runtime, Step, ToolFailure
+from planner_types import Step, ToolFailure
 from typed_graph import (
     REG,
     TOP_DOMAIN,
@@ -326,7 +326,7 @@ def _canonical_value_repr(value: Any) -> str:
     return repr(value)
 
 
-def step_input_fingerprint(step: Step, runtime: Runtime) -> str:
+def step_input_fingerprint(step: Step, runtime: Any) -> str:
     """Deterministically hash a step's bound input values and ports from runtime."""
     digest = hashlib.sha256()
     for index, key in enumerate(step[1]):
@@ -346,7 +346,7 @@ RepairStatus = Literal["ok", "ok_after_repair", "failed_after_repair", "unsatisf
 class RepairRunResult:
     status: RepairStatus
     steps: list[Step]
-    runtime: Runtime
+    runtime: Any
     memory: SessionRepairMemory
     attempts: int
 
@@ -363,7 +363,7 @@ def _is_inconclusive_output(
     return getattr(out, "error_class", None) == "effect_soft"
 
 
-def _runtime_state_fp(runtime: Runtime) -> str:
+def _runtime_state_fp(runtime: Any) -> str:
     digest = hashlib.sha256()
     for key in sorted(set(runtime.values) | set(runtime.ports)):
         port = runtime.ports.get(key)
@@ -377,9 +377,9 @@ def _runtime_state_fp(runtime: Runtime) -> str:
 
 def repair_execute_loop(
     goals: PortSpec | Sequence[PortSpec],
-    runtime: Runtime,
+    runtime: Any,
     planner_fn: Callable[..., Sequence[Step] | None],
-    executor_fn: Callable[[Step, Runtime], Any],
+    executor_fn: Callable[[Step, Any], Any],
     memory: SessionRepairMemory,
     *,
     max_repairs: int = 5,

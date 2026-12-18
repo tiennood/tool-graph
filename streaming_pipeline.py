@@ -221,10 +221,10 @@ def stream_triage(
 
             active_scan_fn = _daemon_scan
         else:
-            import entrypoint  # noqa: PLC0415
+            import scan_driver  # noqa: PLC0415
 
             def _local_scan(target: Path) -> dict[str, Any]:
-                return entrypoint.analyze(target, autonomous=autonomous)
+                return scan_driver.analyze(target, autonomous=autonomous)
 
             active_scan_fn = _local_scan
 

@@ -19,9 +19,11 @@ import os
 import shutil
 import subprocess
 import tomllib
-from datetime import UTC, datetime
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
+import cost_model
 import tools_re
 from models import Finding, FindingsDoc, HashDoc, InfoDoc, JsonDoc, PackingDoc, SectionsDoc, StringsDoc
 from typed_graph import REG, Domain, NonEmpty
@@ -36,6 +38,7 @@ AUTO_SUFFIXES = {".toml", ".py"}
 # Never writable by a generator, whatever path it computes.
 CORE_NAMES = frozenset({
     "config.py", "typed_graph.py", "router.py", "verdict.py", "planner_runtime.py",
+    "planner_types.py", "scan_driver.py",
     "consumers.py", "tools_re.py", "models.py", "hashing.py", "cache.py",
     "entrypoint.py", "plan_cache.py", "rewb_config.toml",
     "cost_model.py", "latency_ledger.py",
@@ -117,7 +120,7 @@ CORE_NAMES = frozenset({
     "fixpoint_decomposer.py", "datalog_poc_reasoner.py",
     "osv_grype_vuln_adapter.py", "floss_qpdf_adapter.py",
 })
-LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
+LESSONS = cost_model.LESSONS
 # A structural analyser speaks with this authority; anything else may describe
 # bytes but may not ground a verdict (consumers.evaluate_verdict enforces it).
 FORMAT_AUTHORITY = "format"
@@ -125,6 +128,7 @@ FORMAT_AUTHORITY = "format"
 # load_all() while router is still initialising, so a plugin's keywords are
 # queued and flushed by router once register_intent exists.
 _PENDING_INTENTS: list[tuple] = []
+_REGISTER_INTENT_HOOK: Callable[..., Any] | None = None
 
 # Port type names a plugin may reference. Resolved from real classes, so a typo
 # fails at load instead of producing a node nothing can bind.
@@ -155,13 +159,7 @@ def _dig(payload, path: str, default=None):
 
 def lesson(kind: str, detail: str) -> None:
     """Append to the reflexion log. One JSON object per line, never rewritten."""
-    record = {"at": datetime.now(UTC).isoformat(timespec="seconds"),
-              "lesson": kind, "detail": detail}
-    try:
-        with LESSONS.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
-    except OSError:
-        pass  # a log that cannot be written must not break loading
+    cost_model.lesson(kind, detail, path=LESSONS)
 
 
 def write_gate(target: Path) -> Path:
@@ -436,20 +434,18 @@ def load_toml(path: Path, *, auto_probe: bool = False, ledger_path: Path | None 
     return report
 
 
-def flush_intents() -> int:
-    """Register queued plugin intents once router is importable. Idempotent."""
-    if not _PENDING_INTENTS:
-        return 0
-    try:
-        import router  # noqa: PLC0415 -- deferred: avoids a genuine import cycle
-    except (ImportError, AttributeError):
-        return 0
-    if not hasattr(router, "register_intent"):
+def flush_intents(register_fn: Callable[..., Any] | None = None) -> int:
+    """Register queued plugin intents using an injected register_intent callback. Idempotent."""
+    global _REGISTER_INTENT_HOOK
+    if register_fn is not None:
+        _REGISTER_INTENT_HOOK = register_fn
+    fn = register_fn or _REGISTER_INTENT_HOOK
+    if not _PENDING_INTENTS or fn is None:
         return 0
     while _PENDING_INTENTS:
         name, ret, keywords, domains = _PENDING_INTENTS.pop(0)
         try:
-            router.register_intent(name, ret, keywords, domains)
+            fn(name, ret, keywords, domains)
         except (RuntimeError, ValueError):
             pass  # a duplicate keyword must not abort plugin loading
     return 1

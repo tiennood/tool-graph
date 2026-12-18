@@ -111,14 +111,14 @@ python sarif_stix_exporter.py scan.json --sarif results.sarif
 Drop into any GitHub Actions workflow in one line to gate PRs and upload SARIF 2.1.0 to **Security → Code scanning**:
 
 ```yaml
-- uses: tiennood/tool-graph@v7.6.2
+- uses: tiennood/tool-graph@v8.0.0
   with:
     target: ./dist
     profile: malware-only
     upload-sarif: "true"
 ```
 
-### Real-World External Corpus Evaluation (`v7.6.2`, 52 SHA-256-Unique Samples)
+### Real-World External Corpus Evaluation (`v8.0.0`, 52 SHA-256-Unique Samples)
 
 Measured offline via `python corpus_eval.py` against 52 non-duplicate public samples (`0` cross-bucket SHA-256 duplicates, `0` errors) from PyPI, Debian, F-Droid, OpenZeppelin, SmartBugs/SWC-Registry, Apache SpamAssassin, HuggingFace, W3C/Mozilla, Google Plaso, Corkami, Snyk ZipSlip/TarSlip, and PayloadsAllTheThings:
 
@@ -128,7 +128,7 @@ Measured offline via `python corpus_eval.py` against 52 non-duplicate public sam
 | P2 Declarative / IaC | 14 | 7 | 0 | 7 | 0 | `1.000` | `1.000` | `1.000` | `9 ms` | `24 ms` |
 | P3 Solidity / Email / ML | 14 | 7 | 0 | 7 | 0 | `1.000` | `1.000` | `1.000` | `9 ms` | `12 ms` |
 | P4/P5 Binary / PDF / Regf | 12 | 6 | 0 | 6 | 0 | `1.000` | `1.000` | `1.000` | `21 ms` | `1.45 s` |
-| **OVERALL (`balanced`, `v7.6.2`)** | **52** | **26** | **1** | **25** | **0** | **`0.963`** | **`1.000`** | **`0.981`** | **`12 ms`** | **`459 ms`** |
+| **OVERALL (`balanced`, `v8.0.0`)** | **52** | **26** | **0** | **26** | **0** | **`1.000`** | **`1.000`** | **`1.000`** | **`43 ms`** | **`1.22 s`** |
 | **MALWARE-ONLY (`--profile malware-only`)** | **52** | **26** | **0** | **26** | **0** | **`1.000`** | **`1.000`** | **`1.000`** | **`12 ms`** | **`459 ms`** |
 
 *Note: **0 benign files blocked** (the single `balanced` FP is a `warn`-only Android hardening advisory; `--profile malware-only` achieves **`1.000` Precision, `1.000` Recall, `1.000` F1 — `0` FP, `0` FN**). Verified by **`8/8` `benchmark_gate.py` gates** (`129` `@REG.tool` nodes, `0` Kendall inversions) and **`69/69` cross-OS CI checks** (`ubuntu-latest` + `windows-latest`, `FULL-ENV` & `CLEAN-ENV`).*

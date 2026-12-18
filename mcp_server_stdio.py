@@ -537,9 +537,9 @@ def _resolve_envelope(args: dict[str, Any], *, primary_key: str = "envelope") ->
         return env
     path = args.get("path")
     if isinstance(path, str) and path.strip():
-        import entrypoint  # noqa: PLC0415
+        import scan_driver  # noqa: PLC0415
 
-        return entrypoint.analyze(path)
+        return scan_driver.analyze(path)
     raise ValueError(f"missing required object '{primary_key}' or string 'path'")
 
 
@@ -548,10 +548,10 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         path = args.get("path")
         if not isinstance(path, str) or not path.strip():
             raise ValueError("scan_artifact requires non-empty string 'path'")
-        import entrypoint  # noqa: PLC0415
+        import scan_driver  # noqa: PLC0415
 
         budget = args.get("budget_s")
-        return entrypoint.analyze(
+        return scan_driver.analyze(
             path,
             ask=args.get("ask") if isinstance(args.get("ask"), str) else None,
             budget_s=float(budget) if budget is not None else None,

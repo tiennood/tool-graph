@@ -15,13 +15,37 @@ Both tuning constants that used to live here are gone:
     python cost_model.py            # audit
     REWB_COST__DERIVE_FROM_P90=0 python cost_model.py   # show the explicit table
 """
+import json
 import math
 import os
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
 
 import config
 import latency_ledger
 
 SETTINGS = config.settings()
+LESSONS = Path(__file__).with_name("reflexion_lessons.jsonl")
+_ENSURE_TOOLS_HOOK: Callable[[], None] | None = None
+
+
+def register_ensure_tools_hook(fn: Callable[[], None]) -> None:
+    """Register a callback invoked before reading final tool tables."""
+    global _ENSURE_TOOLS_HOOK
+    _ENSURE_TOOLS_HOOK = fn
+
+
+def lesson(kind: str, detail: str, *, path: Path | None = None) -> None:
+    """Append to the reflexion log. One JSON object per line, never rewritten."""
+    target = LESSONS if path is None else path
+    record = {"at": datetime.now(UTC).isoformat(timespec="seconds"),
+              "lesson": kind, "detail": detail}
+    try:
+        with target.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError:
+        pass  # a log that cannot be written must not break loading
 
 
 def _valid_positive(value: object) -> float | None:
@@ -149,7 +173,8 @@ def record_measurement(
 
 
 def _tables() -> tuple[dict, dict]:
-    import planner_runtime  # noqa: F401  -- registers every node, so tables are final
+    if _ENSURE_TOOLS_HOOK is not None:
+        _ENSURE_TOOLS_HOOK()
     import tools_re
 
     return tools_re.TOOL_COST, tools_re.TOOL_P90

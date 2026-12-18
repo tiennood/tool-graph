@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "toolgraph-sec"
-version = "7.6.2"
+version = "8.0.0"
 description = "Empirical, typed, multi-branch convergent static/dynamic reverse-engineering & threat-triage hypergraph planner"
 readme = "README.md"
 license = { text = "MIT" }
@@ -100,10 +100,20 @@ all = [
 [project.scripts]
 tool-graph = "entrypoint:main"
 
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.package-dir]
+"" = "."
+toolgraph_sec = "src/toolgraph_sec"
+
 [tool.setuptools.packages.find]
-where = ["."]
-include = ["plugins*"]
-exclude = ["vendor*", ".rewb_state*", "data*"]
+where = ["src", "."]
+include = ["toolgraph_sec*", "plugins*"]
+exclude = ["vendor*", ".rewb_state*", "data*", "_twins*"]
+
+[tool.setuptools.package-data]
+toolgraph_sec = ["py.typed"]
 
 [tool.ruff]
 target-version = "py312"

@@ -50,7 +50,7 @@ def _wsl(argv: list[str], timeout: float = 120, stdin: bytes | None = None) -> s
 
 
 def probe() -> dict[str, str]:
-    """Which of the tools exist in the distro. One call, cached at import."""
+    """Which of the tools exist in the distro. One call, cached lazily on first use."""
     try:
         out = _wsl(["sh", "-c", "for t in readelf objdump strings; do command -v $t; done"],
                    timeout=PROBE_TIMEOUT)
@@ -64,7 +64,26 @@ def probe() -> dict[str, str]:
     return found
 
 
-AVAILABLE = probe()
+_AVAILABLE: dict[str, str] | None = None
+
+
+def get_available() -> dict[str, str]:
+    """Lazily probe WSL once on first tool invocation (or AVAILABLE access) and cache it."""
+    global _AVAILABLE
+    if _AVAILABLE is None:
+        _AVAILABLE = probe()
+    return _AVAILABLE
+
+
+def _require_tool(tool: str) -> None:
+    if tool not in get_available():
+        raise RuntimeError(f"wsl tool {tool!r} not available in distro {DISTRO!r}")
+
+
+def __getattr__(name: str) -> object:
+    if name == "AVAILABLE":
+        return get_available()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def stage(sample: str | Path) -> str:
@@ -154,25 +173,25 @@ def _parse_disasm(text: str, limit: int = 20_000) -> tuple[list[DisasmEntry], bo
     return entries, truncated
 
 
-if "readelf" in AVAILABLE:
-    @REG.tool
-    def readelf_sections(
-        f: Annotated[tools_re.ArtifactPath, Domain("elf")],
-    ) -> Annotated[SectionsDoc, NonEmpty(), Domain("elf:sections")]:
-        """readelf -SW: wide output so long section names are not wrapped."""
-        text = _wsl(["readelf", "-SW", stage(f)], timeout=60)
-        return SectionsDoc(sections=_parse_sections(text))
+@REG.tool
+def readelf_sections(
+    f: Annotated[tools_re.ArtifactPath, Domain("elf")],
+) -> Annotated[SectionsDoc, NonEmpty(), Domain("elf:sections")]:
+    """readelf -SW: wide output so long section names are not wrapped."""
+    _require_tool("readelf")
+    text = _wsl(["readelf", "-SW", stage(f)], timeout=60)
+    return SectionsDoc(sections=_parse_sections(text))
 
 
-if "strings" in AVAILABLE:
-    @REG.tool
-    def gnu_strings(
-        f: Annotated[tools_re.ArtifactPath, Domain("artifact")],
-    ) -> Annotated[StringsDoc, NonEmpty(), Domain("family:executable")]:
-        """strings -n 6 -t x: offsets in hex so a disassembler can jump to them."""
-        text = _wsl(["strings", "-n", "6", "-t", "x", stage(f)], timeout=120)
-        entries, truncated = _parse_strings(text)
-        return StringsDoc(strings=entries, truncated=truncated)
+@REG.tool
+def gnu_strings(
+    f: Annotated[tools_re.ArtifactPath, Domain("artifact")],
+) -> Annotated[StringsDoc, NonEmpty(), Domain("family:executable")]:
+    """strings -n 6 -t x: offsets in hex so a disassembler can jump to them."""
+    _require_tool("strings")
+    text = _wsl(["strings", "-n", "6", "-t", "x", stage(f)], timeout=120)
+    entries, truncated = _parse_strings(text)
+    return StringsDoc(strings=entries, truncated=truncated)
 
 
 def _elf_machine(path: Path) -> int:
@@ -187,22 +206,22 @@ def _elf_machine(path: Path) -> int:
     return int.from_bytes(header[18:20], endian)
 
 
-if "objdump" in AVAILABLE:
-    @REG.tool
-    def objdump_disasm(
-        f: Annotated[tools_re.ArtifactPath, Domain("elf")]
-    ) -> Annotated[DisasmDoc, NonEmpty(), Domain("elf:disasm")]:
-        """objdump -d -M intel, output capped: a 92MB binary would OOM otherwise."""
-        machine = _elf_machine(Path(f))
-        if machine != 0x3E:  # EM_X86_64
-            raise RuntimeError(
-                f"objdump: machine 0x{machine:x} unsupported by this binutils "
-                f"(x86-64 only). Use llvm-objdump for multi-arch."
-            )
-        text = _wsl(["sh", "-c",
-                     f"objdump -d -M intel {stage(f)} | head -n 60000"], timeout=180)
-        entries, truncated = _parse_disasm(text)
-        return DisasmDoc(instructions=entries, truncated=truncated)
+@REG.tool
+def objdump_disasm(
+    f: Annotated[tools_re.ArtifactPath, Domain("elf")]
+) -> Annotated[DisasmDoc, NonEmpty(), Domain("elf:disasm")]:
+    """objdump -d -M intel, output capped: a 92MB binary would OOM otherwise."""
+    _require_tool("objdump")
+    machine = _elf_machine(Path(f))
+    if machine != 0x3E:  # EM_X86_64
+        raise RuntimeError(
+            f"objdump: machine 0x{machine:x} unsupported by this binutils "
+            f"(x86-64 only). Use llvm-objdump for multi-arch."
+        )
+    text = _wsl(["sh", "-c",
+                 f"objdump -d -M intel {stage(f)} | head -n 60000"], timeout=180)
+    entries, truncated = _parse_disasm(text)
+    return DisasmDoc(instructions=entries, truncated=truncated)
 
 
 TOOL_META = {
@@ -221,5 +240,5 @@ for _name, (_cost, _p90) in TOOL_META.items():
 
 
 if __name__ == "__main__":
-    print(json.dumps({"distro": DISTRO, "available": AVAILABLE,
+    print(json.dumps({"distro": DISTRO, "available": get_available(),
                       "registered": [n for n in TOOL_META if n in REG.nodes]}, indent=2))

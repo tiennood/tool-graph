@@ -394,40 +394,55 @@ if __name__ == "__main__":
     import statistics
     import tempfile
 
-    import yara_builtin_rules as Y
+    _BENCH_YARA_SOURCE = """
+rule Builtin_Packer_UPX {
+    strings:
+        $upx = "UPX!"
+        $sec = "UPX0"
+    condition:
+        all of them
+}
+
+rule Bench_API_Marker {
+    strings:
+        $api = "VirtualAllocEx"
+    condition:
+        $api
+}
+"""
 
     rules_dir = Path(__file__).with_name("rules") / "yara"
     with tempfile.TemporaryDirectory() as td:
         clear_memory_cache()
 
-        # 1. Cold compile vs disk deserialize vs memory hit on BUILTIN_YARA_SOURCE
+        # 1. Cold compile vs disk deserialize vs memory hit on inline benchmark rules
         cold_ms, disk_ms, mem_ms = [], [], []
         for _ in range(10):
             clear_memory_cache()
             # Force cold compile (no disk read)
             r_cold, m_cold = get_or_compile_source(
-                Y.BUILTIN_YARA_SOURCE, state_dir=td, use_memory=False, use_disk=False
+                _BENCH_YARA_SOURCE, state_dir=td, use_memory=False, use_disk=False
             )
             cold_ms.append(m_cold["elapsed_ms"])
 
         # Seed disk cache once
         clear_memory_cache()
-        r_seed, m_seed = get_or_compile_source(Y.BUILTIN_YARA_SOURCE, state_dir=td)
+        r_seed, m_seed = get_or_compile_source(_BENCH_YARA_SOURCE, state_dir=td)
         assert m_seed["source"] == "compiled"
         cache_file = Path(m_seed["cache_path"])
         assert cache_file.is_file()
 
         for _ in range(15):
             r_disk, m_disk = get_or_compile_source(
-                Y.BUILTIN_YARA_SOURCE, state_dir=td, use_memory=False, use_disk=True
+                _BENCH_YARA_SOURCE, state_dir=td, use_memory=False, use_disk=True
             )
             assert m_disk["source"] == "disk"
             disk_ms.append(m_disk["elapsed_ms"])
 
         # Warm memory hit
-        _, _ = get_or_compile_source(Y.BUILTIN_YARA_SOURCE, state_dir=td)
+        _, _ = get_or_compile_source(_BENCH_YARA_SOURCE, state_dir=td)
         for _ in range(50):
-            r_mem, m_mem = get_or_compile_source(Y.BUILTIN_YARA_SOURCE, state_dir=td)
+            r_mem, m_mem = get_or_compile_source(_BENCH_YARA_SOURCE, state_dir=td)
             assert m_mem["source"] == "memory"
             mem_ms.append(m_mem["elapsed_ms"])
 
@@ -444,7 +459,7 @@ if __name__ == "__main__":
         raw[-1] ^= 0xFF
         cache_file.write_bytes(bytes(raw))
         r_rec, m_rec = get_or_compile_source(
-            Y.BUILTIN_YARA_SOURCE, state_dir=td, use_memory=False, use_disk=True
+            _BENCH_YARA_SOURCE, state_dir=td, use_memory=False, use_disk=True
         )
         corrupt_recovered = m_rec["source"] == "compiled" and cache_stats()["corrupt_rebuilds"] >= 1
 

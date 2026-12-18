@@ -864,11 +864,11 @@ if __name__ == "__main__":
 
 
 # Drop-in plugins are loaded by planner_runtime, which runs while this module is
-# still initialising, so their intents are queued by the loader and registered
-# here. The cycle is real: router -> planner_runtime -> plugin_loader -> router.
+# still initialising, so their intents are queued by the loader and flushed here
+# via callback injection (no plugin_loader -> router import edge).
 try:
     import plugin_loader as _plugins
 
-    _plugins.flush_intents()
+    _plugins.flush_intents(register_intent)
 except (ImportError, AttributeError):
     pass

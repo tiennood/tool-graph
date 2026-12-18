@@ -364,7 +364,7 @@ def check_schema_contract_gate() -> dict[str, Any]:
 
 
 def check_arch_boundary_gate(root: Path) -> dict[str, Any]:
-    """Gate 8: enforce 0 AST syntax/BOM issues, bounded circular import SCCs (<=4), 0 orphans, and 0 unaccounted verify_*.py scripts."""
+    """Gate 8: enforce 0 AST syntax/BOM issues, 0 circular import SCCs, 0 orphans, and 0 unaccounted verify_*.py scripts."""
     started = time.perf_counter()
     import generate_arch_map as gam  # noqa: PLC0415
 
@@ -375,7 +375,7 @@ def check_arch_boundary_gate(root: Path) -> dict[str, Any]:
     unaccounted = scan.get("unaccounted_verify") or []
     passed = (
         len(syntax_issues) == 0
-        and len(sccs) <= 4
+        and len(sccs) == 0
         and len(orphans) == 0
         and len(unaccounted) == 0
     )

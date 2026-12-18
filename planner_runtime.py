@@ -121,7 +121,15 @@ import yara_tools  # noqa: F401  -- signature scan, any file (rule-gated)
 
 COST_REPRICED = cost_model.apply_if_configured()
 
+
+def _ensure_all_tools_loaded() -> None:
+    """Marker hook for cost_model._tables(); all tool modules are already imported above."""
+
+
+cost_model.register_ensure_tools_hook(_ensure_all_tools_loaded)
+
 from models import ExecutionContext
+from planner_types import Step, Sym, ToolFailure
 from tools_re import (
     MAGIC,
     MUTATING,
@@ -376,15 +384,6 @@ def guard_check(path: Any, required: str) -> tuple[str, str]:
 # --------------------------------------------------------------------------- #
 # planning (symbolic -- values appear only at execution)
 # --------------------------------------------------------------------------- #
-
-
-@dataclass(frozen=True)
-class Sym:
-    key: str
-    port: PortSpec
-
-
-Step = tuple[str, tuple[str, ...], str]  # tool, input keys, output key
 
 
 def _ports(node: Any) -> tuple[tuple[PortSpec, ...], PortSpec]:
@@ -1110,14 +1109,6 @@ def plan(
 # --------------------------------------------------------------------------- #
 # execution + repair
 # --------------------------------------------------------------------------- #
-
-
-class ToolFailure(RuntimeError):
-    def __init__(self, tool: str, kind: str, detail: str) -> None:
-        super().__init__(f"{tool} {kind}: {detail}")
-        self.tool = tool
-        self.kind = kind
-        self.detail = detail
 
 
 @dataclass

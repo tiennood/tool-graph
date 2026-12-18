@@ -52,7 +52,7 @@ def classify_layer(mod: str) -> str:
         return "L7_Verify"
     if mod in {"entrypoint", "warm_daemon", "watch_daemon", "mcp_server_stdio", "mcp_server", "streaming_pipeline"} or mod.startswith(("openapi_", "explorer_", "sdk_")):
         return "L0_Entrypoints"
-    if mod in {"universal_artifact_router", "router", "typed_graph", "planner_runtime", "cost_model", "advanced_planner", "models", "config", "verdict", "consumers", "tools_re", "compiled_hypergraph", "map_elites", "hashing", "online_adaptation", "retrieval_scaling", "runtime_healing", "plugin_loader"}:
+    if mod in {"universal_artifact_router", "router", "typed_graph", "planner_runtime", "planner_types", "scan_driver", "cost_model", "advanced_planner", "models", "config", "verdict", "consumers", "tools_re", "compiled_hypergraph", "map_elites", "hashing", "online_adaptation", "retrieval_scaling", "runtime_healing", "plugin_loader"}:
         return "L1_Core_Planner"
     if mod.startswith("primitive_") or mod == "fixpoint_decomposer":
         return "L2_Primitives"

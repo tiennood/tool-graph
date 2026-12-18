@@ -20,6 +20,7 @@ from itertools import product
 from typing import Any
 
 import cost_model
+from planner_types import Step, Sym
 from typed_graph import (
     TOP_DOMAIN,
     DomainLattice,
@@ -32,7 +33,6 @@ from typed_graph import (
     resolve_out_port,
 )
 
-Step = tuple[str, tuple[str, ...], str]
 PolicyFn = Callable[[str, Any], bool]
 CostFn = Callable[[str], float | None]
 
@@ -117,7 +117,6 @@ def _resolve_measured_cost(tool: str) -> float | None:
 def _make_sym(key: str, port: PortSpec, sym_cls: type | None) -> Any:
     if sym_cls is not None:
         return sym_cls(key, port)
-    from planner_runtime import Sym  # noqa: PLC0415
 
     return Sym(key, port)
 

@@ -252,11 +252,9 @@ def _is_empty_value(value: object) -> bool:
 
 def _log_lesson(kind: str, detail: str) -> None:
     try:
-        import plugin_loader  # noqa: PLC0415
-
-        plugin_loader.lesson(kind, detail)
-    except (ImportError, OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
-        logging.getLogger(__name__).debug("plugin_loader.lesson skipped: %s", exc)
+        cost_model.lesson(kind, detail)
+    except (OSError, RuntimeError, ValueError, TypeError, AttributeError) as exc:
+        logging.getLogger(__name__).debug("cost_model.lesson skipped: %s", exc)
 
 
 def probe_tool(

@@ -383,9 +383,9 @@ class WatchDaemon:
                 except (ImportError, OSError, ValueError, RuntimeError, TimeoutError, KeyError, TypeError) as exc:
                     logging.getLogger(__name__).debug("warm_daemon fallback failed: %s", exc)
 
-        import entrypoint  # noqa: PLC0415
+        import scan_driver  # noqa: PLC0415
 
-        batch = entrypoint.analyze_batch(
+        batch = scan_driver.analyze_batch(
             str_paths,
             ask=self.config.ask,
             budget_s=self.config.budget_s,
