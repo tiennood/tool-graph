@@ -109,6 +109,7 @@ CI_CHECKS: list[str] = [
     "verify_proof_lab_upstream_cjson.py",
     "verify_proof_lab_cjson_candidate_loop.py",
     "verify_proof_lab_t3_benchmark.py",
+    "verify_proof_lab_upstream_stb.py",
 ]
 
 # Legacy / hardware-coupled verification scripts requiring local Ghidra, WSL, or workstation sample fixtures.

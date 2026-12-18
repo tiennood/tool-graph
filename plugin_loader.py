@@ -119,7 +119,7 @@ CORE_NAMES = frozenset({
     "primitive_live_resolver.py", "primitive_forensic_binary.py",
     "fixpoint_decomposer.py", "datalog_poc_reasoner.py",
     "osv_grype_vuln_adapter.py", "floss_qpdf_adapter.py",
-    "proof_lab_core.py", "proof_lab_chain.py", "proof_lab_c_target.py", "proof_lab_c_external_oracle.py", "proof_lab_ns_sandbox.py", "proof_lab_upstream_cjson.py", "proof_lab_cjson_candidate_loop.py", "proof_lab_t3_benchmark.py",
+    "proof_lab_core.py", "proof_lab_chain.py", "proof_lab_c_target.py", "proof_lab_c_external_oracle.py", "proof_lab_ns_sandbox.py", "proof_lab_upstream_cjson.py", "proof_lab_cjson_candidate_loop.py", "proof_lab_t3_benchmark.py", "proof_lab_upstream_stb.py",
 })
 LESSONS = cost_model.LESSONS
 # A structural analyser speaks with this authority; anything else may describe
