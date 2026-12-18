@@ -105,6 +105,7 @@ CI_CHECKS: list[str] = [
     "verify_proof_lab_t0_t2.py",
     "verify_proof_lab_c_target.py",
     "verify_proof_lab_c_external_oracle.py",
+    "verify_proof_lab_ns_sandbox.py",
 ]
 
 # Legacy / hardware-coupled verification scripts requiring local Ghidra, WSL, or workstation sample fixtures.
