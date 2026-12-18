@@ -154,7 +154,7 @@ int main(int argc, char **argv) {
 
 _ASAN_ERROR_RE = re.compile(r"ERROR:\s+AddressSanitizer:\s+([a-zA-Z0-9_-]+)")
 _ASAN_RESOLVED_FRAME_RE = re.compile(
-    r"^\s*#\d+\s+0x[0-9a-fA-F]+\s+in\s+(?P<func>[a-zA-Z_][a-zA-Z0-9_]*)\s+(?P<loc>\S+:\d+)(?::\d+)?\s*$",
+    r"^\s*#\d+\s+(?:0x[0-9a-fA-F]+\s+)?in\s+(?P<func>[a-zA-Z_][a-zA-Z0-9_]*)\s+(?P<loc>\S+:\d+)(?::\d+)?(?:\s+\([^)]*\))?\s*$",
     re.MULTILINE,
 )
 _CJSON_TARGET_FUNCS: frozenset[str] = frozenset(
@@ -203,7 +203,7 @@ def evaluate_asan_oracle(*, returncode: int, stderr: str) -> dict[str, Any]:
 
 
 _LINUX_UPSTREAM_DRIVER_PY: str = r"""
-import base64, hashlib, json, os, shutil, subprocess, sys, tempfile
+import base64, fcntl, hashlib, json, os, shutil, stat, subprocess, sys, tempfile, time
 from pathlib import Path
 
 spec = json.loads(sys.stdin.read())
@@ -216,6 +216,7 @@ flags = spec["flags"]
 harness_src = base64.b64decode(spec["harness_b64"])
 inputs = {k: base64.b64decode(v) for k, v in spec["inputs_b64"].items()}
 asan_exit = int(spec["asan_exit_code"])
+deadline = time.monotonic() + float(spec.get("max_wall_s", 60.0))
 
 def git_has_commit(repo: Path, sha: str) -> bool:
     if not (repo / ".git").exists():
@@ -223,35 +224,154 @@ def git_has_commit(repo: Path, sha: str) -> bool:
     p = subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True)
     return p.returncode == 0
 
-def ensure_cache() -> dict:
-    if cache_dir.is_symlink() or (cache_dir.parent.exists() and cache_dir.parent.is_symlink()):
-        return {"ok": False, "reason": "refused_symlink_cache_dir"}
-    if git_has_commit(cache_dir, vuln_sha) and git_has_commit(cache_dir, fixed_sha):
-        return {"ok": True, "fetched": False}
-    if not allow_fetch:
-        return {"ok": False, "reason": "missing_upstream_cache"}
-    if cache_dir.exists():
-        # Never destructively delete an existing directory as a side effect of --allow-fetch.
-        return {"ok": False, "reason": "refused_existing_incomplete_cache_dir"}
-    cache_dir.parent.mkdir(parents=True, exist_ok=True)
-    staging = Path(tempfile.mkdtemp(prefix=".tg_clone_", dir=str(cache_dir.parent)))
+def git_pinned_commit(fd, sha):
+    # Change to the inherited fd before executing the short-lived Git child.
+    # Timeout kills and reaps the child; no network or pathname fallback.
+    keep = os.dup(fd)
+    os.set_inheritable(keep, True)
     try:
-        shutil.rmtree(staging)
-        p = subprocess.run(
-            ["git", "clone", "--filter=blob:none", "--no-checkout", repo_url, str(staging)],
-            capture_output=True, text=True, timeout=60,
+        proc = subprocess.Popen(
+            ["git", "--no-optional-locks", "cat-file", "-e", sha + "^{commit}"],
+            preexec_fn=lambda: os.fchdir(keep), pass_fds=(keep,),
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        if p.returncode != 0:
+        try:
+            return proc.wait(timeout=max(0.05, deadline - time.monotonic())) == 0
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            return False
+    finally:
+        os.close(keep)
+
+
+def ensure_cache() -> dict:
+    base = cache_dir.parent
+    if not is_resolved_dir(base):
+        return {"ok": False, "reason": "refused_unresolved_cache_parent"}
+    parent = os.path.realpath(base)
+    if not allow_fetch:
+        if pinned_cache(cache_dir.name, parent):
+            return {"ok": True, "fetched": False}
+        return {"ok": False, "reason": "missing_upstream_cache"}
+    lock_fd, error = acquire_lock(base / f".{cache_dir.name}.lock", parent, deadline)
+    if lock_fd is None:
+        return {"ok": False, "reason": error}
+    try:
+        if not is_resolved_dir(base) or os.path.realpath(base) != parent:
+            return {"ok": False, "reason": "refused_cache_parent_changed"}
+        if parent != os.path.realpath(cache_dir.parent):
+            return {"ok": False, "reason": "refused_symlink_cache_dir"}
+        if pinned_cache(cache_dir.name, parent):
+            return {"ok": True, "fetched": False}
+        if os.path.lexists(parent + "/" + cache_dir.name):
+            return {"ok": False, "reason": "refused_existing_incomplete_cache_dir"}
+        staging = Path(tempfile.mkdtemp(prefix=".tg_clone_", dir=parent))
+        try:
+            shutil.rmtree(staging)
+            rem = max(1.0, deadline - time.monotonic())
+            p = subprocess.run(
+                ["git", "clone", "--filter=blob:none", "--no-checkout", repo_url, str(staging)],
+                capture_output=True, text=True, timeout=rem,
+            )
+            if p.returncode != 0:
+                shutil.rmtree(staging, ignore_errors=True)
+                return {"ok": False, "reason": f"git_clone_failed:{p.stderr.strip()[:200]}"}
+            if not (git_has_commit(staging, vuln_sha) and git_has_commit(staging, fixed_sha)):
+                shutil.rmtree(staging, ignore_errors=True)
+                return {"ok": False, "reason": "pinned_commits_not_found_after_clone"}
+            try:
+                os.rename(staging, parent + "/" + cache_dir.name)
+            except OSError:
+                shutil.rmtree(staging, ignore_errors=True)
+                if parent == os.path.realpath(cache_dir.parent) and pinned_cache(cache_dir.name, parent):
+                    return {"ok": True, "fetched": False}
+                return {"ok": False, "reason": "refused_existing_incomplete_cache_dir"}
+        except Exception as exc:
             shutil.rmtree(staging, ignore_errors=True)
-            return {"ok": False, "reason": f"git_clone_failed:{p.stderr.strip()[:200]}"}
-        if not (git_has_commit(staging, vuln_sha) and git_has_commit(staging, fixed_sha)):
-            shutil.rmtree(staging, ignore_errors=True)
-            return {"ok": False, "reason": "pinned_commits_not_found_after_clone"}
-        os.rename(staging, cache_dir)
-    except Exception as exc:
-        shutil.rmtree(staging, ignore_errors=True)
-        return {"ok": False, "reason": f"cache_stage_failed:{type(exc).__name__}"}
+            return {"ok": False, "reason": f"cache_stage_failed:{type(exc).__name__}"}
+    finally:
+        os.close(lock_fd)
     return {"ok": True, "fetched": True}
+
+def is_resolved_dir(path):
+    try:
+        info = os.lstat(path)
+        return not stat.S_ISLNK(info.st_mode) and stat.S_ISDIR(info.st_mode) and os.path.realpath(path) == os.fspath(path)
+    except OSError:
+        return False
+
+def pin_dir_fd(path):
+    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        fds = os.fstat(fd)
+        lst = os.lstat(path)
+        if not stat.S_ISDIR(fds.st_mode) or (fds.st_dev, fds.st_ino) != (lst.st_dev, lst.st_ino):
+            raise OSError(errno.EINVAL, "directory changed during validation")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+def acquire_lock(lock_path, parent, deadline):
+    try:
+        if os.path.realpath(parent) != os.fspath(parent):
+            return None, "refused_unresolved_cache_parent"
+        parent_fd = pin_dir_fd(parent)
+    except OSError:
+        return None, "refused_unresolved_cache_parent"
+    fd = None
+    try:
+        name = lock_path.name
+        flags = os.O_RDWR | os.O_CREAT | os.O_APPEND | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(name, flags, 0o600, dir_fd=parent_fd)
+        info = os.fstat(fd)
+        link_stat = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode) or (info.st_dev, info.st_ino) != (link_stat.st_dev, link_stat.st_ino):
+            os.close(fd)
+            fd = None
+            return None, "refused_lock_identity_change"
+        while True:
+            try:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return None, "budget_lock_wait_exhausted"
+                time.sleep(min(0.025, remaining))
+        current = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        if (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino):
+            return None, "refused_lock_identity_change"
+        return fd, None
+    except OSError as exc:
+        if fd is not None:
+            os.close(fd)
+        return None, f"refused_lock_path:{type(exc).__name__}"
+    finally:
+        os.close(parent_fd)
+
+def pinned_cache(name, parent):
+    # This revalidates the same name in the already-pinned directory.
+    # It does not accept an arbitrary cache chosen via a second directory lookup.
+    try:
+        p_fd = pin_dir_fd(parent)
+    except OSError:
+        return False
+    try:
+        try:
+            d_fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=p_fd)
+        except OSError:
+            return False
+        try:
+            return git_pinned_commit(d_fd, vuln_sha) and git_pinned_commit(d_fd, fixed_sha) and is_resolved_dir(parent)
+        finally:
+            os.close(d_fd)
+    finally:
+        os.close(p_fd)
+
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -402,6 +522,7 @@ def run_upstream_cjson_verification(
             "harness_b64": base64.b64encode(_HARNESS_C.encode("utf-8")).decode("ascii"),
             "inputs_b64": {k: base64.b64encode(v).decode("ascii") for k, v in inputs.items()},
             "asan_exit_code": ASAN_EXIT_CODE,
+            "max_wall_s": 55.0,
         }
     )
 
