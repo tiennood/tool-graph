@@ -193,7 +193,11 @@ def _extract_components_from_findings(
         seen[ref] = entry
 
     for f in findings:
-        rule = f["rule"]
+        rule = str(f.get("rule") or "") if isinstance(f, dict) else ""
+        if not rule:
+            # An invalid external finding normalizes to an empty optional field.
+            # It must not block describing valid dependencies (or other formats).
+            continue
         ev = f.get("evidence") or {}
         if not isinstance(ev, dict):
             continue
@@ -296,10 +300,12 @@ def export_cyclonedx(
         _extract_components_from_findings(item["findings"], components_map)
 
         for f in item["findings"]:
-            sev = f["severity"]
+            sev = f.get("severity")
             if sev not in ("critical", "high", "medium"):
                 continue
-            rule = f["rule"]
+            rule = f.get("rule")
+            if not isinstance(rule, str) or not rule:
+                continue
             vkey = (art_ref, rule)
             if vkey in seen_vulns:
                 continue

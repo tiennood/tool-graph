@@ -321,7 +321,7 @@ def prepare_binwalk_extract(f: str) -> tuple[str, Path]:
             return str(work), staged
         except OSError:
             shutil.rmtree(work, ignore_errors=True)
-            if parent.parent == parent:
+            if work.parent.resolve().parent == parent:
                 break
             parent = parent.parent
     raise OSError("cannot stage binwalk input on the source filesystem")
