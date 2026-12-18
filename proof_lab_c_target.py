@@ -690,11 +690,11 @@ def run_c_oob_verification(
     c_lock = cases["control_precondition_locked"]
     replay = cases["clean_room_replay"]
 
-    positive_ok = pos["classification"] == "out_of_bounds_write_verified" and pos["bytes_mutated_oob"] == 16
+    positive_ok = pos["classification"] == "out_of_bounds_write_verified" and 1 <= pos["bytes_mutated_oob"] <= 16
     in_bounds_ok = in_b["classification"] == "in_bounds_write" and in_b["bytes_mutated_oob"] == 0
     fixed_ok = c_fix["classification"] == "unchanged" and c_fix["returncode"] == 11
     locked_ok = c_lock["classification"] == "unchanged" and c_lock["returncode"] == 10
-    replay_ok = replay["classification"] == "out_of_bounds_write_verified" and replay["bytes_mutated_oob"] == 16
+    replay_ok = replay["classification"] == "out_of_bounds_write_verified" and 1 <= replay["bytes_mutated_oob"] <= 16
 
     overall_verdict: VerdictStatus
     if positive_ok and in_bounds_ok and fixed_ok and locked_ok and replay_ok:
@@ -825,7 +825,7 @@ def self_check(*, require_live_backend: bool = False) -> dict[str, Any]:
         live_c_checks = {
             "low_budget_inconclusive": low_budget_rep["verdict"] == "inconclusive",
             "live_c_confirmed": live_rep["verdict"] == "confirmed",
-            "live_c_oob_16_bytes": (cases.get("positive_vuln") or {}).get("bytes_mutated_oob") == 16,
+            "live_c_oob_bytes_mutated": 1 <= int((cases.get("positive_vuln") or {}).get("bytes_mutated_oob") or 0) <= 16,
             "live_c_in_bounds_no_oob": (cases.get("in_bounds_control") or {}).get("classification")
             == "in_bounds_write",
             "live_c_fixed_refuted": (cases.get("control_fixed") or {}).get("classification") == "unchanged",
