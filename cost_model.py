@@ -15,9 +15,11 @@ Both tuning constants that used to live here are gone:
     python cost_model.py            # audit
     REWB_COST__DERIVE_FROM_P90=0 python cost_model.py   # show the explicit table
 """
+import importlib
 import json
 import math
 import os
+import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -175,6 +177,8 @@ def record_measurement(
 def _tables() -> tuple[dict, dict]:
     if _ENSURE_TOOLS_HOOK is not None:
         _ENSURE_TOOLS_HOOK()
+    elif "planner_runtime" not in sys.modules:
+        importlib.import_module("planner_runtime")
     import tools_re
 
     return tools_re.TOOL_COST, tools_re.TOOL_P90
