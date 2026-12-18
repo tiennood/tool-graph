@@ -1,6 +1,6 @@
 # `tool-graph` v6.0.0 — Omni-Artifact Security Engine Architecture
 
-> Zero hand-tuned weights. Zero Kendall price-vs-latency inversions (`126` measured tools). **66/66** Z3 SMT formally proved kill-chain rules. **0** `*test*` files, **0** host-path PII, **0** `pickle` imports.
+> Historical v6.0.0 snapshot, not a current pricing or CI inventory. **66/66** proved kill-chain rules in this release. See the [v8 baseline](V8_BASELINE.md) for the current runner, measured-tool/registry counts and priceability scope.
 
 ---
 

@@ -235,7 +235,9 @@ def _can_symlink() -> bool:
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "a"
             target.write_text("x", encoding="utf-8")
-            os.symlink(target, Path(tmp) / "b")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            os.symlink(target, work / "a")
         return True
     except OSError:
         return False
@@ -282,6 +284,8 @@ def _tool_exe(name: str) -> list[str]:
         raise RuntimeError(f"{name} not found on PATH")
     if resolved.lower().endswith((".bat", ".cmd")):
         return ["cmd", "/c", resolved]
+    if name == "binwalk" and not _can_symlink():
+        raise RuntimeError("binwalk requires Create Symbolic Link privilege")
     return [resolved]
 
 
@@ -296,6 +300,32 @@ def _run(args: list[str], timeout: float = 120.0, stdin: bytes | None = None) ->
         err = (proc.stderr or proc.stdout).decode("utf-8", "replace").strip()
         raise RuntimeError(f"{args[0]} rc={proc.returncode}: {err[:200]}")
     return proc.stdout.decode("utf-8", "replace")
+
+
+def _binwalk_input(src: Path) -> Path:
+    """Give binwalk's symlink a distinct name when extraction lands beside input."""
+    return src.with_name(f"{src.stem}.binwalk-input{src.suffix}")
+
+
+def prepare_binwalk_extract(f: str) -> tuple[str, Path]:
+    """Keep extraction and the input on the same volume, without the same directory."""
+    src = Path(f)
+    if not src.is_file():
+        raise ValueError("binwalk input must be a regular file")
+    parent, work = src.resolve().parent, None
+    for _ in range(4):
+        work = Path(tempfile.mkdtemp(prefix="binwalk_", dir=parent))
+        staged = _binwalk_input(work / src.name)
+        try:
+            os.link(src, staged)
+            return str(work), staged
+        except OSError:
+            shutil.rmtree(work, ignore_errors=True)
+            if parent.parent == parent:
+                break
+            parent = parent.parent
+    raise OSError("cannot stage binwalk input on the source filesystem")
+    return str(work), staged
 
 
 # --------------------------------------------------------------------------- #
@@ -421,15 +451,17 @@ def apktool_decode(f: Annotated[ArtifactPath, Domain("apk")]) -> Annotated[Artif
 
 
 def binwalk_extract(f: Annotated[ArtifactPath, Domain("artifact")]) -> Annotated[ArtifactPath, Domain("zip")]:
-    src = Path(f)
-    out = src.with_name(f"_{src.name}.extracted")
-    # -C must NOT be the input's own directory: binwalk symlinks the sample into
-    # the extract dir and panics on itself (os error 183, rc 101).
-    work = Path(tempfile.mkdtemp(prefix="binwalk_"))
-    _run(_tool_exe("binwalk") + ["-C", str(work), "-e", str(src)], timeout=300)
-    carved = [p for p in work.rglob("*.extracted") if p.is_dir()]
+    work, staged = prepare_binwalk_extract(str(f))
+    try:
+        _run(_tool_exe("binwalk") + ["-C", str(work), "-e", str(staged)], timeout=300)
+        carve_root = work / f"_{staged.name}.extracted"
+        carved = [p for p in carve_root.rglob("*.extracted") if p.is_dir()] if carve_root.is_dir() else []
+    except Exception:
+        shutil.rmtree(work, ignore_errors=True)
+        raise
     if not carved:
-        raise RuntimeError(f"binwalk carved nothing under {work} (expected {out.name})")
+        shutil.rmtree(work, ignore_errors=True)
+        raise RuntimeError("binwalk carved no embedded files")
     return str(max(carved, key=lambda p: sum(f.stat().st_size for f in p.rglob("*") if f.is_file())))
 
 

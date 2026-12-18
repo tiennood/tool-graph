@@ -60,11 +60,11 @@ flowchart TD
 
 Measured on a 12C/16T x86_64 Windows workstation (Python 3.12, isolated temp state/ledger, 0 Kendall inversions) against the cold single-process CLI baseline and the physical OS `stat` + `mmap` + `xxh3_128` + loopback hardware floor:
 
-| Workload | Cold CLI Baseline | `tool-graph` (126 Tools, Warm / Daemon) | Speedup | Hardware Ceiling |
+| Workload | Cold CLI Baseline | `tool-graph` (Warm / Daemon, historical run) | Speedup | Hardware Ceiling |
 |---|---:|---:|---:|---:|
 | **460.6 MB PE (`POST /scan`, Keep-Alive)** | `4,225.0 ms` | **`1.587 ms`** min (`2.004 ms` med) | **`2,662x`** (`2,108x` med) | **`63.0%`** of `1.00 ms` physical floor |
 | **9-File (`1.12 GB`) Multi-Modal Batch (8w)** | `40,866.0 ms` | **`36.95 ms`** (`4.11 ms/file`) | **`1,106x`** | Multi-core GIL-releasing pool |
-| **16-File (`1.22 GB`) Multi-Modal Batch (8w)** | — | **`62.53 ms`** (`3.91 ms/file`) | — | Full 126-tool convergent graph |
+| **16-File (`1.22 GB`) Multi-Modal Batch (8w)** | — | **`62.53 ms`** (`3.91 ms/file`) | — | Multi-core pool |
 | **Keep-Alive Loopback `GET /health` RTT** | — | **`0.249 ms`** (`99.2%` socket reuse) | — | Beats non-KA `0.546 ms` floor |
 | **Z3 Formal Kill-Chain Proof (`verify-formal`)** | — | **`73.0 ms`** | — | 4 SMT theorems (`UNSAT`/`SAT`) |
 | **Cold Multi-Goal Steiner Hypergraph Plan** | `9.5–13.7 ms` | **`0.13–0.35 ms`** | **`35x–58x`** | 64-bit integer bitmask index |
@@ -131,7 +131,7 @@ Measured offline via `python corpus_eval.py` against 52 non-duplicate public sam
 | **OVERALL (`balanced`, `v8.0.0`)** | **52** | **26** | **0** | **26** | **0** | **`1.000`** | **`1.000`** | **`1.000`** | **`43 ms`** | **`1.22 s`** |
 | **MALWARE-ONLY (`--profile malware-only`)** | **52** | **26** | **0** | **26** | **0** | **`1.000`** | **`1.000`** | **`1.000`** | **`12 ms`** | **`459 ms`** |
 
-*Note: **0 benign files blocked** (the single `balanced` FP is a `warn`-only Android hardening advisory; `--profile malware-only` achieves **`1.000` Precision, `1.000` Recall, `1.000` F1 — `0` FP, `0` FN**). Verified by **`8/8` `benchmark_gate.py` gates** (`129` `@REG.tool` nodes, `0` Kendall inversions) and **`69/69` cross-OS CI checks** (`ubuntu-latest` + `windows-latest`, `FULL-ENV` & `CLEAN-ENV`).*
+*Historical table for v7.5.3: the `balanced` FP is a `warn`-only Android hardening advisory; no benign file is blocked. Do not infer current latency from that run. Current counts come from the [v8 baseline](docs/V8_BASELINE.md): use the live registry and [ledger](latency_ledger.jsonl). Gate and CI evidence are recorded separately from model metrics; a local `--clean-env` run masks optional imports, not a fresh installer or a hosted cross-OS run.*
 
 ### 3. Optional External Engines (`setup-tools`) & Portable Vendor Tools
 

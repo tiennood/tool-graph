@@ -1,12 +1,12 @@
 # tool-graph `v2.0.0` Platform Guide
 
-This guide summarizes the complete **`tool-graph` v2.0.0** platform surface: 126 empirically priced tools (`0` Kendall inversions, `0/0` RPG truncations, `58/58` verification modules, `ruff == 0`), 22 HTTP/1.1 Keep-Alive daemon routes, 7-tool MCP `2024-11-05` stdio server, 7-tab zero-CDN Explorer UI, and formal Z3 / Cooperative Game Theory / Cryptographic Supply-Chain verification.
+This guide summarizes the **`tool-graph` v2.0.0** platform surface (historical): 22 HTTP/1.1 Keep-Alive daemon routes, 7-tool MCP `2024-11-05` stdio server, 7-tab zero-CDN Explorer UI, and formal Z3 / Cooperative Game Theory / Cryptographic Supply-Chain verification. Tool prices, proof/gate status and registered counts are not frozen in this archive; use the live registry and the [v8 baseline](V8_BASELINE.md).
 
 ---
 
 ## 1. Core Execution & Planning Engine
 
-- **Typed Product Lattice (`L_py × L_domain`)**: 126 registered `@REG.tool` nodes priced strictly by `log2(1 + empirical_p90)` from `latency_ledger.jsonl` (0 hand-tuned weights, 0 hardcoded `TOOL_P90` floats).
+- **Typed Product Lattice (`L_py × L_domain`)**: registered `@REG.tool` nodes priced by `log2(1 + empirical_p90)` from the [latency ledger](../latency_ledger.jsonl). Unmeasured tools remain unpriced; verify the current registry rather than using a historical release count.
 - **64-Bit Bitmask Steiner Hypergraph (`compiled_hypergraph.py`)**: Cold multi-goal planning in `0.13–0.35 ms`; wave-parallel execution (`wave_executor.py`) + SIMD `xxh3_128` + LZ4 disk-backed Content CAS (`content_cas.py`).
 - **Throughput**: `1.587 ms` warm `/scan` on a 460.6 MB PE (`2,662x` vs cold CLI, `63.0%` of physical floor), `36.95 ms` (`1,106x`) on a 9-file 1.12 GB batch, `0.249 ms` Keep-Alive `/health` RTT.
 

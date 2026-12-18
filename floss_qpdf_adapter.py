@@ -140,6 +140,24 @@ def parse_floss_json(raw_json: str | bytes | Mapping[str, Any]) -> list[dict[str
     data = _coerce_json_dict(raw_json)
     if not data:
         return []
+    # QPDF 12.4 wraps [schema-tag, version, objects-or-objects-tagged].
+    # Unwrap the envelope so the object walker sees the same keys as qpdf JSON v1.
+    schema_version = data.get("version")
+    qpdf_value = data.get("qpdf", data)
+    if isinstance(schema_version, int) and qpdf_value == ["json", schema_version]:
+        data = {k: v for k, v in data.items() if k != "qpdf"}
+        if isinstance(enc_block := data.get("encrypt"), Mapping) and "encrypted" not in enc_block and enc_block:
+            data["encrypt"] = {"encrypted": True}
+    elif not schema_version and isinstance(qpdf_value, list) and len(qpdf_value) > 2 and qpdf_value[:2] == ["json", 2]:
+        tail = qpdf_value[2:]
+        if len(tail) == 2 and all(isinstance(part, list) for part in tail):
+            objects = dict(tail[0])
+            objects.update(tail[1])
+        elif len(tail) == 1 and isinstance(tail[0], list):
+            objects = tail[0]
+        else:
+            objects = tail
+        data = {"version": qpdf_value[1], "qpdf": [{"jsonversion": qpdf_value[1]}, objects, *tail[2:]]}
 
     strings_root = data.get("strings")
     source_map = strings_root if isinstance(strings_root, Mapping) else data
@@ -409,14 +427,22 @@ def run_qpdf_inspect(path: str | Path, timeout_s: float = 10.0) -> dict[str, Any
         }
 
     stdout = (proc.stdout or "").strip()
-    findings = parse_qpdf_json(stdout) if stdout.startswith("{") else []
-    # QPDF exits 0 on clean success and 3 on warnings while still emitting valid JSON.
+    try:
+        payload = json.loads(stdout) if stdout.startswith("{") else None
+    except json.JSONDecodeError:
+        payload = None
+    findings = parse_qpdf_json(payload) if isinstance(payload, dict) else []
+    valid_graph = isinstance(payload, dict) and (
+        ("jsonversion" in payload and "encrypt" in payload)
+        or ("version" in payload and isinstance(payload.get("qpdf"), list))
+    )
+    # QPDF 0 = success, 3 = warnings with the complete JSON object graph.
     return {
         "schema": SCHEMA_VERSION,
         "tool": "qpdf",
         "artifact": safe_name,
         "available": True,
-        "ok": proc.returncode in (0, 3) or bool(findings),
+        "ok": proc.returncode in (0, 3) and valid_graph,
         "returncode": proc.returncode,
         "findings": findings,
         "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),

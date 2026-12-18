@@ -1,6 +1,6 @@
 # `tool-graph` v7.0.0 — The 5-Primitive Universal Decomposition Engine
 
-> Zero hand-tuned weights. Zero Kendall price-vs-latency inversions (`126` measured tools). **72/72** Z3 SMT formally proved kill-chain rules. **6/6** `benchmark_gate.py` gates (`0` phantom predicates). **0** `*test*` files, **0** host-path PII, **0** `pickle` imports.
+> Historical v7.0.0 snapshot: no fixed tool count here. Use the live registry and ledger for current pricing; Gate #8 covers acyclic imports and verify accounting, while the [current baseline](V8_BASELINE.md) records the actual proof/gate results. **72/72** proved kill-chain rules in this v7 snapshot.
 
 ---
 

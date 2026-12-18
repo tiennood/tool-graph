@@ -100,6 +100,7 @@ CI_CHECKS: list[str] = [
     "verify_runtime_healing.py",
     "verify_v77_oss_plugins.py",
     "verify_v80_architecture.py",
+    "verify_oss_runtime_contract.py",
 ]
 
 # Legacy / hardware-coupled verification scripts requiring local Ghidra, WSL, or workstation sample fixtures.

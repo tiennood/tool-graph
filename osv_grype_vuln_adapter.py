@@ -91,6 +91,26 @@ def _offline_env(live_network: bool) -> dict[str, str]:
     if not live_network:
         env["GRYPE_DB_AUTO_UPDATE"] = "false"
         env["GRYPE_CHECK_FOR_APP_UPDATE"] = "false"
+        # Grype may probe a platform default even with cache-dir overridden.
+        # Resolve that read path only when the caller supplied a cache-dir.
+        if env.get("GRYPE_DB_CACHE_DIR"):
+            from setup_tools import find_installed_binary  # noqa: PLC0415
+
+            grype = find_installed_binary("grype")
+            if grype:
+                probe = subprocess.run(
+                    [grype, "config"],
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=15,
+                    env=env,
+                    check=False,
+                )
+                match = re.search(r"(?m)^\s*cache-dir:\s*['\"]?([^'\"\r\n]+)", probe.stdout or "")
+                if probe.returncode == 0 and match:
+                    env.setdefault("LOCALAPPDATA", match.group(1).strip().strip("'"))
     return env
 
 
@@ -293,6 +313,11 @@ def _run_subprocess_json(
         return None, type(exc).__name__
 
     stdout = (proc.stdout or "").strip()
+    # OSV 2.x can exit 127 with an empty results array on DB/matching errors.
+    # Do not let a clean-looking envelope hide an incomplete database scan.
+    if proc.returncode not in (0, 1):
+        err = (proc.stderr or "").strip() or f"exit_code={proc.returncode}"
+        return None, err[-800:]
     if not stdout:
         err = (proc.stderr or "").strip() or f"exit_code={proc.returncode}"
         return None, err[:200]
@@ -303,6 +328,33 @@ def _run_subprocess_json(
     if not isinstance(parsed, dict):
         return None, "unexpected_json_root"
     return parsed, None
+
+
+def _run_json_with_exit(
+    cmd: list[str],
+    *,
+    timeout_s: float,
+    env: dict[str, str],
+) -> tuple[dict[str, Any] | None, str | None, int | None]:
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=max(1.0, float(timeout_s)), env=env, check=False)
+    except subprocess.TimeoutExpired:
+        return None, f"timeout after {timeout_s}s", None
+    except OSError as exc:
+        return None, type(exc).__name__, None
+    rc = proc.returncode
+    stdout = (proc.stdout or "").strip()
+    if rc not in (0, 1):
+        return None, ((proc.stderr or "").strip() or f"exit_code={rc}")[-800:], rc
+    if not stdout:
+        return None, ((proc.stderr or "").strip() or f"exit_code={rc}")[:200], rc
+    try:
+        parsed = json.loads(stdout)
+    except json.JSONDecodeError:
+        return None, "invalid_json", rc
+    if not isinstance(parsed, dict):
+        return None, "unexpected_json_root", rc
+    return parsed, None, rc
 
 
 def scan_grype_sbom(
@@ -425,6 +477,7 @@ def scan_osv_grype(
 
     findings: list[dict[str, Any]] = []
     errors: dict[str, str] = {}
+    exit_codes: dict[str, int] = {}
     env = _offline_env(live_network)
 
     if osv_bin:
@@ -432,15 +485,23 @@ def scan_osv_grype(
         if not live_network:
             osv_cmd.append("--offline")
         osv_cmd.append(str(target_path))
-        osv_raw, osv_err = _run_subprocess_json(osv_cmd, timeout_s=timeout_s, env=env)
+        osv_raw, osv_err, osv_rc = _run_json_with_exit(osv_cmd, timeout_s=timeout_s, env=env)
+        if osv_rc is not None:
+            exit_codes["osv_scanner"] = osv_rc
         if osv_raw is not None:
             findings.extend(parse_osv_json(osv_raw, target_name=safe_target))
         elif osv_err:
             errors["osv_scanner"] = osv_err
 
     if grype_bin:
-        grype_cmd = [grype_bin, "-o", "json", "--add-cpes-if-none=false", str(target_path)]
-        grype_raw, grype_err = _run_subprocess_json(grype_cmd, timeout_s=timeout_s, env=env)
+        if target_path.is_file() and target_path.name.lower().endswith((".json", ".cdx", ".cdx.json", ".spdx", ".spdx.json")):
+            grype_raw, grype_err, grype_rc = _run_json_with_exit([grype_bin, f"sbom:{target_path}", "-o", "json", "--add-cpes-if-none=false"], timeout_s=timeout_s, env=env)
+            if grype_rc is not None:
+                exit_codes["grype"] = grype_rc
+        else:
+            # A manifest is not an SBOM: passing it to Grype would only add a
+            # noisy catalog error and make its availability look like a result.
+            grype_raw, grype_err = None, None
         if grype_raw is not None:
             findings.extend(parse_grype_json(grype_raw, target_name=safe_target))
         elif grype_err:
@@ -461,6 +522,8 @@ def scan_osv_grype(
     }
     if errors:
         out["errors"] = errors
+    if exit_codes:
+        out["exit_codes"] = exit_codes
     return out
 
 

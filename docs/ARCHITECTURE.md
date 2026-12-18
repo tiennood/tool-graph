@@ -1,4 +1,4 @@
-# tool-graph Architecture & Formal Foundations (`v1.0.0`)
+# tool-graph Architecture & Formal Foundations (historical `v1.0.0` design)
 
 `tool-graph` is a statically typed, empirically priced, formally verified reverse-engineering and malware triage engine. Rather than executing fixed scanner checklists or assigning ad-hoc risk weights, it derives an executable planning graph directly from Python type annotations, prices every tool from measured empirical latency, fuses independent branches through pure Boolean kill-chain algebra, and verifies its own decision invariants with an SMT solver.
 
@@ -35,7 +35,7 @@ Hence the Kendall discordant-pair count between routing price and empirical late
 
 ## 3. 64-Bit Bitmask Steiner Hypergraph Planner & Wave-Parallel Execution
 
-Planning over $N = 126$ typed tools with multi-goal targets reduces to **Directed And-Or Hypergraph Shortest-Path + Backward Steiner DAG Extraction**:
+Planning over $N = |REG.nodes|$ registered tools (126 in this v1 historical baseline; use the live registry for current runs) with multi-goal targets reduces to **Directed And-Or Hypergraph Shortest-Path + Backward Steiner DAG Extraction**:
 
 - **Pre-Compilation (`compiled_hypergraph.py`)**: Per `graph_fingerprint()`, all ports are interned to dense integers $0 \dots |V|-1$, and subtype closures are pre-computed as Python arbitrary-precision bitmasks (`port_subtypes_mask[p]`).
 - **Complexity**: Dijkstra relaxation over the compiled adjacency index runs in $O((|H| + |V|) \log |V|)$, solving multi-goal 5-layer plans in **`0.13–0.35 ms`** cold (35x–58x faster than uncompiled search).
