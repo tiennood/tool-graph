@@ -44,6 +44,7 @@ KNOWN_CLIS = frozenset({
     "diag_androguard",
     "measure_unseen",
     "mime_spine",
+    "proof_lab_chain",
 })
 
 

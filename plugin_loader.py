@@ -119,6 +119,7 @@ CORE_NAMES = frozenset({
     "primitive_live_resolver.py", "primitive_forensic_binary.py",
     "fixpoint_decomposer.py", "datalog_poc_reasoner.py",
     "osv_grype_vuln_adapter.py", "floss_qpdf_adapter.py",
+    "proof_lab_core.py", "proof_lab_chain.py",
 })
 LESSONS = cost_model.LESSONS
 # A structural analyser speaks with this authority; anything else may describe
