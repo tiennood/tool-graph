@@ -46,6 +46,7 @@ KNOWN_CLIS = frozenset({
     "mime_spine",
     "proof_lab_chain",
     "proof_lab_c_target",
+    "proof_lab_c_external_oracle",
 })
 
 

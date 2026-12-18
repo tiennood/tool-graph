@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **341** top-level `.py` modules · **1593** local import edges · **76** CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **343** top-level `.py` modules · **1597** local import edges · **77** CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Derived from Real AST Imports)
 
@@ -11,8 +11,8 @@ flowchart TD
     L1["L1: Core Router & Planner (20)<br/>universal_artifact_router, typed_graph, planner_runtime, models"]
     L2["L2: 5 Universal Primitives (5)<br/>unpacker, declarative_text, live_resolver, forensic_binary"]
     L3["L3: Vertical & Deep Analyzers (54)<br/>PE/ELF/Mach-O, APK/DEX, PDF/OOXML, Sol, Email, ML, IaC, Web"]
-    L4["L4: Convergence & Z3 Proofs (14)<br/>convergent_apk_fusion, convergence_formal_verifier (72 rules)"]
-    L6["L6: Tooling, Gates & Eval (14)<br/>benchmark_gate (8/8), ci_runner (76/76), corpus_eval, setup_tools"]
+    L4["L4: Convergence & Z3 Proofs (15)<br/>convergent_apk_fusion, convergence_formal_verifier (72 rules)"]
+    L6["L6: Tooling, Gates & Eval (14)<br/>benchmark_gate (8/8), ci_runner (77/77), corpus_eval, setup_tools"]
     L0 --> L1
     L0 --> L5
     L5 --> L1
@@ -30,7 +30,7 @@ flowchart TD
 | Module | Imported By (Modules) | Layer | Role |
 |---|---:|---|---|
 | `typed_graph.py` | 144 | `L1_Core_Planner` | Product lattice (`Type x Domain`), memoized `is_subtype`/`supertypes` |
-| `models.py` | 131 | `L1_Core_Planner` | Pydantic schemas, `normalize_finding()`, `strip_host_path()`, 4-key envelope |
+| `models.py` | 132 | `L1_Core_Planner` | Pydantic schemas, `normalize_finding()`, `strip_host_path()`, 4-key envelope |
 | `tools_re.py` | 117 | `L1_Core_Planner` | Tool registry (`@REG.tool`, `TOOL_P90` empirical pricing) |
 | `consumers.py` | 77 | `L1_Core_Planner` | Downstream verdict & consumer contracts |
 | `planner_runtime.py` | 68 | `L1_Core_Planner` | 64-bit Steiner/RPG hypergraph planner (`plan`, `_rpg`) |
@@ -59,7 +59,7 @@ These cycles currently survive only via **lazy in-function imports** (`# noqa: P
 Unreferenced by any production module (candidates for archival/cleanup in `v8.0`):
 - None.
 
-### D. Verification Coverage Split (`76` CI + `33` Local-Hardware = 100% Accounted, `0` Unaccounted)
-- **`ci_runner.CI_CHECKS` (`76` checks)**: Portable clean-machine checks executed on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
+### D. Verification Coverage Split (`77` CI + `33` Local-Hardware = 100% Accounted, `0` Unaccounted)
+- **`ci_runner.CI_CHECKS` (`77` checks)**: Portable clean-machine checks executed on every GitHub Actions push (`ubuntu-latest` + `windows-latest`).
 - **`ci_runner.LOCAL_HARDWARE_ONLY_CHECKS` (`33` checks)**: Explicitly cataloged hardware/fixture checks (Ghidra/WSL/workstation samples) run via `run_suite.py`.
 - **Unaccounted `verify_*.py`**: `0` (`[]`).
