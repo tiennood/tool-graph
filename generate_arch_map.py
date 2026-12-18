@@ -52,6 +52,8 @@ KNOWN_CLIS = frozenset({
     "proof_lab_cjson_candidate_loop",
     "proof_lab_t3_benchmark",
     "proof_lab_upstream_stb",
+    "proof_lab_node_chain",
+    "proof_lab_node_boundary",
 })
 
 
