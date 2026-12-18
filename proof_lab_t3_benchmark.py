@@ -309,6 +309,7 @@ def _select_mode_b_llm(
     ollama_url: str = "http://127.0.0.1:11434/api/generate",
     llm_timeout_s: float = 15.0,
     llm_temperature: float = 0.0,
+    llm_think: Literal["default", "false", "true"] = "default",
     max_prompt_chars: int = 8192,
     max_output_tokens: int = 256,
     remaining_wall_s: float | None = None,
@@ -325,6 +326,7 @@ def _select_mode_b_llm(
         "responded_model": None,
         "llm_seed_sent": seed,
         "llm_temperature": llm_temperature,
+        "llm_think": llm_think,
         "prompt_chars": len(prompt),
         "prompt_tokens": 0,
         "output_tokens": 0,
@@ -383,19 +385,20 @@ def _select_mode_b_llm(
             output_tokens = int(resp.get("output_tokens") or 0)
             tokens = int(resp.get("tokens_used") or (prompt_tokens + output_tokens))
         else:
-            req_body = json.dumps(
-                {
-                    "model": llm_model,
-                    "prompt": prompt,
-                    "stream": False,
-                    "format": "json",
-                    "options": {
-                        "temperature": llm_temperature,
-                        "num_predict": max_output_tokens,
-                        "seed": seed,
-                    },
-                }
-            ).encode("utf-8")
+            payload_dict: dict[str, Any] = {
+                "model": llm_model,
+                "prompt": prompt,
+                "stream": False,
+                "format": "json",
+                "options": {
+                    "temperature": llm_temperature,
+                    "num_predict": max_output_tokens,
+                    "seed": seed,
+                },
+            }
+            if llm_think != "default":
+                payload_dict["think"] = llm_think == "true"
+            req_body = json.dumps(payload_dict).encode("utf-8")
             req = urllib.request.Request(
                 ollama_url,
                 data=req_body,
@@ -914,6 +917,7 @@ def run_t3_blind_benchmark(
     ollama_url: str = "http://127.0.0.1:11434/api/generate",
     llm_timeout_s: float = 15.0,
     llm_temperature: float = 0.0,
+    llm_think: Literal["default", "false", "true"] = "default",
     max_prompt_chars: int = 8192,
     max_output_tokens: int = 256,
     max_total_llm_wall_s: float = 60.0,
@@ -960,6 +964,7 @@ def run_t3_blind_benchmark(
             ollama_url=ollama_url,
             llm_timeout_s=llm_timeout_s,
             llm_temperature=llm_temperature,
+            llm_think=llm_think,
             max_prompt_chars=max_prompt_chars,
             max_output_tokens=max_output_tokens,
             remaining_wall_s=rem_llm_wall,
@@ -1088,6 +1093,7 @@ def run_t3_blind_benchmark(
             "per_call_timeout_s": llm_timeout_s,
             "max_total_llm_wall_s": max_total_llm_wall_s,
             "llm_temperature": llm_temperature,
+            "llm_think": llm_think,
             "empty_selection_policy": EMPTY_SELECTION_POLICY,
         },
     }
@@ -1359,6 +1365,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ollama-url", type=str, default="http://127.0.0.1:11434/api/generate", help="Ollama generate endpoint.")
     parser.add_argument("--llm-timeout-s", type=float, default=15.0, help="Per-call HTTP timeout for Mode B.")
     parser.add_argument("--llm-temperature", type=float, default=0.0, help="Sampling temperature for Mode B.")
+    parser.add_argument("--llm-think", choices=("default", "false", "true"), default="default", help="Ollama thinking mode toggle.")
     parser.add_argument("--max-prompt-chars", type=int, default=8192, help="Prompt char budget for Mode B.")
     parser.add_argument("--max-output-tokens", type=int, default=256, help="num_predict token cap for Mode B.")
     parser.add_argument("--max-total-llm-wall-s", type=float, default=60.0, help="Total wall-time budget across all Mode B seeds.")
@@ -1385,6 +1392,7 @@ def main(argv: list[str] | None = None) -> int:
         ollama_url=args.ollama_url,
         llm_timeout_s=args.llm_timeout_s,
         llm_temperature=args.llm_temperature,
+        llm_think=args.llm_think,
         max_prompt_chars=args.max_prompt_chars,
         max_output_tokens=args.max_output_tokens,
         max_total_llm_wall_s=args.max_total_llm_wall_s,
