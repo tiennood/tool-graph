@@ -214,24 +214,31 @@ def git_has_commit(repo: Path, sha: str) -> bool:
     return subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True).returncode == 0
 
 def ensure_cache() -> dict:
+    if cache_dir.is_symlink() or (cache_dir.parent.exists() and cache_dir.parent.is_symlink()):
+        return {"ok": False, "reason": "refused_symlink_cache_dir"}
     if git_has_commit(cache_dir, vuln_sha) and git_has_commit(cache_dir, fixed_sha):
         return {"ok": True, "fetched": False}
     if not allow_fetch:
         return {"ok": False, "reason": "missing_upstream_cache"}
-    marker = cache_dir / ".toolgraph_upstream_cache"
     if cache_dir.exists():
-        is_empty = not any(cache_dir.iterdir()) if cache_dir.is_dir() else False
-        if not is_empty and not marker.is_file():
-            return {"ok": False, "reason": "refused_non_managed_nonempty_cache_dir"}
-        shutil.rmtree(cache_dir)
+        # Never destructively delete an existing directory as a side effect of --allow-fetch.
+        return {"ok": False, "reason": "refused_existing_incomplete_cache_dir"}
     cache_dir.parent.mkdir(parents=True, exist_ok=True)
-    rem = max(1.0, deadline - time.monotonic())
-    p = subprocess.run(["git", "clone", "--filter=blob:none", "--no-checkout", repo_url, str(cache_dir)], capture_output=True, text=True, timeout=rem)
-    if p.returncode != 0:
-        return {"ok": False, "reason": f"git_clone_failed:{p.stderr.strip()[:200]}"}
-    marker.write_text("toolgraph-sec managed upstream cache\n", encoding="utf-8")
-    if not (git_has_commit(cache_dir, vuln_sha) and git_has_commit(cache_dir, fixed_sha)):
-        return {"ok": False, "reason": "pinned_commits_not_found_after_clone"}
+    staging = Path(tempfile.mkdtemp(prefix=".tg_clone_", dir=str(cache_dir.parent)))
+    try:
+        shutil.rmtree(staging)
+        rem = max(1.0, deadline - time.monotonic())
+        p = subprocess.run(["git", "clone", "--filter=blob:none", "--no-checkout", repo_url, str(staging)], capture_output=True, text=True, timeout=rem)
+        if p.returncode != 0:
+            shutil.rmtree(staging, ignore_errors=True)
+            return {"ok": False, "reason": f"git_clone_failed:{p.stderr.strip()[:200]}"}
+        if not (git_has_commit(staging, vuln_sha) and git_has_commit(staging, fixed_sha)):
+            shutil.rmtree(staging, ignore_errors=True)
+            return {"ok": False, "reason": "pinned_commits_not_found_after_clone"}
+        os.rename(staging, cache_dir)
+    except Exception as exc:
+        shutil.rmtree(staging, ignore_errors=True)
+        return {"ok": False, "reason": f"cache_stage_failed:{type(exc).__name__}"}
     return {"ok": True, "fetched": True}
 
 def sha256_bytes(b: bytes) -> str:

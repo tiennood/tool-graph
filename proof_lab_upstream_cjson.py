@@ -153,19 +153,28 @@ int main(int argc, char **argv) {
 """
 
 _ASAN_ERROR_RE = re.compile(r"ERROR:\s+AddressSanitizer:\s+([a-zA-Z0-9_-]+)")
-_ASAN_FRAME_LINE_RE = re.compile(r"^\s*#\d+\s+0x[0-9a-fA-F]+\s+in\s+([a-zA-Z0-9_]+)(.*)$", re.MULTILINE)
+_ASAN_RESOLVED_FRAME_RE = re.compile(
+    r"^\s*#\d+\s+0x[0-9a-fA-F]+\s+in\s+(?P<func>[a-zA-Z_][a-zA-Z0-9_]*)\s+(?P<loc>\S+:\d+)(?::\d+)?\s*$",
+    re.MULTILINE,
+)
+_CJSON_TARGET_FUNCS: frozenset[str] = frozenset(
+    {"parse_object", "buffer_skip_whitespace", "parse_value", "cJSON_ParseWithLengthOpts", "cJSON_ParseWithLength"}
+)
 
 
 def evaluate_asan_oracle(*, returncode: int, stderr: str) -> dict[str, Any]:
-    """External ASan oracle parsing ONLY verified stack-frame lines (zero target self-reporting)."""
+    """External ASan oracle parsing ONLY fully resolved `func file:line` stack frames."""
     text = stderr or ""
     m_err = _ASAN_ERROR_RE.search(text)
     error_kind = m_err.group(1) if m_err else None
-    frame_matches = _ASAN_FRAME_LINE_RE.findall(text)[:8]
-    frames = [fn for fn, _rest in frame_matches]
+    resolved_frames = [
+        (m.group("func"), m.group("loc"))
+        for m in _ASAN_RESOLVED_FRAME_RE.finditer(text)
+    ][:8]
+    frames = [f"{fn}@{Path(loc).name}" for fn, loc in resolved_frames]
     in_cjson = any(
-        fn == "parse_object" or "cJSON.c" in rest
-        for fn, rest in frame_matches
+        fn in _CJSON_TARGET_FUNCS and Path(loc.split(":", 1)[0]).name == "cJSON.c"
+        for fn, loc in resolved_frames
     )
 
     if returncode == ASAN_EXIT_CODE and error_kind == "heap-buffer-overflow" and in_cjson:
@@ -215,26 +224,33 @@ def git_has_commit(repo: Path, sha: str) -> bool:
     return p.returncode == 0
 
 def ensure_cache() -> dict:
+    if cache_dir.is_symlink() or (cache_dir.parent.exists() and cache_dir.parent.is_symlink()):
+        return {"ok": False, "reason": "refused_symlink_cache_dir"}
     if git_has_commit(cache_dir, vuln_sha) and git_has_commit(cache_dir, fixed_sha):
         return {"ok": True, "fetched": False}
     if not allow_fetch:
         return {"ok": False, "reason": "missing_upstream_cache"}
-    marker = cache_dir / ".toolgraph_upstream_cache"
     if cache_dir.exists():
-        is_empty = not any(cache_dir.iterdir()) if cache_dir.is_dir() else False
-        if not is_empty and not marker.is_file():
-            return {"ok": False, "reason": "refused_non_managed_nonempty_cache_dir"}
-        shutil.rmtree(cache_dir)
+        # Never destructively delete an existing directory as a side effect of --allow-fetch.
+        return {"ok": False, "reason": "refused_existing_incomplete_cache_dir"}
     cache_dir.parent.mkdir(parents=True, exist_ok=True)
-    p = subprocess.run(
-        ["git", "clone", "--filter=blob:none", "--no-checkout", repo_url, str(cache_dir)],
-        capture_output=True, text=True, timeout=60,
-    )
-    if p.returncode != 0:
-        return {"ok": False, "reason": f"git_clone_failed:{p.stderr.strip()[:200]}"}
-    marker.write_text("toolgraph-sec managed upstream cache\n", encoding="utf-8")
-    if not (git_has_commit(cache_dir, vuln_sha) and git_has_commit(cache_dir, fixed_sha)):
-        return {"ok": False, "reason": "pinned_commits_not_found_after_clone"}
+    staging = Path(tempfile.mkdtemp(prefix=".tg_clone_", dir=str(cache_dir.parent)))
+    try:
+        shutil.rmtree(staging)
+        p = subprocess.run(
+            ["git", "clone", "--filter=blob:none", "--no-checkout", repo_url, str(staging)],
+            capture_output=True, text=True, timeout=60,
+        )
+        if p.returncode != 0:
+            shutil.rmtree(staging, ignore_errors=True)
+            return {"ok": False, "reason": f"git_clone_failed:{p.stderr.strip()[:200]}"}
+        if not (git_has_commit(staging, vuln_sha) and git_has_commit(staging, fixed_sha)):
+            shutil.rmtree(staging, ignore_errors=True)
+            return {"ok": False, "reason": "pinned_commits_not_found_after_clone"}
+        os.rename(staging, cache_dir)
+    except Exception as exc:
+        shutil.rmtree(staging, ignore_errors=True)
+        return {"ok": False, "reason": f"cache_stage_failed:{type(exc).__name__}"}
     return {"ok": True, "fetched": True}
 
 def sha256_bytes(data: bytes) -> str:
@@ -558,7 +574,7 @@ def self_check(
     asan_other = evaluate_asan_oracle(returncode=139, stderr="Segmentation fault")
     asan_non_frame = evaluate_asan_oracle(
         returncode=ASAN_EXIT_CODE,
-        stderr="==1==ERROR: AddressSanitizer: heap-buffer-overflow\nSymbol resolution failed for cJSON.c\n",
+        stderr="==1==ERROR: AddressSanitizer: heap-buffer-overflow\n#0 0x401234 in unknown (Symbol resolution failed; cJSON.c)\n",
     )
 
     live = run_upstream_cjson_verification(allow_fetch=allow_fetch, cache_dir=resolved_cache)
