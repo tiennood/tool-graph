@@ -37,6 +37,7 @@ import random
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -223,6 +224,16 @@ def _select_random_baseline(
     }
 
 
+def _unwrap_single_markdown_fence(text: str) -> str:
+    """Unwrap an exact single ```...``` fence if the entire text is one fenced block; leave trailing prose untouched."""
+    if not text.startswith("```") or not text.endswith("```"):
+        return text
+    lines = text.splitlines()
+    if len(lines) < 3 or not lines[0].startswith("```") or lines[-1].strip() != "```":
+        return text
+    return "\n".join(lines[1:-1]).strip()
+
+
 def parse_llm_selection_response(
     raw_text: str,
     *,
@@ -230,10 +241,10 @@ def parse_llm_selection_response(
     max_slots: int,
     allow_empty: bool = False,
 ) -> tuple[list[str], str | None]:
-    """Strict schema parser for Mode B LLM output: expects ONLY `{"selected_public_ids": [...]}`.
+    """Strict schema parser for Mode B LLM output: expects ONLY a single JSON object `{"selected_public_ids": [...]}`.
 
     Rejects:
-      - empty text or missing/invalid JSON object
+      - empty text, leading/trailing prose outside JSON, or invalid JSON
       - unexpected top-level keys (must be exactly `{"selected_public_ids"}`)
       - non-list `selected_public_ids`
       - empty list (unless `allow_empty=True`; default policy: `reject_as_schema_error`)
@@ -243,12 +254,11 @@ def parse_llm_selection_response(
     text = (raw_text or "").strip()
     if not text:
         return [], "empty_llm_response"
-    start = text.find("{")
-    end = text.rfind("}")
-    if start == -1 or end <= start:
-        return [], "no_json_object_in_llm_response"
+    candidate = _unwrap_single_markdown_fence(text)
+    if not candidate.startswith("{") or not candidate.endswith("}"):
+        return [], "non_object_or_extra_text"
     try:
-        parsed = json.loads(text[start : end + 1])
+        parsed = json.loads(candidate)
     except json.JSONDecodeError as exc:
         return [], f"invalid_json:{exc.msg}"
     if not isinstance(parsed, dict):
@@ -319,6 +329,9 @@ def _select_mode_b_llm(
         "prompt_tokens": 0,
         "output_tokens": 0,
         "llm_tokens_used": 0,
+        "delivery_status": "not_attempted",
+        "request_outcome": "not_configured",
+        "tokens_unknown": False,
         "empty_selection_policy": EMPTY_SELECTION_POLICY,
     }
 
@@ -334,6 +347,7 @@ def _select_mode_b_llm(
     if len(prompt) > max_prompt_chars:
         return {
             **base_meta,
+            "request_outcome": "prompt_budget_exceeded",
             "selected_public_ids": [],
             "selection_elapsed_ms": 0.0,
             "status": "error",
@@ -345,6 +359,7 @@ def _select_mode_b_llm(
         if remaining_wall_s <= 0.05:
             return {
                 **base_meta,
+                "request_outcome": "wall_budget_exhausted",
                 "selected_public_ids": [],
                 "selection_elapsed_ms": 0.0,
                 "status": "inconclusive",
@@ -360,7 +375,10 @@ def _select_mode_b_llm(
         if llm_callable is not None:
             resp = llm_callable(prompt)
             raw_text = str(resp.get("response") or "")
-            responded_model = str(resp.get("model") or requested_model)
+            raw_model = resp.get("model")
+            responded_model = str(raw_model).strip() if isinstance(raw_model, str) and raw_model.strip() else None
+            if llm_model is None and responded_model is None:
+                responded_model = "custom_callable"
             prompt_tokens = int(resp.get("prompt_tokens") or 0)
             output_tokens = int(resp.get("output_tokens") or 0)
             tokens = int(resp.get("tokens_used") or (prompt_tokens + output_tokens))
@@ -387,25 +405,17 @@ def _select_mode_b_llm(
             with urllib.request.urlopen(req, timeout=effective_timeout) as r:
                 body = json.loads(r.read().decode("utf-8", errors="replace"))
             raw_text = str(body.get("response") or "")
-            responded_model = str(body.get("model") or "") or None
+            raw_model = body.get("model")
+            responded_model = str(raw_model).strip() if isinstance(raw_model, str) and raw_model.strip() else None
             prompt_tokens = int(body.get("prompt_eval_count") or 0)
             output_tokens = int(body.get("eval_count") or 0)
             tokens = prompt_tokens + output_tokens
-            if llm_model and responded_model and responded_model != llm_model:
-                return {
-                    **base_meta,
-                    "responded_model": responded_model,
-                    "prompt_tokens": prompt_tokens,
-                    "output_tokens": output_tokens,
-                    "llm_tokens_used": tokens,
-                    "selected_public_ids": [],
-                    "selection_elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
-                    "status": "error",
-                    "reason": f"model_mismatch:requested={llm_model},got={responded_model}",
-                }
     except TimeoutError:
         return {
             **base_meta,
+            "delivery_status": "unknown_delivery",
+            "request_outcome": "timeout",
+            "tokens_unknown": True,
             "selected_public_ids": [],
             "selection_elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
             "status": "inconclusive",
@@ -414,14 +424,19 @@ def _select_mode_b_llm(
     except urllib.error.HTTPError as exc:
         return {
             **base_meta,
+            "delivery_status": "confirmed_received",
+            "request_outcome": "http_error",
+            "tokens_unknown": True,
             "selected_public_ids": [],
             "selection_elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
-            "status": "error" if exc.code == 404 else "not_tried",
+            "status": "error",
             "reason": f"llm_http_error:{exc.code}",
         }
     except (OSError, urllib.error.URLError, ValueError) as exc:
         return {
             **base_meta,
+            "delivery_status": "unknown_delivery",
+            "request_outcome": "unavailable",
             "selected_public_ids": [],
             "selection_elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 3),
             "status": "not_tried",
@@ -429,6 +444,38 @@ def _select_mode_b_llm(
         }
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 3)
+
+    # Strict model identity verification whenever a specific `llm_model` was requested
+    if llm_model:
+        if not responded_model:
+            return {
+                **base_meta,
+                "delivery_status": "confirmed_received",
+                "request_outcome": "model_unverified",
+                "responded_model": None,
+                "prompt_tokens": prompt_tokens,
+                "output_tokens": output_tokens,
+                "llm_tokens_used": tokens,
+                "selected_public_ids": [],
+                "selection_elapsed_ms": elapsed_ms,
+                "status": "error",
+                "reason": "model_unverified:missing_model_field",
+            }
+        if responded_model != llm_model:
+            return {
+                **base_meta,
+                "delivery_status": "confirmed_received",
+                "request_outcome": "model_unverified",
+                "responded_model": responded_model,
+                "prompt_tokens": prompt_tokens,
+                "output_tokens": output_tokens,
+                "llm_tokens_used": tokens,
+                "selected_public_ids": [],
+                "selection_elapsed_ms": elapsed_ms,
+                "status": "error",
+                "reason": f"model_mismatch:requested={llm_model},got={responded_model}",
+            }
+
     selected_ids, parse_err = parse_llm_selection_response(
         raw_text,
         valid_public_ids=valid_ids,
@@ -438,6 +485,8 @@ def _select_mode_b_llm(
     if parse_err is not None:
         return {
             **base_meta,
+            "delivery_status": "confirmed_received",
+            "request_outcome": "schema_error",
             "responded_model": responded_model,
             "prompt_tokens": prompt_tokens,
             "output_tokens": output_tokens,
@@ -449,6 +498,8 @@ def _select_mode_b_llm(
         }
     return {
         **base_meta,
+        "delivery_status": "confirmed_received",
+        "request_outcome": "ok",
         "responded_model": responded_model,
         "prompt_tokens": prompt_tokens,
         "output_tokens": output_tokens,
@@ -870,12 +921,24 @@ def run_t3_blind_benchmark(
     allow_fetch: bool = False,
     cache_dir: str | None = None,
     force_backend: str | None = None,
+    _oracle_evaluator: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run Steps 2 & 3 with a strict two-phase barrier: freeze ALL selections before opening the oracle."""
     if not seeds or len(set(seeds)) != len(seeds):
         raise ValueError("seeds must be non-empty and contain unique integers")
+    if max_slots < 1:
+        raise ValueError("max_slots must be >= 1")
+    if llm_timeout_s <= 0 or max_total_llm_wall_s <= 0 or max_prompt_chars <= 0 or max_output_tokens < 1:
+        raise ValueError("LLM budget parameters must be positive")
+    if not (0.0 <= llm_temperature <= 2.0):
+        raise ValueError("llm_temperature must be in [0.0, 2.0]")
+    parsed_url = urllib.parse.urlparse(ollama_url)
+    if parsed_url.scheme not in ("http", "https") or parsed_url.hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError("ollama_url must target loopback (127.0.0.1, localhost, or ::1)")
 
     items = _get_split(split)
+    oracle_fn = _oracle_evaluator if _oracle_evaluator is not None else _evaluate_selected_ids_against_oracle
+    execution_trace: list[str] = []
 
     # ── Phase 1: Selection Freeze (Oracle strictly closed) ───────────────
     llm_wall_t0 = time.perf_counter()
@@ -883,6 +946,7 @@ def run_t3_blind_benchmark(
     pub_maps: dict[int, dict[str, T3CorpusItem]] = {}
 
     for seed in seeds:
+        execution_trace.append(f"select:{seed}")
         blinded, pub_map = blind_corpus_for_selector(items, seed=seed)
         pub_maps[seed] = pub_map
         sel_a = _select_mode_a_blind(blinded, max_slots=max_slots)
@@ -910,6 +974,7 @@ def run_t3_blind_benchmark(
             }
         )
 
+    execution_trace.append("freeze")
     selection_phase_completed_utc = datetime.now(UTC).isoformat()
     selection_freeze_sha256 = hashlib.sha256(
         json.dumps(
@@ -937,7 +1002,8 @@ def run_t3_blind_benchmark(
         sel_rand = f["mode_random_selection"]
         sel_b = f["mode_b_selection"]
 
-        orc_a = _evaluate_selected_ids_against_oracle(
+        execution_trace.append(f"oracle:{seed}:mode_a")
+        orc_a = oracle_fn(
             sel_a["selected_public_ids"],
             pub_map,
             max_slots=max_slots,
@@ -945,7 +1011,8 @@ def run_t3_blind_benchmark(
             cache_dir=cache_dir,
             force_backend=force_backend,
         )
-        orc_rand = _evaluate_selected_ids_against_oracle(
+        execution_trace.append(f"oracle:{seed}:mode_random")
+        orc_rand = oracle_fn(
             sel_rand["selected_public_ids"],
             pub_map,
             max_slots=max_slots,
@@ -955,7 +1022,8 @@ def run_t3_blind_benchmark(
         )
         orc_b = None
         if sel_b["status"] == "ok":
-            orc_b = _evaluate_selected_ids_against_oracle(
+            execution_trace.append(f"oracle:{seed}:mode_b")
+            orc_b = oracle_fn(
                 sel_b["selected_public_ids"],
                 pub_map,
                 max_slots=max_slots,
@@ -972,6 +1040,12 @@ def run_t3_blind_benchmark(
             }
         )
 
+    freeze_idx = execution_trace.index("freeze")
+    observed_barrier_ok = (
+        all(i < freeze_idx for i, ev in enumerate(execution_trace) if ev.startswith("select:"))
+        and all(i > freeze_idx for i, ev in enumerate(execution_trace) if ev.startswith("oracle:"))
+    )
+
     deltas = compute_paired_seed_deltas(seed_runs)
     mode_a_verdicts = [r["mode_a"]["oracle"]["verdict"] for r in seed_runs]
     if all(v == "not_tried" for v in mode_a_verdicts):
@@ -984,17 +1058,29 @@ def run_t3_blind_benchmark(
         overall = "refuted"
 
     mode_b_sels = [r["mode_b"]["selection"] for r in seed_runs]
+    outcome_keys = (
+        "ok",
+        "schema_error",
+        "timeout",
+        "http_error",
+        "unavailable",
+        "model_unverified",
+        "not_configured",
+        "prompt_budget_exceeded",
+        "wall_budget_exhausted",
+    )
+    outcome_counts = {k: sum(1 for s in mode_b_sels if s.get("request_outcome") == k) for k in outcome_keys}
     mode_b_budget_summary = {
         "requested_model": llm_model if llm_model else ("custom_callable" if llm_callable is not None else None),
         "responded_models": sorted({str(s["responded_model"]) for s in mode_b_sels if s.get("responded_model")}),
-        "total_calls": sum(1 for s in mode_b_sels if s["status"] != "not_tried"),
-        "ok_calls": sum(1 for s in mode_b_sels if s["status"] == "ok"),
-        "schema_error_calls": deltas["mode_b_schema_error_seeds"],
-        "timeout_or_budget_calls": deltas["mode_b_timeout_or_budget_seeds"],
-        "not_tried_calls": deltas["mode_b_not_tried_seeds"],
-        "total_prompt_tokens": sum(int(s.get("prompt_tokens") or 0) for s in mode_b_sels),
-        "total_output_tokens": sum(int(s.get("output_tokens") or 0) for s in mode_b_sels),
-        "total_tokens": sum(int(s.get("llm_tokens_used") or 0) for s in mode_b_sels),
+        "requests_attempted": sum(1 for s in mode_b_sels if s.get("delivery_status") != "not_attempted"),
+        "requests_confirmed_received": sum(1 for s in mode_b_sels if s.get("delivery_status") == "confirmed_received"),
+        "requests_unknown_delivery": sum(1 for s in mode_b_sels if s.get("delivery_status") == "unknown_delivery"),
+        "outcome_counts": outcome_counts,
+        "known_prompt_tokens": sum(int(s.get("prompt_tokens") or 0) for s in mode_b_sels),
+        "known_output_tokens": sum(int(s.get("output_tokens") or 0) for s in mode_b_sels),
+        "known_total_tokens": sum(int(s.get("llm_tokens_used") or 0) for s in mode_b_sels),
+        "unknown_token_requests": sum(1 for s in mode_b_sels if s.get("tokens_unknown")),
         "total_selection_ms": round(sum(float(s.get("selection_elapsed_ms") or 0.0) for s in mode_b_sels), 3),
         "limits_applied": {
             "max_prompt_chars": max_prompt_chars,
@@ -1017,10 +1103,11 @@ def run_t3_blind_benchmark(
         "seeds": list(seeds),
         "verdict": overall,
         "phase_barrier": {
-            "oracle_called_after_all_selections_frozen": True,
+            "oracle_called_after_all_selections_frozen": observed_barrier_ok,
             "selection_phase_completed_utc": selection_phase_completed_utc,
             "oracle_phase_started_utc": oracle_phase_started_utc,
             "selection_freeze_sha256": selection_freeze_sha256,
+            "execution_trace": execution_trace,
         },
         "mode_a_summary": {
             "tie_break_rule": "(-score, byte_len, payload_sha256)",
@@ -1063,16 +1150,102 @@ def self_check(
         for tok in ("ho_13", "positive_candidate", "near_miss", "cjson_800", "holdout")
     )
 
-    # Strict schema checks: accept clean valid list, reject unknown/non-string/duplicate/over-slot/empty/extra-keys
+    # Strict schema checks: accept clean valid list (and single code fence), reject prose-wrapped/unknown/non-string/bool/dup/over/empty/extra
     valid_ids = set(m1.keys())
     id0, id1, id2 = b1[0]["public_id"], b1[1]["public_id"], b1[2]["public_id"]
     p_good, e_good = parse_llm_selection_response(json.dumps({"selected_public_ids": [id0, id1]}), valid_public_ids=valid_ids, max_slots=2)
+    p_fenced, e_fenced = parse_llm_selection_response(f"```json\n{json.dumps({'selected_public_ids': [id0]})}\n```", valid_public_ids=valid_ids, max_slots=2)
+    _, e_prose = parse_llm_selection_response(f'Here is my pick: {json.dumps({"selected_public_ids": [id0]})} thanks!', valid_public_ids=valid_ids, max_slots=2)
     _, e_unknown = parse_llm_selection_response(json.dumps({"selected_public_ids": [id0, "invalid_id"]}), valid_public_ids=valid_ids, max_slots=2)
     _, e_non_str = parse_llm_selection_response(json.dumps({"selected_public_ids": [id0, 0]}), valid_public_ids=valid_ids, max_slots=2)
+    _, e_bool = parse_llm_selection_response(json.dumps({"selected_public_ids": [id0, False]}), valid_public_ids=valid_ids, max_slots=2)
     _, e_dup = parse_llm_selection_response(json.dumps({"selected_public_ids": [id0, id0]}), valid_public_ids=valid_ids, max_slots=2)
     _, e_over = parse_llm_selection_response(json.dumps({"selected_public_ids": [id0, id1, id2]}), valid_public_ids=valid_ids, max_slots=2)
     _, e_empty = parse_llm_selection_response(json.dumps({"selected_public_ids": []}), valid_public_ids=valid_ids, max_slots=2)
     _, e_extra = parse_llm_selection_response(json.dumps({"selected_public_ids": [id0], "extra": 1}), valid_public_ids=valid_ids, max_slots=2)
+
+    # Strict model identity checks: missing model field & mismatched model rejected
+    sel_missing_model = _select_mode_b_llm(
+        b1,
+        max_slots=2,
+        seed=101,
+        llm_model="expected-model:1b",
+        llm_callable=lambda _p: {"response": json.dumps({"selected_public_ids": [id0]}), "tokens_used": 10},
+    )
+    sel_mismatch_model = _select_mode_b_llm(
+        b1,
+        max_slots=2,
+        seed=101,
+        llm_model="expected-model:1b",
+        llm_callable=lambda _p: {"response": json.dumps({"selected_public_ids": [id0]}), "model": "other-model:7b", "tokens_used": 10},
+    )
+
+    # Real runtime-instrumented phase-barrier & direct outcome ledger test (offline fake callable + fake oracle)
+    call_log: list[str] = []
+    call_idx = {"n": 0}
+
+    def _fake_llm_mixed(prompt: str) -> dict[str, Any]:
+        call_log.append(f"llm:{call_idx['n']}")
+        n = call_idx["n"]
+        call_idx["n"] += 1
+        if n == 0:
+            raise TimeoutError("simulated timeout")
+        if n == 1:
+            return {"response": "not json", "model": "test-model", "prompt_tokens": 50, "output_tokens": 5}
+        first_id = prompt.split("- cand_", 1)[1].split(" ", 1)[0]
+        return {"response": json.dumps({"selected_public_ids": [f"cand_{first_id}"]}), "model": "test-model", "prompt_tokens": 60, "output_tokens": 12}
+
+    def _fake_oracle_recorder(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        call_log.append("oracle")
+        return {
+            "verdict": "refuted",
+            "environment_status": "ok",
+            "evaluated_count": 1,
+            "attempts_consumed": 1,
+            "confirmed_count": 0,
+            "confirmed_families": [],
+            "refuted_count": 1,
+            "error_count": 0,
+            "inconclusive_count": 0,
+            "precision_at_k": 0.0,
+            "oracle_elapsed_ms": 0.1,
+            "per_item": [],
+        }
+
+    instrumented_rep = run_t3_blind_benchmark(
+        split="holdout",
+        max_slots=2,
+        seeds=(11, 22, 33),
+        llm_model="test-model",
+        llm_callable=_fake_llm_mixed,
+        _oracle_evaluator=_fake_oracle_recorder,
+    )
+    first_oracle_pos = call_log.index("oracle")
+    all_llms_before_first_oracle = all(i < first_oracle_pos for i, ev in enumerate(call_log) if ev.startswith("llm:"))
+    oc = instrumented_rep["mode_b_budget_summary"]["outcome_counts"]
+    budget_ledger_exact = (
+        instrumented_rep["mode_b_budget_summary"]["requests_attempted"] == 3
+        and instrumented_rep["mode_b_budget_summary"]["requests_confirmed_received"] == 2
+        and instrumented_rep["mode_b_budget_summary"]["requests_unknown_delivery"] == 1
+        and oc["timeout"] == 1
+        and oc["schema_error"] == 1
+        and oc["ok"] == 1
+        and instrumented_rep["mode_b_budget_summary"]["unknown_token_requests"] == 1
+        and instrumented_rep["mode_b_budget_summary"]["known_total_tokens"] == 127
+    )
+
+    # Loopback URL & positive budget validation checks
+    non_loopback_rejected = False
+    try:
+        run_t3_blind_benchmark(seeds=(1,), ollama_url="https://example.com/api/generate")
+    except ValueError:
+        non_loopback_rejected = True
+
+    negative_budget_rejected = False
+    try:
+        run_t3_blind_benchmark(seeds=(1,), llm_timeout_s=-1.0)
+    except ValueError:
+        negative_budget_rejected = True
 
     # Mode A seed-invariance check (same underlying payload hashes across seeds)
     sel_a1 = _select_mode_a_blind(b1, max_slots=4)
@@ -1109,16 +1282,34 @@ def self_check(
         "blinding_strips_all_labels_and_ids": no_label_leak,
         "blinding_changes_order_and_ids_across_seeds": b1[0]["public_id"] != b2[0]["public_id"],
         "mode_a_seed_invariant_tie_break": a1_shas == a2_shas and len(a1_shas) == 4,
-        "llm_schema_accepts_valid_exact": e_good is None and p_good == [id0, id1],
-        "llm_schema_rejects_unknown_nonstr_dup_over_empty_extra": all(
-            err is not None for err in (e_unknown, e_non_str, e_dup, e_over, e_empty, e_extra)
+        "llm_schema_accepts_valid_exact_and_single_fence": (
+            e_good is None and p_good == [id0, id1] and e_fenced is None and p_fenced == [id0]
+        ),
+        "llm_schema_rejects_prose_unknown_nonstr_bool_dup_over_empty_extra": all(
+            err is not None for err in (e_prose, e_unknown, e_non_str, e_bool, e_dup, e_over, e_empty, e_extra)
+        ),
+        "model_identity_rejects_missing_and_mismatched_model": (
+            sel_missing_model["status"] == "error"
+            and sel_missing_model["request_outcome"] == "model_unverified"
+            and sel_mismatch_model["status"] == "error"
+            and sel_mismatch_model["request_outcome"] == "model_unverified"
         ),
         "oracle_failure_marks_pair_non_comparable": (
             fake_infra_fail_deltas["comparable_seeds"] == 0
             and fake_infra_fail_deltas["oracle_unavailable_or_error_seeds"] == 1
         ),
-        "phase_barrier_frozen_before_oracle": bench["phase_barrier"]["oracle_called_after_all_selections_frozen"] is True,
-        "mode_b_unconfigured_honest_not_tried": bench["paired_deltas"]["comparable_seeds"] == 0 and bench["paired_deltas"]["mode_b_not_tried_seeds"] == 3,
+        "phase_barrier_instrumented_runtime_verified": (
+            all_llms_before_first_oracle
+            and instrumented_rep["phase_barrier"]["oracle_called_after_all_selections_frozen"] is True
+        ),
+        "mode_b_direct_request_outcome_ledger_exact": budget_ledger_exact,
+        "non_loopback_ollama_url_rejected": non_loopback_rejected,
+        "negative_budget_rejected": negative_budget_rejected,
+        "mode_b_unconfigured_honest_not_tried": (
+            bench["paired_deltas"]["comparable_seeds"] == 0
+            and bench["mode_b_budget_summary"]["requests_attempted"] == 0
+            and bench["mode_b_budget_summary"]["outcome_counts"]["not_configured"] == 3
+        ),
         "pii_redacted": ("C:" + "\\Users\\") not in json.dumps(redact_value(bench)),
     }
 
