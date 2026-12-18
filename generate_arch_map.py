@@ -49,6 +49,7 @@ KNOWN_CLIS = frozenset({
     "proof_lab_c_external_oracle",
     "proof_lab_ns_sandbox",
     "proof_lab_upstream_cjson",
+    "proof_lab_cjson_candidate_loop",
 })
 
 

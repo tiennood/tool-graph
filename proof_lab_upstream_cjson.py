@@ -78,16 +78,18 @@ UPSTREAM_REPRODUCER_TEST_SHA: str = "826cd6f842ae7e46ee38bbc097f9a34f2947388d"
 UPSTREAM_FIXED_SHA: str = "3ef4e4e730e5efd381be612df41e1ff3f5bb3c32"
 ASAN_EXIT_CODE: int = 77
 ASAN_COMPILER_FLAGS: tuple[str, ...] = ("-fsanitize=address", "-g", "-O1", "-fno-omit-frame-pointer")
-DEFAULT_CACHE_DIR: str = "/tmp/tg_upstream_cache/cJSON"
+DEFAULT_CACHE_DIR: str = "~/.cache/tool-graph/upstream/cJSON"
 
 
 def resolve_cache_dir(cache_dir: str | None = None) -> str:
     """Resolve out-of-Git upstream cache path honoring `REWB_UPSTREAM_CJSON_CACHE`."""
     raw = (cache_dir if cache_dir is not None else os.environ.get("REWB_UPSTREAM_CJSON_CACHE", "")).strip()
     target = raw or DEFAULT_CACHE_DIR
-    if target in ("/", ".", "..", "/tmp"):
+    norm = target.rstrip("/") or "/"
+    forbidden = {"/", ".", "..", "~", "/tmp", "/var", "/etc", "/usr", "/home", "/root"}
+    if norm in forbidden or norm.startswith("..") or ".." in Path(norm).parts:
         raise ValueError(f"refusing unsafe cache_dir: {target!r}")
-    return target
+    return norm
 
 # Minimal C harness calling unmodified upstream cJSON_ParseWithLength().
 # --null-terminate 0: allocates exact `malloc(len)` heap buffer (precondition met).
@@ -151,15 +153,20 @@ int main(int argc, char **argv) {
 """
 
 _ASAN_ERROR_RE = re.compile(r"ERROR:\s+AddressSanitizer:\s+([a-zA-Z0-9_-]+)")
-_ASAN_FRAME_RE = re.compile(r"#\d+\s+0x[0-9a-fA-F]+\s+in\s+([a-zA-Z0-9_]+)")
+_ASAN_FRAME_LINE_RE = re.compile(r"^\s*#\d+\s+0x[0-9a-fA-F]+\s+in\s+([a-zA-Z0-9_]+)(.*)$", re.MULTILINE)
 
 
 def evaluate_asan_oracle(*, returncode: int, stderr: str) -> dict[str, Any]:
-    """External ASan oracle parsing runtime stderr diagnostics (zero target self-reporting)."""
-    m_err = _ASAN_ERROR_RE.search(stderr or "")
+    """External ASan oracle parsing ONLY verified stack-frame lines (zero target self-reporting)."""
+    text = stderr or ""
+    m_err = _ASAN_ERROR_RE.search(text)
     error_kind = m_err.group(1) if m_err else None
-    frames = _ASAN_FRAME_RE.findall(stderr or "")[:6]
-    in_cjson = ("parse_object" in frames) or ("cJSON.c" in (stderr or ""))
+    frame_matches = _ASAN_FRAME_LINE_RE.findall(text)[:8]
+    frames = [fn for fn, _rest in frame_matches]
+    in_cjson = any(
+        fn == "parse_object" or "cJSON.c" in rest
+        for fn, rest in frame_matches
+    )
 
     if returncode == ASAN_EXIT_CODE and error_kind == "heap-buffer-overflow" and in_cjson:
         return {
@@ -191,7 +198,7 @@ import base64, hashlib, json, os, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 spec = json.loads(sys.stdin.read())
-cache_dir = Path(spec["cache_dir"])
+cache_dir = Path(spec["cache_dir"]).expanduser()
 repo_url = spec["repo_url"]
 vuln_sha = spec["vuln_sha"]
 fixed_sha = spec["fixed_sha"]
@@ -212,15 +219,20 @@ def ensure_cache() -> dict:
         return {"ok": True, "fetched": False}
     if not allow_fetch:
         return {"ok": False, "reason": "missing_upstream_cache"}
-    cache_dir.parent.mkdir(parents=True, exist_ok=True)
+    marker = cache_dir / ".toolgraph_upstream_cache"
     if cache_dir.exists():
-        shutil.rmtree(cache_dir, ignore_errors=True)
+        is_empty = not any(cache_dir.iterdir()) if cache_dir.is_dir() else False
+        if not is_empty and not marker.is_file():
+            return {"ok": False, "reason": "refused_non_managed_nonempty_cache_dir"}
+        shutil.rmtree(cache_dir)
+    cache_dir.parent.mkdir(parents=True, exist_ok=True)
     p = subprocess.run(
         ["git", "clone", "--filter=blob:none", "--no-checkout", repo_url, str(cache_dir)],
         capture_output=True, text=True, timeout=60,
     )
     if p.returncode != 0:
         return {"ok": False, "reason": f"git_clone_failed:{p.stderr.strip()[:200]}"}
+    marker.write_text("toolgraph-sec managed upstream cache\n", encoding="utf-8")
     if not (git_has_commit(cache_dir, vuln_sha) and git_has_commit(cache_dir, fixed_sha)):
         return {"ok": False, "reason": "pinned_commits_not_found_after_clone"}
     return {"ok": True, "fetched": True}
@@ -544,6 +556,10 @@ def self_check(
     )
     asan_clean = evaluate_asan_oracle(returncode=0, stderr="")
     asan_other = evaluate_asan_oracle(returncode=139, stderr="Segmentation fault")
+    asan_non_frame = evaluate_asan_oracle(
+        returncode=ASAN_EXIT_CODE,
+        stderr="==1==ERROR: AddressSanitizer: heap-buffer-overflow\nSymbol resolution failed for cJSON.c\n",
+    )
 
     live = run_upstream_cjson_verification(allow_fetch=allow_fetch, cache_dir=resolved_cache)
     live_executed = live["verdict"] not in ("not_tried",)
@@ -561,6 +577,9 @@ def self_check(
         "asan_oracle_detects_heap_oob": asan_pos["oracle_fired"] is True and asan_pos["classification"] == "asan_heap_buffer_overflow_verified",
         "asan_oracle_clean_exit_negative": asan_clean["oracle_fired"] is False and asan_clean["classification"] == "clean_exit_no_asan_error",
         "asan_oracle_raw_segfault_not_promoted": asan_other["oracle_fired"] is False and asan_other["classification"] == "unexpected_crash_or_exit",
+        "asan_oracle_non_frame_cjson_mention_rejected": (
+            asan_non_frame["oracle_fired"] is False and asan_non_frame["classification"] == "unexpected_crash_or_exit"
+        ),
         "pii_redacted": ("C:" + "\\Users\\") not in json.dumps(redact_value(live)),
     }
 
