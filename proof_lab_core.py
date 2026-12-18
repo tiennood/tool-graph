@@ -1140,9 +1140,9 @@ def run_t1_detection_to_oracle(
             )
         )
 
-        # No valid candidates -> not_applicable (clean/benign) or not_tried if all rejected
+        # No valid candidates -> always not_tried (absence of static finding is NOT negative oracle proof)
         if not candidates:
-            verdict: VerdictStatus = "not_applicable" if variant == "benign" or not discovered else "not_tried"
+            verdict: VerdictStatus = "not_tried"
             trace = {
                 "input_sha256": input_sha256,
                 "discovered": discovered,
@@ -1161,6 +1161,10 @@ def run_t1_detection_to_oracle(
                 commands=commands,
                 logs=logs,
                 discovered=discovered,
+                limits={
+                    "no_static_candidate_extracted": "absence of a static finding is not negative oracle proof",
+                    "t1_verdict_semantics": "not_tried when oracle was never executed",
+                },
                 extra={"trace": trace},
             )
 
@@ -1351,8 +1355,8 @@ def self_check() -> dict[str, Any]:
             and len(t1_patched["discovered"]) >= 1
             and t1_patched["verified_effect"] == []
         ),
-        "t1_benign_not_applicable": (
-            t1_benign["verdict"] == "not_applicable"
+        "t1_benign_not_tried": (
+            t1_benign["verdict"] == "not_tried"
             and t1_benign["discovered"] == []
             and t1_benign["verified_effect"] == []
         ),

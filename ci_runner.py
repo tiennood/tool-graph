@@ -103,6 +103,7 @@ CI_CHECKS: list[str] = [
     "verify_oss_runtime_contract.py",
     "verify_custom_exchange_export.py",
     "verify_proof_lab_t0_t2.py",
+    "verify_proof_lab_c_target.py",
 ]
 
 # Legacy / hardware-coupled verification scripts requiring local Ghidra, WSL, or workstation sample fixtures.

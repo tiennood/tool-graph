@@ -45,6 +45,7 @@ KNOWN_CLIS = frozenset({
     "measure_unseen",
     "mime_spine",
     "proof_lab_chain",
+    "proof_lab_c_target",
 })
 
 

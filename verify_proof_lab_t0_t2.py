@@ -151,8 +151,8 @@ def run_verification() -> dict[str, Any]:
             and len(t1_patched["discovered"]) >= 1
             and t1_patched["verified_effect"] == []
         ),
-        "t1_benign_not_applicable": (
-            t1_benign["verdict"] == "not_applicable"
+        "t1_benign_not_tried": (
+            t1_benign["verdict"] == "not_tried"
             and t1_benign["discovered"] == []
             and t1_benign["verified_effect"] == []
         ),
