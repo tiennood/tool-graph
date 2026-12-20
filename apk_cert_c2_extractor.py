@@ -404,6 +404,8 @@ def extract_apk_cert_and_c2(
     all_ext_urls: set[str] = set()
     dex_scanned = 0
     so_scanned = 0
+    dex_total = 0
+    so_total = 0
     package_name = ""
 
     with zipfile.ZipFile(target, "r") as zf:
@@ -430,8 +432,14 @@ def extract_apk_cert_and_c2(
             if ".." in norm.split("/") or info.file_size <= 0 or info.file_size > _MAX_MEMBER_BYTES:
                 continue
             low = norm.lower()
-            is_dex = low.endswith(".dex") and "/" not in low and dex_scanned < max_dex
-            is_so = low.startswith("lib/") and low.endswith(".so") and so_scanned < max_so
+            dex_member = low.endswith(".dex") and "/" not in low
+            so_member = low.startswith("lib/") and low.endswith(".so")
+            if dex_member:
+                dex_total += 1
+            if so_member:
+                so_total += 1
+            is_dex = dex_member and dex_scanned < max_dex
+            is_so = so_member and so_scanned < max_so
             if not (is_dex or is_so):
                 continue
             if is_dex:
@@ -496,7 +504,18 @@ def extract_apk_cert_and_c2(
         "dex_scanned": dex_scanned,
         "so_scanned": so_scanned,
         "external_url_count": len(all_ext_urls),
+        "external_urls": sorted(all_ext_urls),
         "external_urls_sample": sorted(all_ext_urls)[:16],
+        "coverage": {
+            "dex_total": dex_total,
+            "dex_scanned": dex_scanned,
+            "dex_scan_complete": dex_scanned == dex_total,
+            "so_total": so_total,
+            "so_scanned": so_scanned,
+            "so_scan_complete": so_scanned == so_total,
+            "max_dex": max_dex,
+            "max_so": max_so,
+        },
         "findings": findings,
         "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
     }
@@ -553,6 +572,9 @@ def _self_check() -> dict[str, Any]:
             and repack_res["package_name"] == "com.roblox.client"
             and len(clean_res["findings"]) == 0
             and pii_clean
+            and len(mal_res["external_urls"]) == mal_res["external_url_count"]
+            and mal_res["coverage"]["dex_scan_complete"]
+            and mal_res["coverage"]["so_scan_complete"]
         )
         return {
             "schema": SCHEMA_VERSION,

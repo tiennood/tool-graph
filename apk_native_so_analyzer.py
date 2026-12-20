@@ -742,6 +742,16 @@ def analyze_apk_deep_core(
         "dex_analyzed": dex_analyzed,
         "so_count": len(so_infos),
         "so_analyzed": so_analyzed,
+        "coverage": {
+            "dex_total": len(dex_infos),
+            "dex_scanned": len(dex_analyzed),
+            "dex_scan_complete": len(dex_analyzed) == len(dex_infos),
+            "so_total": len(so_infos),
+            "so_scanned": len(so_analyzed),
+            "so_scan_complete": len(so_analyzed) == len(so_infos),
+            "max_dex": max_dex_files,
+            "max_so": max_so_files,
+        },
         "findings": findings,
         "elapsed_ms": elapsed_ms,
     }
@@ -813,6 +823,8 @@ def _self_check() -> dict[str, Any]:
             report["schema"] == SCHEMA_VERSION
             and report["dex_count"] == 1
             and report["so_count"] == 1
+            and report["coverage"]["dex_scan_complete"]
+            and report["coverage"]["so_scan_complete"]
             and not missing
             and pii_clean
         )
