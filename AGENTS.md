@@ -36,3 +36,14 @@ python generate_arch_map.py --write                      # Refresh AST map if mo
 ## 5. External Tools Available for Deep Graph Inspection
 - `python -m tach ...` (Rust AST dependency & boundary checker)
 - `python corpus_eval.py` (real sample SHA-256 Precision/Recall benchmark in `.corpus_cache/`, git-ignored; a missing cache is not a 52-sample run). Skip `GROW=1` unless a live evaluation run is requested: it writes runtime samples into the ledger too. Use [v8 baseline](docs/V8_BASELINE.md) for the observed procedure and scope.
+
+## 6. API-Extraction Lessons (Permanent)
+
+Read [docs/UNITY_OBFUSCATED_API_EXTRACTION.md](docs/UNITY_OBFUSCATED_API_EXTRACTION.md) before claiming that an API inventory for a Unity/Android artifact is exhaustive.
+
+- **tool-graph is first-pass triage, not the API extractor.** Protected Unity apps hide business endpoints in runtime-decrypted config, not in static DEX strings.
+- `apk-core` counters must be read with scope: one observed XAPK had `dex_count=11`, `dex_analyzed=8`, `so_count=0`; all native libraries were in a separate config split.
+- `apk-cert-c2` `external_url_count` is not an inventory and `external_urls_sample` is only a sample. A zero-finding report only means no matching rule fired.
+- `apk-arm64` findings do not decrypt IL2CPP metadata or Obfuz constants. Check the metadata header; if parsing fails, record it as a blocker, not as "no API".
+- Observed case: 24 config endpoints plus one runtime-only `pre_login_v4` path came from live-process memory/traffic. Static URL lists were dominated by SDK noise; the same host also served SDK telemetry. Classify by path and evidence, never by host alone.
+- Other permanent rules and the verification playbook live in that document. Do not put host paths, live tokens, app secrets or raw device identifiers in the repository copy.
