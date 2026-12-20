@@ -47,3 +47,8 @@ Read [docs/UNITY_OBFUSCATED_API_EXTRACTION.md](docs/UNITY_OBFUSCATED_API_EXTRACT
 - `apk-arm64` findings do not decrypt IL2CPP metadata or Obfuz constants. Check the metadata header; if parsing fails, record it as a blocker, not as "no API".
 - Observed case: 24 config endpoints plus one runtime-only `pre_login_v4` path came from live-process memory/traffic. Static URL lists were dominated by SDK noise; the same host also served SDK telemetry. Classify by path and evidence, never by host alone.
 - Other permanent rules and the verification playbook live in that document. Do not put host paths, live tokens, app secrets or raw device identifiers in the repository copy.
+- Read [docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md](docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md) when an app stalls before its UI or a captured endpoint looks forgeable.
+- Startup gates are layered: installer/licence, app-namespace TLS trust, then application login. A fix for one does not prove the others; verify with the next real request.
+- On modern Android, the app's real CA store may be `/apex/com.android.conscrypt/cacerts` inside the app's mount namespace, not `/system/etc/security/cacerts`. Verify with a captured HTTP exchange, not with `ls`.
+- Signature/body checks vary per endpoint. An accepted forged body is not impact until an authoritative state endpoint changes; if a fresh-state claim was already consumed, a later concurrency test proves nothing.
+- Limit memory/Frida scans and fuzz sweeps: restart hung Frida, read `/proc/<pid>/mem` in bounded chunks as the actual uid, and state exactly which heap/range was dumped. Missing literals in one heap are not proof that no route exists.

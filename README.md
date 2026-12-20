@@ -26,7 +26,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 
 ## Architecture
 
-> For the `v7.0.0` 5-Primitive Universal Decomposition Engine see [docs/V7_FIVE_PRIMITIVES.md](docs/V7_FIVE_PRIMITIVES.md), for formal proofs see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), for `v6.0.0` Omni-Artifact Architecture see [docs/V6_OMNI_ARCHITECTURE.md](docs/V6_OMNI_ARCHITECTURE.md), for `v4.0.0` see [docs/V4_ARCHITECTURE_GUIDE.md](docs/V4_ARCHITECTURE_GUIDE.md), for the `v2.0.0` operator reference see [docs/V2_PLATFORM_GUIDE.md](docs/V2_PLATFORM_GUIDE.md), and for obfuscated Unity/Android API work see [docs/UNITY_OBFUSCATED_API_EXTRACTION.md](docs/UNITY_OBFUSCATED_API_EXTRACTION.md).
+> For the `v7.0.0` 5-Primitive Universal Decomposition Engine see [docs/V7_FIVE_PRIMITIVES.md](docs/V7_FIVE_PRIMITIVES.md), for formal proofs see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), for `v6.0.0` Omni-Artifact Architecture see [docs/V6_OMNI_ARCHITECTURE.md](docs/V6_OMNI_ARCHITECTURE.md), for `v4.0.0` see [docs/V4_ARCHITECTURE_GUIDE.md](docs/V4_ARCHITECTURE_GUIDE.md), for the `v2.0.0` operator reference see [docs/V2_PLATFORM_GUIDE.md](docs/V2_PLATFORM_GUIDE.md), for obfuscated Unity/Android API work see [docs/UNITY_OBFUSCATED_API_EXTRACTION.md](docs/UNITY_OBFUSCATED_API_EXTRACTION.md), and for runtime-gate/API-exploit lessons see [docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md](docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md).
 
 ```mermaid
 flowchart TD

@@ -3,6 +3,10 @@
 Read this before claiming that `tool-graph` has produced an exhaustive API inventory for a
 Unity APK/XAPK, especially when IL2CPP metadata or string constants are obfuscated.
 
+Runtime-gate bypasses, a second backend that is absent from the static config, proxy CA
+placement, claim idempotency and endpoint-specific signature checks are covered in the
+companion [RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md](RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md).
+
 ## Core rule
 
 **tool-graph is the first-pass triage, not the API extractor.**
