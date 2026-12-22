@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **363** top-level `.py` modules · **1643** local import edges · **90** CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **364** top-level `.py` modules · **1649** local import edges · **90** CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Derived from Real AST Imports)
 

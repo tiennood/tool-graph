@@ -323,10 +323,15 @@ def check_fusion_parity_gate(repo_dir: str | Path | None = None) -> dict[str, An
                 predicates.append((idx, s, "prefix"))
 
     prod_texts: dict[str, str] = {}
-    for p in sorted(root.glob("*.py")):
+    scan_py = list(sorted(root.glob("*.py")))
+    pkg_dir = root / "src" / "toolgraph_sec"
+    if pkg_dir.is_dir():
+        scan_py.extend(sorted(p for p in pkg_dir.rglob("*.py") if p.is_file() and "__pycache__" not in p.parts))
+    for p in scan_py:
         if p.name.startswith(_FUSION_EXCLUDE_PREFIXES) or p.name == "benchmark_gate.py":
             continue
-        prod_texts[p.name] = _strip_self_check_bodies(p.read_text(encoding="utf-8", errors="replace"))
+        rel = str(p.relative_to(root)).replace("\\", "/")
+        prod_texts[rel] = _strip_self_check_bodies(p.read_text(encoding="utf-8", errors="replace"))
     rules_dir = root / "rules"
     if rules_dir.is_dir():
         for tp in sorted(rules_dir.glob("*.toml")):

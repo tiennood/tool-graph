@@ -105,30 +105,28 @@ DEFAULT_STATE_DIR = Path(__file__).with_name(".rewb_state")
 _TELEMETRY_LOCK = threading.Lock()
 _AUTO_STATE_LOCK = threading.Lock()
 _AUTO_STATE_CACHE: dict[str, tuple[tuple[int, int, int, int], Any, Any, list[str]]] = {}
-# Recursion guard: deep_budget_orchestrator baseline re-enters analyze() from a
-# ThreadPoolExecutor worker thread, where thread-local state is not inherited.
-# Process-wide refcounted key set with a lock so nested fallbacks cannot fire
-# across thread boundaries while concurrent scans remain safe.
-_FALLBACK_LOCK = threading.Lock()
-_FALLBACK_ACTIVE: dict[str, int] = {}
+# Recursion guard: per-thread for normal scans (concurrent same-target calls
+# each get their own deep route). deep_budget_orchestrator runs re-entrant
+# analyze() calls on ThreadPoolExecutor worker threads; it passes
+# `_in_deep_fallback=True` so those never start a nested universal fallback.
+_DEEP_FALLBACK_TLS = threading.local()
 
 
 def _fallback_enter(key: str) -> bool:
-    with _FALLBACK_LOCK:
-        depth = _FALLBACK_ACTIVE.get(key, 0)
-        if depth > 0:
-            return False
-        _FALLBACK_ACTIVE[key] = 1
-        return True
+    active = getattr(_DEEP_FALLBACK_TLS, "active", None)
+    if active is None:
+        active = set()
+        _DEEP_FALLBACK_TLS.active = active
+    if key in active:
+        return False
+    active.add(key)
+    return True
 
 
 def _fallback_leave(key: str) -> None:
-    with _FALLBACK_LOCK:
-        depth = _FALLBACK_ACTIVE.get(key, 0)
-        if depth <= 1:
-            _FALLBACK_ACTIVE.pop(key, None)
-        else:
-            _FALLBACK_ACTIVE[key] = depth - 1
+    active = getattr(_DEEP_FALLBACK_TLS, "active", None)
+    if active is not None:
+        active.discard(key)
 
 
 def _state_stat_sig(sdir: Path) -> tuple[int, int, int, int]:
@@ -487,6 +485,7 @@ def analyze(
     defer_persist: bool = False,
     _shared_state: tuple[Path, Any, Any, list[str]] | None = None,
     _telemetry_buf: list[str] | None = None,
+    _in_deep_fallback: bool = False,
 ) -> dict[str, Any]:
     """Route -> plan -> execute -> verdict, returning the shared envelope."""
     started = time.perf_counter()
@@ -525,7 +524,7 @@ def analyze(
         else ("hypergraph" if autonomous else "best_first")
     )
 
-    if target.suffix.lower() in _PACKAGE_ROUTE_EXTS:
+    if target.suffix.lower() in _PACKAGE_ROUTE_EXTS and not _in_deep_fallback:
         try:
             fb_key = str(target.resolve())
         except OSError:
@@ -561,7 +560,7 @@ def analyze(
         # artifact/evm/svg/tar/pkl, ...) fall through to the universal deep router so
         # `scan` stays usable for every input family instead of returning plan.empty.
         fb_key = ""
-        if request.status == "empty" and target.is_file():
+        if request.status == "empty" and target.is_file() and not _in_deep_fallback:
             try:
                 fb_key = str(target.resolve())
             except OSError:

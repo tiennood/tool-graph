@@ -77,9 +77,24 @@ def classify_layer(mod: str) -> str:
     return "L6_Aux"
 
 
+def _package_py_files(root: Path) -> list[Path]:
+    """Canonical modules moved under src/toolgraph_sec (Phase 1 tree)."""
+    pkg = root / "src" / "toolgraph_sec"
+    if not pkg.is_dir():
+        return []
+    return sorted(p for p in pkg.rglob("*.py") if p.is_file() and "__pycache__" not in p.parts)
+
+
 def scan_repo(root: Path = HERE) -> dict[str, Any]:
-    py_files = sorted(p for p in root.glob("*.py") if p.is_file())
+    pkg_files = _package_py_files(root)
+    pkg_stems = {p.stem for p in pkg_files if p.stem != "__init__"}
+    # Canonical package module wins over its compatibility shim at the root.
+    py_files = sorted(
+        p for p in root.glob("*.py")
+        if p.is_file() and not (p.stem in pkg_stems and p.name != "__init__.py")
+    )
     mods = {p.stem: p for p in py_files}
+    mods.update({p.stem: p for p in pkg_files if p.stem != "__init__"})
     graph: dict[str, set[str]] = {m: set() for m in mods}
     in_deg: dict[str, int] = {m: 0 for m in mods}
     syntax_issues: list[str] = []
@@ -175,19 +190,28 @@ def scan_repo(root: Path = HERE) -> dict[str, Any]:
         for p in root.glob("*")
         if p.is_file() and p.suffix in {".py", ".toml", ".yml", ".yaml", ".json", ".md"}
     ]
+    ref_files.extend(pkg_files)
     wf_dir = root / ".github" / "workflows"
     if wf_dir.is_dir():
         ref_files.extend(p for p in wf_dir.glob("*.yml") if p.is_file())
-    ref_blobs = {f.name: f.read_text(encoding="utf-8", errors="replace") for f in ref_files}
+    ref_blobs = {
+        str(f.relative_to(root)).replace("\\", "/"): f.read_text(encoding="utf-8", errors="replace")
+        for f in ref_files
+    }
 
     orphans: list[str] = []
     for m in sorted(mods):
         if m.startswith("verify_") or in_deg[m] > 0 or m in KNOWN_CLIS:
             continue
         pat = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(m)}(?:\.py)?(?![A-Za-z0-9_])")
+        self_rel = str(mods[m].relative_to(root)).replace("\\", "/")
         referenced = any(
-            fname != f"{m}.py" and fname != "ARCHITECTURE_MAP.md" and pat.search(blob)
-            for fname, blob in ref_blobs.items()
+            rel != self_rel
+            and rel != f"{m}.py"
+            and rel != "docs/ARCHITECTURE_MAP.md"
+            and rel != "src/toolgraph_sec/__init__.py"
+            and pat.search(blob)
+            for rel, blob in ref_blobs.items()
         )
         if not referenced:
             orphans.append(m)
