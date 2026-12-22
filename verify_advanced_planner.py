@@ -188,7 +188,9 @@ def _reference_dijkstra(goals, seeds, reg: Registry, lat: DomainLattice, costs: 
 
 
 def case_pure_stdlib_imports() -> dict:
-    src = (HERE / "advanced_planner.py").read_text(encoding="utf-8")
+    canonical = HERE / "src" / "toolgraph_sec" / "routing" / "advanced_planner.py"
+    src_path = canonical if canonical.is_file() else (HERE / "advanced_planner.py")
+    src = src_path.read_text(encoding="utf-8")
     tree = ast.parse(src)
     imported: set[str] = set()
     for node in ast.walk(tree):

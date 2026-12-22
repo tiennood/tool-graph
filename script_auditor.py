@@ -194,6 +194,18 @@ _JS_OBF_RE = re.compile(
     r"(?:\\x[0-9a-f]{2}){24,})",
     re.IGNORECASE,
 )
+_PS_ENCODED_CMD_RE = re.compile(
+    r"^-(?:encodedcommand|enc)\s+([A-Za-z0-9+/=]{16,})",
+    re.IGNORECASE,
+)
+_PS_DECODED_DANGER_RE = re.compile(
+    r"\b(?:iex|invoke-expression|invoke-webrequest|invoke-restmethod|"
+    r"downloadstring|downloadfile|start-bitstransfer|start-process|"
+    r"webclient|amsiinitfailed|amsiutils|frombase64string|"
+    r"executionpolicy\s+bypass|curl|wget|mshta|regsvr32|certutil|bitsadmin|"
+    r"shellcode|mimikatz)\b|https?://",
+    re.IGNORECASE,
+)
 _PS1_EXEC_RE = re.compile(
     r"(?:-(?:encodedcommand|enc)\s+[A-Za-z0-9+/=]{16,}|"
     r"\b(?:Invoke-Expression|IEX)\b[^\r\n]{0,120}(?:DownloadString|FromBase64String|New-Object|http)|"
@@ -610,7 +622,27 @@ def _audit_non_python(lang: str, data: bytes) -> list[Finding]:
                 )
 
     if lang in ("powershell", "unknown") and "ps1_exec" in cats:
-        hits = sorted({m.group(0).strip()[:80] for m in _PS1_EXEC_RE.finditer(text)})
+        hits = []
+        for m in _PS1_EXEC_RE.finditer(text):
+            raw = m.group(0).strip()
+            enc = _PS_ENCODED_CMD_RE.match(raw)
+            if enc:
+                # EncodedCommand is only flagged when the decoded payload itself
+                # carries a download/exec/AMSI-bypass marker (benign wrappers allow).
+                import base64  # noqa: PLC0415
+
+                try:
+                    blob = enc.group(1)
+                    decoded = base64.b64decode(blob + "=" * (-len(blob) % 4), validate=False).decode(
+                        "utf-16-le", "ignore"
+                    )
+                except Exception:  # noqa: BLE001
+                    decoded = ""
+                if decoded and not _PS_DECODED_DANGER_RE.search(decoded):
+                    continue
+            if raw[:80] not in hits:
+                hits.append(raw[:80])
+        hits = sorted(hits)
         if hits:
             findings.append(
                 Finding(

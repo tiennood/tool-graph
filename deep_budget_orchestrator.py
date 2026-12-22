@@ -8,6 +8,11 @@ _SRC = Path(__file__).resolve().parent / "src"
 if _SRC.is_dir() and str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-from toolgraph_sec.routing import deep_budget_orchestrator as _canonical  # noqa: E402, F401
+if __name__ == "__main__":
+    import runpy
 
-sys.modules[__name__] = _canonical
+    runpy.run_module("toolgraph_sec.routing.deep_budget_orchestrator", run_name="__main__", alter_sys=True)
+else:
+    from toolgraph_sec.routing import deep_budget_orchestrator as _canonical
+
+    sys.modules[__name__] = _canonical
