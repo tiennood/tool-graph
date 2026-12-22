@@ -49,21 +49,60 @@ _OPTIONAL_EXTERNAL_TOOLS: tuple[str, ...] = (
 )
 _SETUP_HINT = "Run 'tool-graph setup-tools' to install external engines"
 
-_OCI_EXTS = frozenset({".tar", ".tgz"})
-_PACKAGE_EXTS = frozenset({".whl", ".nupkg", ".vsix", ".crx", ".jar"})
-_DOCUMENT_EXTS = frozenset({".pdf", ".docx", ".docm", ".xlsx", ".pptx"})
-_ML_MODEL_EXTS = frozenset({".pkl", ".pt", ".pth", ".ckpt", ".safetensors", ".gguf", ".onnx"})
+_OCI_EXTS = frozenset({".tar", ".tgz", ".tar.gz"})
+_PACKAGE_EXTS = frozenset({
+    ".whl", ".nupkg", ".vsix", ".crx", ".jar", ".war", ".ear", ".gem", ".crate",
+})
+_DOCUMENT_EXTS = frozenset({
+    ".pdf", ".docx", ".docm", ".xlsx", ".xlsm", ".pptx", ".pptm",
+    ".doc", ".xls", ".ppt", ".dot", ".xlt", ".pot", ".rtf", ".msg",
+})
+_ML_MODEL_EXTS = frozenset({
+    ".pkl", ".pickle", ".pt", ".pth", ".ckpt", ".safetensors", ".gguf",
+    ".onnx", ".h5", ".hdf5", ".keras", ".joblib", ".tflite",
+})
 _EVM_EXTS = frozenset({".sol", ".vy", ".evm"})
 _EMAIL_EXTS = frozenset({".eml", ".mht", ".mhtml"})
 _CONTAINER_EXTS = frozenset({".asar", ".ipa", ".deb", ".iso"})
+_COMPRESSED_TAR_EXTS = frozenset({
+    ".tar.xz", ".txz", ".tbz", ".tbz2", ".tar.bz2", ".tar.zst", ".tzst",
+    ".tar.lzma", ".tlz",
+})
 _FIRMWARE_EXTS = frozenset({".bin", ".img", ".rom", ".fw", ".squashfs"})
 _NATIVE_EXTS = frozenset({".exe", ".dll", ".so", ".sys", ".dylib", ".elf"})
 _SOURCE_EXTS = frozenset({
-    ".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".rs", ".java",
-    ".c", ".cpp", ".cc", ".h", ".hpp", ".rb", ".php", ".sh",
-    ".ps1", ".yaml", ".yml", ".json", ".toml", ".env", ".tf",
+    ".py", ".pyw", ".js", ".mjs", ".cjs", ".ts", ".jsx", ".tsx", ".go", ".rs", ".java",
+    ".c", ".cpp", ".cxx", ".cc", ".h", ".hh", ".hxx", ".hpp", ".lua", ".rb", ".php",
+    ".php3", ".php4", ".php5", ".phtml", ".pl", ".pm", ".rake", ".gemspec", ".sh",
+    ".bash", ".zsh", ".ksh", ".vbs", ".vbe", ".wsf", ".wsh", ".hta", ".jse",
+    ".ps1", ".psm1", ".psd1", ".bat", ".cmd", ".html", ".htm",
+    ".yaml", ".yml", ".json", ".toml", ".env", ".tf",
     ".sql", ".xml", ".txt", ".md",
 })
+_SCRIPT_AUDIT_EXTS = frozenset({
+    ".py", ".pyw", ".js", ".mjs", ".cjs", ".ts",
+    ".ps1", ".psm1", ".psd1", ".bat", ".cmd", ".sh", ".bash", ".zsh", ".ksh",
+    ".lua", ".go", ".rs", ".c", ".cpp", ".cxx", ".cc", ".h", ".hh", ".hxx", ".hpp",
+    ".html", ".htm", ".vbs", ".vbe", ".wsf", ".wsh", ".hta", ".jse",
+    ".php", ".php3", ".php4", ".php5", ".phtml", ".rb", ".rake", ".gemspec", ".pl", ".pm",
+})
+_CFB_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_COMPRESSED_MAGICS = (
+    (b"\x1f\x8b", "gzip"),
+    (b"BZh", "bzip2"),
+    (b"\xfd7zXZ\x00", "xz"),
+    (b"\x28\xb5\x2f\xfd", "zstd"),
+)
+_ZIP_MAGICS = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
+_HDF5_MAGIC = b"\x89HDF\r\n\x1a\n"
+_ZIP_PACKAGE_MARKERS = (
+    ".dist-info/", "pkg-info", "setup.py", ".nuspec", "extension.vsixmanifest",
+    "meta-inf/manifest.mf", "package/package.json", "composer.json", "go.mod",
+)
+_TAR_PACKAGE_MARKERS = (
+    "pkg-info", "setup.py", "composer.json", "go.mod", "cargo.toml",
+    "package/package.json", "metadata.gz",
+)
 
 _SQUASHFS_MAGICS = (b"hsqs", b"sqsh", b"qshs", b"shsq")
 _UBOOT_MAGIC = b"\x27\x05\x19\x56"
@@ -82,6 +121,70 @@ def _read_magic_header(path: Path, max_bytes: int = 1024) -> bytes:
             return fh.read(max_bytes)
     except OSError:
         return b""
+
+
+def _looks_like_asar(head: bytes, file_size: int) -> bool:
+    """Content-first Electron ASAR sniff: Chromium Pickle header + JSON file table."""
+    if len(head) < 16:
+        return False
+    try:
+        pickle_size, header_size, _hdr_obj_size, json_len = struct.unpack("<IIII", head[:16])
+    except struct.error:
+        return False
+    if pickle_size != 4 or header_size < 4 or json_len == 0 or 16 + json_len > file_size:
+        return False
+    return b'"files"' in head[16 : min(16 + json_len, len(head))]
+
+
+def _compressed_stream_is_tar(target: Path, head: bytes) -> bool:
+    """Sniff compressed tar streams (.gz/.xz/.bz2/.zst) without full decompression."""
+    try:
+        import primitive_recursive_unpacker
+
+        return bool(primitive_recursive_unpacker._compressed_stream_is_tar(head))
+    except Exception:  # noqa: BLE001 -- fail closed to magic-only routing
+        return False
+
+
+def _zip_looks_like_package(target: Path) -> bool:
+    """Bounded name sniff for ZIP-based package ecosystems (sdist/npm/composer/etc.)."""
+    try:
+        import zipfile
+
+        with zipfile.ZipFile(target, "r") as zf:
+            names = [n.replace("\\", "/").lower() for n in zf.namelist()[:256]]
+    except Exception:  # noqa: BLE001 -- corrupt/non-zip falls through
+        return False
+    for n in names:
+        base = n.rsplit("/", 1)[-1]
+        if any(m in n for m in (".dist-info/",)) or base in _ZIP_PACKAGE_MARKERS:
+            return True
+    return False
+
+
+def _tar_looks_like_package(target: Path) -> bool:
+    """Bounded member-name sniff for TAR/GZ package ecosystems (npm/sdist/gem/crate)."""
+    try:
+        import tarfile
+
+        with tarfile.open(target, mode="r:*") as tf:
+            names: list[str] = []
+            for _count, member in enumerate(tf, start=1):
+                if _count > 128:
+                    break
+                names.append(member.name.replace("\\", "/").lower())
+    except Exception:  # noqa: BLE001 -- corrupt/non-tar falls through
+        return False
+    bases = {n.rsplit("/", 1)[-1] for n in names}
+    if any(".dist-info/" in n for n in names):
+        return True
+    if "metadata.gz" in bases and "data.tar.gz" in bases:
+        return True
+    if any(n.endswith("build.rs") for n in names):
+        return True
+    if any(n == "package.json" or n.endswith("/package.json") for n in names):
+        return True
+    return any(b in _TAR_PACKAGE_MARKERS for b in bases)
 
 
 def _sanitize_str(raw: str, target: Path) -> str:
@@ -130,10 +233,10 @@ def _sanitize_evidence(value: Any, target: Path) -> dict[str, Any]:
     return {"detail": _clean(value)}
 
 
-def _finding_to_dict(item: Any, target: Path) -> dict[str, Any] | None:
+def _finding_to_dict(item: Any, target: Path, doc_authority: str = "primary") -> dict[str, Any] | None:
     if isinstance(item, models.Finding):
         raw_tool = str(getattr(item, "tool", None) or "unknown")
-        raw_auth = str(getattr(item, "authority", None) or "primary")
+        raw_auth = str(getattr(item, "authority", None) or doc_authority or "primary")
         norm = models.normalize_finding(item, raw_tool, strict_internal=False)
         dumped = norm.model_dump()
         out: dict[str, Any] = {
@@ -169,7 +272,7 @@ def _finding_to_dict(item: Any, target: Path) -> dict[str, Any] | None:
             "category": models.finding_category(dumped["rule"]),
             "message": _sanitize_str(raw_msg, target) if raw_msg else "",
             "evidence": _sanitize_evidence(dumped.get("evidence"), target),
-            "authority": str(payload.get("authority") or "primary"),
+            "authority": str(payload.get("authority") or doc_authority or "primary"),
         }
         if dumped.get("mitre"):
             out["mitre"] = list(dumped["mitre"]) if isinstance(dumped["mitre"], list) else [str(dumped["mitre"])]
@@ -180,8 +283,19 @@ def _finding_to_dict(item: Any, target: Path) -> dict[str, Any] | None:
 
 
 def _extract_findings_list(payload: Any, target: Path) -> list[dict[str, Any]]:
+    # Branches such as script_auditor return Pydantic FindingsDoc/JsonDoc objects,
+    # not dicts. Without model_dump() every finding from those branches was dropped.
+    doc_authority = "primary"
+    if hasattr(payload, "model_dump") and callable(payload.model_dump):
+        try:
+            doc_authority = str(getattr(payload, "authority", None) or "primary")
+            payload = payload.model_dump()
+            doc_authority = str(payload.get("authority") or doc_authority)
+        except Exception:  # noqa: BLE001 -- fall through to the non-dict path
+            pass
     raw_items: list[Any] = []
     if isinstance(payload, dict):
+        doc_authority = str(payload.get("authority") or doc_authority or "primary")
         f = payload.get("findings")
         if isinstance(f, dict) and isinstance(f.get("items"), list):
             raw_items = f["items"]
@@ -193,7 +307,7 @@ def _extract_findings_list(payload: Any, target: Path) -> list[dict[str, Any]]:
         raw_items = payload
     out: list[dict[str, Any]] = []
     for item in raw_items:
-        norm = _finding_to_dict(item, target)
+        norm = _finding_to_dict(item, target, doc_authority=doc_authority)
         if norm is not None:
             out.append(norm)
     return out
@@ -434,7 +548,11 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
 
     name_lower = target.name.lower()
     ext = target.suffix.lower()
-    head = _read_magic_header(target, 1024)
+    try:
+        file_size = target.stat().st_size
+    except OSError:
+        file_size = 0
+    head = _read_magic_header(target, 65536)
     magika_meta, magika_findings = _run_magika_classify(target)
     magika_label = str(magika_meta.get("label") or "").lower()
     magika_group = str(magika_meta.get("group") or "").lower()
@@ -444,9 +562,16 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
     is_macho = any(head.startswith(m) for m in _MACHO_MAGICS)
     is_wasm = head.startswith(b"\x00asm")
     is_gguf = head.startswith(b"GGUF")
+    is_hdf5 = head.startswith(_HDF5_MAGIC)
+    is_tflite = len(head) >= 8 and head[4:8] == b"TFL3"
     is_pickle_magic = len(head) >= 2 and head[0] == 0x80 and head[1] in (2, 3, 4, 5)
-    is_zip_magic = head.startswith(b"PK\x03\x04")
+    is_zip_magic = head.startswith(_ZIP_MAGICS)
     is_tar_magic = len(head) >= 263 and head[257:262] == b"ustar"
+    is_compressed = next(((m, k) for m, k in _COMPRESSED_MAGICS if head.startswith(m)), None)
+    is_cfb_magic = head.startswith(_CFB_MAGIC)
+    is_rtf_magic = head.lstrip()[:5].lower() == b"{\\rtf"
+    is_iso_magic = len(head) >= 32774 and head[32768:32774] == b"\x01CD001"
+    is_asar_magic = _looks_like_asar(head, file_size)
     is_firmware_magic = any(head.startswith(m) for m in _SQUASHFS_MAGICS) or head.startswith(_UBOOT_MAGIC)
     is_forensic_magic = (
         head.startswith(b"SQLite format 3\x00")
@@ -454,11 +579,12 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
         or head.startswith(b"MDMP")
     )
     is_deb_magic = head.startswith(b"!<arch>\n")
+    is_tar_gz_name = name_lower.endswith(".tar.gz")
 
     magic_tag = "unknown"
     route_family = "generic"
 
-    # Stage 1: Strong binary magic bytes FIRST (prevents extension-spoofing bypasses).
+    # Stage 1: Strong binary/content magic FIRST (prevents extension-spoofing bypasses).
     if is_pe or is_elf or is_macho:
         route_family = "native_binary"
         magic_tag = "pe" if is_pe else ("elf" if is_elf else "macho")
@@ -466,7 +592,25 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
         f_kind = _classify_forensic_target(target, head)
         route_family = "forensic_binary"
         magic_tag = f_kind if f_kind != "not_forensic" else "forensic"
-    elif is_deb_magic or ext in _CONTAINER_EXTS:
+    elif is_cfb_magic:
+        # Legacy OLE2 compound documents (.doc/.xls/.ppt/.msg/.msi-family docs).
+        route_family = "document"
+        magic_tag = "ole2"
+    elif is_rtf_magic:
+        route_family = "document"
+        magic_tag = "rtf"
+    elif is_iso_magic or ext == ".iso":
+        c_kind = _classify_container_target(target, head)
+        route_family = "recursive_container"
+        magic_tag = c_kind if c_kind != "not_container" else "iso"
+    elif is_asar_magic or ext == ".asar":
+        route_family = "recursive_container"
+        magic_tag = "asar"
+    elif is_deb_magic:
+        c_kind = _classify_container_target(target, head)
+        route_family = "recursive_container"
+        magic_tag = c_kind if c_kind != "not_container" else "deb"
+    elif ext in _CONTAINER_EXTS:
         c_kind = _classify_container_target(target, head)
         route_family = "recursive_container"
         magic_tag = c_kind if c_kind != "not_container" else ext.lstrip(".") or "container"
@@ -476,12 +620,37 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
     elif is_gguf:
         route_family = "ml_model"
         magic_tag = "gguf"
+    elif is_hdf5:
+        route_family = "ml_model"
+        magic_tag = "keras_h5"
+    elif is_tflite:
+        route_family = "ml_model"
+        magic_tag = "tflite"
     elif is_pickle_magic:
         route_family = "ml_model"
         magic_tag = "pickle"
     elif is_tar_magic:
-        route_family = "oci_container"
-        magic_tag = "tar"
+        if ext in _PACKAGE_EXTS or _tar_looks_like_package(target):
+            route_family = "package"
+            magic_tag = "tar_package"
+        else:
+            route_family = "oci_container"
+            magic_tag = "tar"
+    elif is_compressed is not None:
+        comp_kind = is_compressed[1]
+        if _tar_looks_like_package(target):
+            route_family = "package"
+            magic_tag = "tar_package"
+        elif is_tar_magic or _compressed_stream_is_tar(target, head):
+            if ext in _OCI_EXTS or is_tar_gz_name or name_lower.endswith(".tgz"):
+                route_family = "oci_container"
+                magic_tag = "tar"
+            else:
+                route_family = "recursive_container"
+                magic_tag = f"{comp_kind}_tar"
+        else:
+            route_family = "generic"
+            magic_tag = comp_kind
     elif is_firmware_magic:
         route_family = "firmware"
         magic_tag = "firmware"
@@ -498,9 +667,15 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
         elif ext in _DOCUMENT_EXTS:
             route_family = "document"
             magic_tag = "ooxml"
-        elif ext in {".pt", ".pth", ".ckpt", ".pkl"}:
+        elif ext in {".pt", ".pth", ".ckpt", ".pkl", ".pickle", ".joblib"}:
             route_family = "ml_model"
             magic_tag = "pytorch_zip"
+        elif ext == ".keras":
+            route_family = "ml_model"
+            magic_tag = "keras_zip"
+        elif ext in {".war", ".ear"} or _zip_looks_like_package(target):
+            route_family = "package"
+            magic_tag = "zip_package"
         else:
             route_family = "recursive_container"
             magic_tag = "zip"
@@ -511,18 +686,38 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
     elif ext == ".apk" or magika_label == "apk":
         route_family = "apk"
         magic_tag = "apk_zip"
-    elif name_lower.endswith(".tar.gz") or ext in _OCI_EXTS or magika_label == "tar":
-        route_family = "oci_container"
-        magic_tag = "tar"
     elif ext in _PACKAGE_EXTS:
+        # Non-ZIP package containers: .gem/.crate/.npm tgz are TAR streams; CRX has its own magic.
         route_family = "package"
-        magic_tag = "zip_package"
+        if head.startswith(b"Cr24") or ext == ".crx":
+            magic_tag = "crx"
+        elif ext in {".war", ".ear"}:
+            magic_tag = "zip_package"
+        else:
+            magic_tag = "tar_package"
+    elif ext in _COMPRESSED_TAR_EXTS or name_lower.endswith(tuple(_COMPRESSED_TAR_EXTS)):
+        route_family = "recursive_container"
+        magic_tag = "tar_compressed"
+    elif ext in _OCI_EXTS or is_tar_gz_name or magika_label == "tar":
+        if (is_tar_gz_name or ext == ".tgz") and _tar_looks_like_package(target):
+            route_family = "package"
+            magic_tag = "tar_package"
+        else:
+            route_family = "oci_container"
+            magic_tag = "tar"
     elif ext == ".wasm" or magika_label == "wasm":
         route_family = "wasm"
         magic_tag = "wasm"
-    elif ext in _DOCUMENT_EXTS or magika_label in {"pdf", "docx", "xlsx", "pptx"}:
+    elif ext in _DOCUMENT_EXTS or magika_label in {"pdf", "docx", "xlsx", "pptx", "rtf"}:
         route_family = "document"
-        magic_tag = "pdf" if ext == ".pdf" or magika_label == "pdf" else "ooxml"
+        if ext == ".pdf" or magika_label == "pdf":
+            magic_tag = "pdf"
+        elif ext == ".rtf":
+            magic_tag = "rtf"
+        elif ext == ".msg" or ext in {".doc", ".xls", ".ppt", ".dot", ".xlt", ".pot"}:
+            magic_tag = "ole2"
+        else:
+            magic_tag = "ooxml"
     elif ext == ".pth":
         # Non-ZIP / non-pickle .pth is an ASCII Python startup hook, not a PyTorch checkpoint.
         route_family = "source_code"
@@ -535,7 +730,7 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
         evm_kind = _classify_evm_target(target)
         route_family = "smart_contract_evm"
         magic_tag = evm_kind if evm_kind != "not_evm" else ext.lstrip(".") or "evm"
-    elif ext in _EMAIL_EXTS:
+    elif ext in _EMAIL_EXTS or magika_label in {"eml", "mht", "mhtml"}:
         email_kind = _classify_email_target(target)
         route_family = "email_phishing"
         magic_tag = email_kind if email_kind != "not_email" else ext.lstrip(".") or "eml"
@@ -1402,6 +1597,23 @@ def auto_deep_scan(
             telemetry,
         )
         all_findings.extend(f_list)
+        # Generic .tar/.tgz (non-Docker/OCI layout) also gets the bounded recursive
+        # unpacker so malicious members surface container.* rules.
+        import primitive_recursive_unpacker
+
+        scanners_invoked.append("primitive_recursive_unpacker")
+        _, f_tar = _run_branch(
+            "primitive_recursive_unpacker",
+            lambda: primitive_recursive_unpacker.unpack_and_inspect(
+                target,
+                max_depth=3,
+                max_members=32,
+                max_total_bytes=16 * 1024 * 1024,
+            ),
+            target,
+            telemetry,
+        )
+        all_findings.extend(f_tar)
 
     elif route_family == "package":
         import package_ecosystem_deep_scanner
@@ -1570,7 +1782,7 @@ def auto_deep_scan(
         import gitleaks_secret_scanner
         import opengrep_ast_scanner
 
-        if target.suffix.lower() in {".py", ".js", ".mjs", ".cjs", ".ps1", ".psm1", ".bat", ".cmd", ".sh"}:
+        if target.suffix.lower() in _SCRIPT_AUDIT_EXTS:
             import script_auditor
 
             scanners_invoked.append("script_auditor")
@@ -1602,7 +1814,7 @@ def auto_deep_scan(
         else:
             import script_auditor as _sa_inproc
 
-            is_script_ext = target.suffix.lower() in {".py", ".js", ".mjs", ".cjs", ".ps1", ".psm1", ".bat", ".cmd", ".sh"}
+            is_script_ext = target.suffix.lower() in _SCRIPT_AUDIT_EXTS
             all_findings.extend(_sa_inproc.scan_inproc_secrets_and_script_lures(target, check_disguised=not is_script_ext))
 
     else:

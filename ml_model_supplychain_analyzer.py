@@ -5,12 +5,23 @@ Pure-stdlib static analyzer for AI/ML model artifacts using `pickletools.genops`
   - PyTorch ZIP archives (`pytorch_zip`) & raw pickle streams (`pickle`):
       * `ml.pickle.dangerous_global_exec` (`high`, MITRE `T1059`)
       * `ml.pickle.reduce_or_build_gadget` (`high`, MITRE `T1203`)
+      * `ml.pickle.malformed_stream` (`medium`, MITRE `T1027`)
+  - Keras H5 (`keras_h5`) & `.keras` ZIP (`keras_zip`):
+      * `ml.keras.lambda_unsafe_code` (`high`, MITRE `T1059`)
+      * `ml.keras.lambda_custom_function` (`medium`, MITRE `T1059`)
   - GGUF LLM weights (`gguf`):
       * `ml.gguf.jinja_ssti_template` (`high`, MITRE `T1059.006`)
   - ONNX graphs (`onnx`):
       * `ml.onnx.external_data_path_traversal` (`high`, MITRE `T1083`)
+      * `ml.onnx.external_data_remote_location` (`high`, MITRE `T1071`)
+      * `ml.onnx.custom_op_domain` (`high`, MITRE `T1129`)
   - Safetensors (`safetensors`):
       * `ml.safetensors.malformed_or_polyglot_header` (`high`, MITRE `T1027`)
+      * `ml.safetensors.duplicate_tensor_key` (`high`, MITRE `T1027`)
+      * `ml.safetensors.overlapping_tensor_offsets` (`high`, MITRE `T1027`)
+  - Hugging Face configs (`hf_config`, `hf_tokenizer_config`):
+      * `ml.hf.cross_repo_auto_map_code`, `ml.hf.remote_code_exec_sink`
+      * `ml.hf.trust_remote_code_enabled` (`high`, MITRE `T1195.002`)
 
 Zero hand-tuned weights, zero hardcoded TOOL_P90 floats, basename-only evidence (0 PII).
 
@@ -66,6 +77,9 @@ _MAX_READ_BYTES = 16 * 1024 * 1024
 _MAX_ZIP_MEMBERS = 16
 _MAX_SAFETENSORS_HEADER = 64 * 1024 * 1024
 _MAX_PICKLE_OPS = 200_000
+_MAX_PICKLE_CANDIDATES = 8
+_MAX_PB_FIELDS = 20_000
+_MAX_ONNX_LOCATION_WINDOWS = 64
 
 _DANGEROUS_EXACT_GLOBALS = frozenset({
     "os.system",
@@ -80,25 +94,66 @@ _DANGEROUS_EXACT_GLOBALS = frozenset({
     "builtins.eval",
     "builtins.exec",
     "builtins.__import__",
+    "builtins.getattr",
+    "builtins.compile",
     "__builtin__.eval",
     "__builtin__.exec",
     "__builtin__.__import__",
+    "__builtin__.getattr",
     "webbrowser.open",
     "pty.spawn",
     "importlib.import_module",
+    "operator.attrgetter",
+    "operator.methodcaller",
 })
-_DANGEROUS_MODULE_PREFIXES = ("subprocess.", "socket.", "commands.")
+_DANGEROUS_MODULE_PREFIXES = (
+    "subprocess.",
+    "socket.",
+    "commands.",
+    "ctypes.",
+    "runpy.",
+    "importlib.",
+    "pty.",
+)
 
 _GGUF_SSTI_RE = re.compile(
-    r"(?:__globals__|__subclasses__|__mro__|__builtins__|cycler\.__init__|lipsum\.__globals__|\bpopen\b|\bimportlib\b)",
+    r"(?:__globals__|__subclasses__|__mro__|__builtins__|__getattribute__|__loader__|__spec__|__code__|cycler\.__init__|lipsum\.__globals__|\bpopen\b|\bimportlib\b)",
     re.IGNORECASE,
 )
 _ONNX_TRAVERSAL_RE = re.compile(
-    r"(?:\.\./|\.\.\\|/(?:etc|root|proc|var|tmp|dev)/|[A-Za-z]:\\(?:Windows|ProgramData|Users)\\)",
+    r"(?:\.\./|\.\.\\|file://|/(?:etc|root|proc|var|tmp|dev|home|Users)/|[A-Za-z]:\\(?:Windows|ProgramData|Users)\\)",
     re.IGNORECASE,
 )
+_ONNX_REMOTE_LOCATION_RE = re.compile(
+    r"(?:https?://|ftp://|s3://|gs://|smb://|tcp://)",
+    re.IGNORECASE,
+)
+_ONNX_ALLOWED_DOMAINS = frozenset({
+    "",
+    "ai.onnx",
+    "ai.onnx.ml",
+    "ai.onnx.preview.training",
+    "com.microsoft",
+    "com.microsoft.dml",
+    "com.microsoft.nchwc",
+    "org.pytorch.aten",
+    "pytorch",
+})
 _SAFETENSORS_POLYGLOT_RE = re.compile(
     r"(?:<script\b|javascript:|os\.system|subprocess\.|__import__\s*\(|\beval\s*\(|\bexec\s*\(|(?:curl|wget)\s+\S+\s*\|\s*(?:sh|bash))",
+    re.IGNORECASE,
+)
+_KERAS_LAMBDA_CLASS_RE = re.compile(
+    r'class_name["\']?\s*:\s*["\']Lambda["\']|class_name["\']?\s*:\s*["\']Lambda["\']',
+    re.IGNORECASE,
+)
+_KERAS_LAMBDA_RUNTIME_RE = re.compile(
+    r'function_type["\']?\s*:\s*["\']lambda["\']|\bmarshal\.loads\b|\bbase64\b.{0,200}\bcode\b|'
+    r"os\.system|subprocess\.|__import__\s*\(|\beval\s*\(|\bexec\s*\(|builtins\.",
+    re.IGNORECASE | re.DOTALL,
+)
+_KERAS_CUSTOM_FN_RE = re.compile(
+    r'function_type["\']?\s*:\s*["\']function["\']|registered_name',
     re.IGNORECASE,
 )
 
@@ -128,6 +183,10 @@ def classify_ml_model_artifact(path: str | Path, *, data: bytes | None = None) -
         return "gguf"
     if suffix == ".onnx":
         return "onnx"
+    if suffix in (".h5", ".hdf5"):
+        return "keras_h5"
+    if suffix == ".keras":
+        return "keras_zip"
     if suffix in (".pkl", ".pickle"):
         return "pickle"
     if suffix in (".pt", ".pth", ".ckpt"):
@@ -151,7 +210,7 @@ def classify_ml_model_artifact(path: str | Path, *, data: bytes | None = None) -
             except OSError:
                 sample_raw = b""
         sample_txt = sample_raw.decode("utf-8", errors="ignore")
-        if any(k in sample_txt for k in ('"architectures"', '"model_type"', '"auto_map"')):
+        if any(k in sample_txt for k in ('"architectures"', '"model_type"', '"auto_map"', '"trust_remote_code"')):
             return "hf_config"
     return "not_ml_model"
 
@@ -219,6 +278,7 @@ def _scan_pickle_stream(buf: bytes) -> tuple[list[str], list[str], bool]:
     try:
         for idx, (op, arg, _pos) in enumerate(pickletools.genops(buf)):
             if idx >= _MAX_PICKLE_OPS:
+                parse_error = True
                 break
             oname = op.name
             if oname in _STRING_PUSH_OPS:
@@ -285,10 +345,11 @@ def _scan_pickle_stream(buf: bytes) -> tuple[list[str], list[str], bool]:
                         seen_dangerous.add(fq)
                         dangerous.append(fq)
                 val_stack.append(None)
-            elif oname in ("REDUCE", "NEWOBJ", "NEWOBJ_EX", "BUILD"):
+            elif oname in ("REDUCE", "NEWOBJ", "NEWOBJ_EX", "BUILD", "OBJ", "EXT1", "EXT2", "EXT4"):
                 gadget_ops.add(oname)
-                pop_n = 3 if oname == "NEWOBJ_EX" else 2
-                del val_stack[-pop_n:]
+                pop_n = 3 if oname == "NEWOBJ_EX" else (0 if oname in ("EXT1", "EXT2", "EXT4") else 2)
+                if pop_n:
+                    del val_stack[-pop_n:]
                 val_stack.append(None)
     except Exception:  # noqa: BLE001
         parse_error = True
@@ -296,11 +357,66 @@ def _scan_pickle_stream(buf: bytes) -> tuple[list[str], list[str], bool]:
     return dangerous, sorted(gadget_ops), parse_error
 
 
+def _iter_pickle_candidates(data: bytes) -> list[bytes]:
+    """Return bounded raw-byte pickle slices (original + embedded PROTO headers) for static scanning."""
+    out: list[bytes] = [data]
+    if len(data) < 4:
+        return out
+    seen = {data}
+    pos = 0
+    found = 0
+    scan_limit = min(len(data), _MAX_READ_BYTES)
+    while found < _MAX_PICKLE_CANDIDATES - 1 and pos < scan_limit:
+        hit = data.find(b"\x80", pos, scan_limit)
+        if hit == -1:
+            break
+        pos = hit + 1
+        if hit + 2 > scan_limit:
+            break
+        proto = data[hit + 1]
+        if not (2 <= proto <= 5):
+            continue
+        sl = data[hit : hit + _MAX_READ_BYTES]
+        if sl not in seen:
+            seen.add(sl)
+            out.append(sl)
+            found += 1
+    return out
+
+
+def _looks_like_pickle(data: bytes) -> bool:
+    if not data:
+        return False
+    if data[:1] in (b"\x80", b"c", b"(", b"}", b"]", b"K", b"N", b"X", b"\x8c", b"\x8d", b"\x95"):
+        return True
+    return any(data[i + 1] in (2, 3, 4, 5) for i in range(min(len(data), 4096) - 1) if data[i] == 0x80)
+
+
 def _analyze_pickle_payload(data: bytes, safe_name: str, *, source_member: str | None = None) -> list[dict[str, Any]]:
-    dangerous, gadget_ops, _ = _scan_pickle_stream(data)
+    dangerous_all: list[str] = []
+    gadget_all: set[str] = set()
+    seen_dangerous: set[str] = set()
+    any_clean_parse = False
+    any_parse_error = False
+
+    for cand in _iter_pickle_candidates(data):
+        dangerous, gadget_ops, parse_error = _scan_pickle_stream(cand)
+        if parse_error:
+            any_parse_error = True
+        else:
+            any_clean_parse = True
+        gadget_all.update(gadget_ops)
+        for fq in dangerous:
+            if fq not in seen_dangerous:
+                seen_dangerous.add(fq)
+                dangerous_all.append(fq)
+        if dangerous_all and not parse_error:
+            break
+
+    gadget_ops = sorted(gadget_all)
     findings: list[dict[str, Any]] = []
-    if dangerous:
-        ev: dict[str, Any] = {"dangerous_globals": dangerous[:8]}
+    if dangerous_all:
+        ev: dict[str, Any] = {"dangerous_globals": dangerous_all[:8]}
         if source_member:
             ev["zip_member"] = _safe_basename(source_member)
         findings.append({
@@ -309,11 +425,11 @@ def _analyze_pickle_payload(data: bytes, safe_name: str, *, source_member: str |
             "mitre": ["T1059"],
             "tool": TOOL_NAME,
             "artifact": safe_name,
-            "message": f"Pickle stream references dangerous callable(s): {', '.join(dangerous[:4])}.",
+            "message": f"Pickle stream references dangerous callable(s): {', '.join(dangerous_all[:4])}.",
             "evidence": ev,
         })
         if gadget_ops:
-            ev2: dict[str, Any] = {"gadget_opcodes": gadget_ops, "dangerous_globals": dangerous[:4]}
+            ev2: dict[str, Any] = {"gadget_opcodes": gadget_ops, "dangerous_globals": dangerous_all[:4]}
             if source_member:
                 ev2["zip_member"] = _safe_basename(source_member)
             findings.append({
@@ -325,18 +441,55 @@ def _analyze_pickle_payload(data: bytes, safe_name: str, *, source_member: str |
                 "message": f"Pickle stream combines dangerous globals with execution gadget opcodes ({', '.join(gadget_ops)}).",
                 "evidence": ev2,
             })
+    elif any_parse_error and not any_clean_parse and len(data) < _MAX_READ_BYTES and _looks_like_pickle(data):
+        ev3: dict[str, Any] = {"reason": "pickle_opcode_stream_truncated_or_corrupt", "bytes_scanned": len(data)}
+        if source_member:
+            ev3["zip_member"] = _safe_basename(source_member)
+        findings.append({
+            "rule": "ml.pickle.malformed_stream",
+            "severity": "medium",
+            "mitre": ["T1027"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": "Pickle opcode stream is truncated or corrupt; static opcode parsing failed closed.",
+            "evidence": ev3,
+        })
     return findings
 
 
 def _analyze_pytorch_zip_handle(zf: zipfile.ZipFile, safe_name: str) -> list[dict[str, Any]]:
     findings: list[dict[str, Any]] = []
-    pkl_members = [n for n in zf.namelist() if n.lower().endswith(".pkl")][:_MAX_ZIP_MEMBERS]
+    pkl_members = [
+        n for n in zf.namelist()
+        if n.lower().endswith((".pkl", ".pickle"))
+    ][:_MAX_ZIP_MEMBERS]
     for member in pkl_members:
-        info = zf.getinfo(member)
-        if info.file_size > _MAX_READ_BYTES:
+        try:
+            info = zf.getinfo(member)
+            if info.flag_bits & 0x1:
+                findings.append({
+                    "rule": "ml.pytorch_zip.unreadable_member",
+                    "severity": "medium",
+                    "mitre": ["T1027"],
+                    "tool": TOOL_NAME,
+                    "artifact": safe_name,
+                    "message": "PyTorch ZIP contains an encrypted pickle member; static opcode scan failed closed.",
+                    "evidence": {"zip_member": _safe_basename(member), "reason": "encrypted_member"},
+                })
+                continue
+            with zf.open(member, "r") as mf:
+                member_bytes = mf.read(_MAX_READ_BYTES)
+        except (RuntimeError, OSError, zipfile.BadZipFile, NotImplementedError):
+            findings.append({
+                "rule": "ml.pytorch_zip.unreadable_member",
+                "severity": "medium",
+                "mitre": ["T1027"],
+                "tool": TOOL_NAME,
+                "artifact": safe_name,
+                "message": "PyTorch ZIP pickle member could not be read; static opcode scan failed closed.",
+                "evidence": {"zip_member": _safe_basename(member), "reason": "unreadable_member"},
+            })
             continue
-        with zf.open(member, "r") as mf:
-            member_bytes = mf.read(_MAX_READ_BYTES)
         findings.extend(_analyze_pickle_payload(member_bytes, safe_name, source_member=member))
     return findings
 
@@ -380,21 +533,165 @@ def _analyze_gguf(data: bytes, safe_name: str) -> list[dict[str, Any]]:
     return []
 
 
+_ONNX_CUSTOM_DOMAIN_TEXT_RE = re.compile(
+    r"(?:ai\.onnx\.contrib|[a-z0-9_-]{1,32}\.(?:custom|evil|malicious|attacker|untrusted)[a-z0-9_.-]{0,48})",
+    re.IGNORECASE,
+)
+
+
+def _pb_read_varint(buf: bytes, pos: int) -> tuple[int, int]:
+    shift = 0
+    val = 0
+    while pos < len(buf) and shift <= 63:
+        b = buf[pos]
+        pos += 1
+        val |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return val, pos
+        shift += 7
+    raise ValueError("truncated protobuf varint")
+
+
+def _pb_fields(buf: bytes, *, max_fields: int = _MAX_PB_FIELDS) -> list[tuple[int, int, Any]]:
+    """Bounded protobuf wire parser (fail-closed, never raises on malformed bytes)."""
+    out: list[tuple[int, int, Any]] = []
+    pos = 0
+    try:
+        while pos < len(buf) and len(out) < max_fields:
+            key, pos = _pb_read_varint(buf, pos)
+            field_no = key >> 3
+            wire = key & 0x7
+            if field_no == 0:
+                break
+            if wire == 0:
+                payload: Any
+                payload, pos = _pb_read_varint(buf, pos)
+            elif wire == 1:
+                if pos + 8 > len(buf):
+                    break
+                payload = buf[pos : pos + 8]
+                pos += 8
+            elif wire == 2:
+                ln, pos = _pb_read_varint(buf, pos)
+                if ln < 0 or pos + ln > len(buf):
+                    break
+                payload = buf[pos : pos + ln]
+                pos += ln
+            elif wire == 5:
+                if pos + 4 > len(buf):
+                    break
+                payload = buf[pos : pos + 4]
+                pos += 4
+            else:
+                break
+            out.append((field_no, wire, payload))
+    except (ValueError, IndexError):
+        pass
+    return out
+
+
+def _extract_onnx_custom_domains(data: bytes) -> list[str]:
+    """Walk ModelProto(7 graph, 8 opset_import) -> NodeProto(7 domain) / OperatorSetIdProto(1 domain)."""
+    custom: list[str] = []
+    seen: set[str] = set()
+    nodes_seen = 0
+
+    def _add_domain(raw_dom: Any) -> None:
+        if not isinstance(raw_dom, (bytes, bytearray)):
+            return
+        dom = bytes(raw_dom).decode("utf-8", errors="ignore").strip()
+        if not dom or len(dom) > 256:
+            return
+        if not all(32 <= ord(ch) < 127 for ch in dom):
+            return
+        if dom in _ONNX_ALLOWED_DOMAINS:
+            return
+        if dom not in seen:
+            seen.add(dom)
+            custom.append(dom)
+
+    for fno, wire, payload in _pb_fields(data[: min(len(data), _MAX_READ_BYTES)]):
+        if fno == 8 and wire == 2 and isinstance(payload, bytes):
+            for of, ow, opayload in _pb_fields(payload, max_fields=32):
+                if of == 1 and ow == 2:
+                    _add_domain(opayload)
+        elif fno == 7 and wire == 2 and isinstance(payload, bytes):
+            for gf, gw, gpayload in _pb_fields(payload):
+                if gf != 1 or gw != 2 or not isinstance(gpayload, bytes):
+                    continue
+                nodes_seen += 1
+                if nodes_seen > 4096:
+                    break
+                for nf, nw, npayload in _pb_fields(gpayload, max_fields=64):
+                    if nf == 7 and nw == 2:
+                        _add_domain(npayload)
+    return custom
+
+
 def _analyze_onnx(data: bytes, safe_name: str) -> list[dict[str, Any]]:
     text = data[:_MAX_READ_BYTES].decode("latin-1", errors="ignore")
+    findings: list[dict[str, Any]] = []
     if "location" in text or "external_data" in text:
-        m = _ONNX_TRAVERSAL_RE.search(text)
+        seen_trav = False
+        seen_remote = False
+        for idx, m in enumerate(re.finditer(r"location", text)):
+            if idx >= _MAX_ONNX_LOCATION_WINDOWS:
+                break
+            window = text[m.end() : m.end() + 300]
+            tm = _ONNX_TRAVERSAL_RE.search(window)
+            if tm and not seen_trav:
+                seen_trav = True
+                findings.append({
+                    "rule": "ml.onnx.external_data_path_traversal",
+                    "severity": "high",
+                    "mitre": ["T1083"],
+                    "tool": TOOL_NAME,
+                    "artifact": safe_name,
+                    "message": "ONNX external_data location contains path traversal or absolute host path.",
+                    "evidence": {"matched_pattern": tm.group(0)},
+                })
+            rm = _ONNX_REMOTE_LOCATION_RE.search(window)
+            if rm and not seen_remote:
+                seen_remote = True
+                findings.append({
+                    "rule": "ml.onnx.external_data_remote_location",
+                    "severity": "high",
+                    "mitre": ["T1071"],
+                    "tool": TOOL_NAME,
+                    "artifact": safe_name,
+                    "message": "ONNX external_data location points to a remote scheme (network weight fetch).",
+                    "evidence": {"matched_pattern": rm.group(0)},
+                })
+            if seen_trav and seen_remote:
+                break
+        if not seen_trav and not seen_remote:
+            tm = _ONNX_TRAVERSAL_RE.search(text)
+            if tm:
+                findings.append({
+                    "rule": "ml.onnx.external_data_path_traversal",
+                    "severity": "high",
+                    "mitre": ["T1083"],
+                    "tool": TOOL_NAME,
+                    "artifact": safe_name,
+                    "message": "ONNX external_data location contains path traversal or absolute host path.",
+                    "evidence": {"matched_pattern": tm.group(0)},
+                })
+    custom_domains = _extract_onnx_custom_domains(data)
+    if not custom_domains:
+        m = _ONNX_CUSTOM_DOMAIN_TEXT_RE.search(text)
         if m:
-            return [{
-                "rule": "ml.onnx.external_data_path_traversal",
-                "severity": "high",
-                "mitre": ["T1083"],
-                "tool": TOOL_NAME,
-                "artifact": safe_name,
-                "message": "ONNX external_data location contains path traversal or absolute host path.",
-                "evidence": {"matched_pattern": m.group(0)},
-            }]
-    return []
+            custom_domains = [m.group(0)]
+    if custom_domains:
+        findings.append({
+            "rule": "ml.onnx.custom_op_domain",
+            "severity": "high",
+            "mitre": ["T1129"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"ONNX graph references non-standard custom operator domain(s): {', '.join(custom_domains[:4])}.",
+            "evidence": {"custom_domains": custom_domains[:8]},
+        })
+    return findings
 
 
 def _analyze_safetensors(
@@ -426,10 +723,21 @@ def _analyze_safetensors(
             "evidence": {"reason": "invalid_header_len", "header_len": hdr_len},
         }]
     raw_hdr = data[8 : 8 + hdr_len]
+    dup_keys: list[str] = []
+
+    def _pairs_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        obj: dict[str, Any] = {}
+        for k, v in pairs:
+            ks = str(k)
+            if ks in obj and len(dup_keys) < 16:
+                dup_keys.append(ks[:64])
+            obj[ks] = v
+        return obj
+
     try:
         hdr_text = raw_hdr.decode("utf-8")
-        hdr_obj = json.loads(hdr_text)
-    except (UnicodeDecodeError, json.JSONDecodeError):
+        hdr_obj = json.loads(hdr_text, object_pairs_hook=_pairs_hook)
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         return [{
             "rule": "ml.safetensors.malformed_or_polyglot_header",
             "severity": "high",
@@ -449,6 +757,16 @@ def _analyze_safetensors(
             "message": "Safetensors JSON header root is not an object.",
             "evidence": {"reason": "non_object_header"},
         }]
+    if dup_keys:
+        return [{
+            "rule": "ml.safetensors.duplicate_tensor_key",
+            "severity": "high",
+            "mitre": ["T1027"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"Safetensors header contains duplicate JSON key(s): {', '.join(dup_keys[:4])}.",
+            "evidence": {"reason": "duplicate_header_key", "keys": dup_keys[:8]},
+        }]
     m = _SAFETENSORS_POLYGLOT_RE.search(hdr_text)
     if m:
         return [{
@@ -461,6 +779,7 @@ def _analyze_safetensors(
             "evidence": {"reason": "polyglot_metadata", "marker": m.group(0)},
         }]
     data_body_cap = effective_size - (8 + hdr_len)
+    spans: list[tuple[int, int, str]] = []
     for t_name, t_meta in hdr_obj.items():
         if t_name == "__metadata__" or not isinstance(t_meta, dict):
             continue
@@ -470,6 +789,8 @@ def _analyze_safetensors(
             if (
                 not isinstance(off_s, int)
                 or not isinstance(off_e, int)
+                or isinstance(off_s, bool)
+                or isinstance(off_e, bool)
                 or off_s < 0
                 or off_e < off_s
                 or (total_file_size is not None and off_e > data_body_cap)
@@ -483,7 +804,105 @@ def _analyze_safetensors(
                     "message": f"Safetensors tensor `{str(t_name)[:48]}` has out-of-bounds or inverted data_offsets.",
                     "evidence": {"reason": "invalid_tensor_offsets", "tensor": str(t_name)[:48]},
                 }]
+            spans.append((int(off_s), int(off_e), str(t_name)[:48]))
+    spans.sort(key=lambda item: (item[0], item[1]))
+    prev_end = -1
+    prev_name = ""
+    for start, end, name in spans:
+        if end <= start:
+            prev_end = max(prev_end, end)
+            continue
+        if start < prev_end:
+            return [{
+                "rule": "ml.safetensors.overlapping_tensor_offsets",
+                "severity": "high",
+                "mitre": ["T1027"],
+                "tool": TOOL_NAME,
+                "artifact": safe_name,
+                "message": f"Safetensors tensor `{name}` overlaps prior tensor `{prev_name}` data offsets.",
+                "evidence": {"reason": "overlapping_tensor_offsets", "tensor": name, "prior_tensor": prev_name},
+            }]
+        prev_end = end
+        prev_name = name
     return []
+
+
+def _analyze_keras_text(text: str, safe_name: str, *, source_member: str | None = None) -> list[dict[str, Any]]:
+    """Static scan of Keras serialized model JSON/HDF5 text for Lambda-layer code execution."""
+    if not _KERAS_LAMBDA_CLASS_RE.search(text):
+        return []
+    ev: dict[str, Any] = {"format": "keras"}
+    if source_member:
+        ev["zip_member"] = _safe_basename(source_member)
+    rt = _KERAS_LAMBDA_RUNTIME_RE.search(text)
+    if rt:
+        ev["marker"] = rt.group(0)[:80]
+        return [{
+            "rule": "ml.keras.lambda_unsafe_code",
+            "severity": "high",
+            "mitre": ["T1059"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": "Keras Lambda layer carries inline Python lambda/marshal/base64 code or execution sink.",
+            "evidence": ev,
+        }]
+    if _KERAS_CUSTOM_FN_RE.search(text):
+        return [{
+            "rule": "ml.keras.lambda_custom_function",
+            "severity": "medium",
+            "mitre": ["T1059"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": "Keras Lambda layer references an external/custom Python function resolved at load time.",
+            "evidence": ev,
+        }]
+    return []
+
+
+def _analyze_keras_h5(data: bytes, safe_name: str) -> list[dict[str, Any]]:
+    text = data[:_MAX_READ_BYTES].decode("latin-1", errors="ignore")
+    return _analyze_keras_text(text, safe_name)
+
+
+def _analyze_keras_zip_handle(zf: zipfile.ZipFile, safe_name: str) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    names = [
+        n for n in zf.namelist()
+        if n.lower().endswith((".json", ".h5"))
+    ][:_MAX_ZIP_MEMBERS]
+    for member in names:
+        try:
+            info = zf.getinfo(member)
+            if info.file_size > 8 * 1024 * 1024:
+                continue
+            with zf.open(member, "r") as mf:
+                blob = mf.read(8 * 1024 * 1024)
+        except (RuntimeError, OSError, zipfile.BadZipFile, NotImplementedError):
+            continue
+        text = blob.decode("utf-8", errors="replace")
+        for f in _analyze_keras_text(text, safe_name, source_member=member):
+            key = (str(f["rule"]), str((f.get("evidence") or {}).get("marker") or ""))
+            if key not in seen:
+                seen.add(key)
+                findings.append(f)
+    return findings
+
+
+def _analyze_keras_zip(data: bytes, safe_name: str) -> list[dict[str, Any]]:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            return _analyze_keras_zip_handle(zf, safe_name)
+    except zipfile.BadZipFile:
+        return []
+
+
+def _analyze_keras_zip_path(path: Path, safe_name: str) -> list[dict[str, Any]]:
+    try:
+        with zipfile.ZipFile(path, "r") as zf:
+            return _analyze_keras_zip_handle(zf, safe_name)
+    except (zipfile.BadZipFile, OSError):
+        return []
 
 
 def _analyze_jinja_template_text(template_text: str, safe_name: str, *, field_name: str = "template") -> list[dict[str, Any]]:
@@ -508,8 +927,19 @@ def _analyze_hf_tokenizer_config(data: bytes, safe_name: str) -> list[dict[str, 
         return []
     if not isinstance(obj, dict):
         return []
-    ct = obj.get("chat_template")
     findings: list[dict[str, Any]] = []
+    trc = obj.get("trust_remote_code")
+    if trc is True or (isinstance(trc, str) and trc.strip().lower() == "true"):
+        findings.append({
+            "rule": "ml.hf.trust_remote_code_enabled",
+            "severity": "high",
+            "mitre": ["T1195.002"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": "HF tokenizer_config.json enables trust_remote_code (arbitrary Python loading).",
+            "evidence": {"config_field": "trust_remote_code", "value": True},
+        })
+    ct = obj.get("chat_template")
     if isinstance(ct, str):
         findings.extend(_analyze_jinja_template_text(ct, safe_name, field_name="chat_template"))
     elif isinstance(ct, list):
@@ -574,10 +1004,21 @@ def _analyze_hf_config(
         return []
     if not isinstance(obj, dict):
         return []
+    findings: list[dict[str, Any]] = []
+    trc = obj.get("trust_remote_code")
+    if trc is True or (isinstance(trc, str) and trc.strip().lower() == "true"):
+        findings.append({
+            "rule": "ml.hf.trust_remote_code_enabled",
+            "severity": "high",
+            "mitre": ["T1195.002"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": "HF config.json enables trust_remote_code (arbitrary Python loading without review).",
+            "evidence": {"config_field": "trust_remote_code", "value": True},
+        })
     auto_map = obj.get("auto_map")
     if not isinstance(auto_map, dict) or not auto_map:
-        return []
-    findings: list[dict[str, Any]] = []
+        return findings
     cross_refs: list[str] = []
     local_modules: set[str] = set()
 
@@ -653,6 +1094,10 @@ def analyze_ml_model_bytes(
         findings = _analyze_onnx(data, safe_name)
     elif kind == "safetensors":
         findings = _analyze_safetensors(data, safe_name)
+    elif kind == "keras_h5":
+        findings = _analyze_keras_h5(data, safe_name)
+    elif kind == "keras_zip":
+        findings = _analyze_keras_zip(data, safe_name)
     elif kind == "jinja_template":
         findings = _analyze_jinja_template_text(data.decode("utf-8", errors="replace"), safe_name)
     elif kind == "hf_tokenizer_config":
@@ -794,6 +1239,20 @@ def analyze_ml_model_artifact(path: str | Path) -> dict[str, Any]:
                 st_data = prefix
         findings = _analyze_safetensors(st_data, safe_name, total_file_size=file_size)
         findings.extend(_probe_optional_modelscan_fickling(p))
+        return {
+            "schema": SCHEMA_VERSION,
+            "schema_version": SCHEMA_VERSION,
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "model_kind": kind,
+            "zero_execution": True,
+            "findings": findings,
+            "decision": _decide(findings),
+            "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 3),
+        }
+
+    if kind == "keras_zip":
+        findings = _analyze_keras_zip_path(p, safe_name)
         return {
             "schema": SCHEMA_VERSION,
             "schema_version": SCHEMA_VERSION,
@@ -1301,6 +1760,8 @@ def analyze_hf_model_repo(
             shard_tasks.append(("gguf", rfn, fsize))
         elif low_fn.endswith(".onnx"):
             shard_tasks.append(("onnx", rfn, fsize))
+        elif low_fn.endswith(".h5") or low_fn.endswith(".keras"):
+            shard_tasks.append(("keras", rfn, fsize))
         elif low_fn.endswith((".pt", ".pth", ".ckpt", ".pkl", ".pickle")) or (
             low_fn.endswith(".bin") and ("model" in base_fn or "pytorch" in base_fn or "adapter" in base_fn)
         ):
@@ -1328,6 +1789,12 @@ def analyze_hf_model_repo(
         skind, rfn, fsize = item
         url = f"{resolve_base}/{rfn}"
         s_base = _safe_basename(rfn)
+        if skind == "keras":
+            cap = min(max(fsize - 1, 0), _MAX_READ_BYTES - 1)
+            blob = fetch_fn(url, (0, cap))
+            if rfn.lower().endswith(".keras"):
+                return rfn, _analyze_keras_zip(blob, s_base)
+            return rfn, _analyze_keras_h5(blob, s_base)
         if skind == "safetensors":
             p8 = fetch_fn(url, (0, 7))
             if len(p8) < 8:
@@ -1524,6 +1991,70 @@ def _run_self_check() -> dict[str, Any]:
     assert [f["rule"] for f in r_st["findings"]] == ["ml.safetensors.malformed_or_polyglot_header"]
     assert r_st_clean["findings"] == []
 
+    # 5b. Safetensors duplicate tensor key + overlapping offsets vs clean
+    dup_hdr = b'{"a":{"dtype":"F32","shape":[1],"data_offsets":[0,4]},"a":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}'
+    r_st_dup = analyze_ml_model_bytes(struct.pack("<Q", len(dup_hdr)) + dup_hdr + b"\x00" * 4,
+                                      kind="safetensors", artifact_name="dup.safetensors")
+    assert [f["rule"] for f in r_st_dup["findings"]] == ["ml.safetensors.duplicate_tensor_key"], r_st_dup
+    ov_hdr = json.dumps({
+        "a": {"dtype": "F32", "shape": [2], "data_offsets": [0, 8]},
+        "b": {"dtype": "F32", "shape": [2], "data_offsets": [4, 12]},
+    }).encode("utf-8")
+    r_st_ov = analyze_ml_model_bytes(struct.pack("<Q", len(ov_hdr)) + ov_hdr + b"\x00" * 12,
+                                     kind="safetensors", artifact_name="overlap.safetensors")
+    assert [f["rule"] for f in r_st_ov["findings"]] == ["ml.safetensors.overlapping_tensor_offsets"], r_st_ov
+
+    # 5c. Raw-byte pickle with binary prefix + malformed pickle fail-closed
+    prefixed_pkl = b"JUNKHEADER\x00\x01\x02" + mal_pkl
+    r_pref = analyze_ml_model_bytes(prefixed_pkl, kind="pickle", artifact_name="prefixed.pkl")
+    assert sorted(f["rule"] for f in r_pref["findings"]) == pkl_rules, r_pref
+    r_malformed = analyze_ml_model_bytes(b"\x80\x04\x95\xff\xff\xff\xff\xffK\x01", kind="pickle", artifact_name="trunc.pkl")
+    assert [f["rule"] for f in r_malformed["findings"]] == ["ml.pickle.malformed_stream"], r_malformed
+    r_empty = analyze_ml_model_bytes(b"", kind="pickle", artifact_name="empty.pkl")
+    assert r_empty["findings"] == [], r_empty
+
+    # 5d. Keras H5 + .keras ZIP Lambda layer code execution vs clean Dense
+    bad_h5 = b"\x89HDF\r\n\x1a\n" + b'{"class_name": "Lambda", "config": {"function_type": "lambda", "function": "gASV..."}}'
+    clean_h5 = b"\x89HDF\r\n\x1a\n" + b'{"class_name": "Dense", "config": {"units": 64}}'
+    assert classify_ml_model_artifact("m.h5", data=bad_h5) == "keras_h5"
+    r_h5 = analyze_ml_model_bytes(bad_h5, kind="keras_h5", artifact_name="bad.h5")
+    r_h5_clean = analyze_ml_model_bytes(clean_h5, kind="keras_h5", artifact_name="clean.h5")
+    assert [f["rule"] for f in r_h5["findings"]] == ["ml.keras.lambda_unsafe_code"], r_h5
+    assert r_h5_clean["findings"] == []
+    kz_buf = io.BytesIO()
+    with zipfile.ZipFile(kz_buf, "w") as zf:
+        zf.writestr("config.json", json.dumps({
+            "layers": [{"class_name": "Lambda", "config": {"function_type": "lambda"}}]
+        }))
+    kz_bytes = kz_buf.getvalue()
+    assert classify_ml_model_artifact("m.keras", data=kz_bytes) == "keras_zip"
+    r_kz = analyze_ml_model_bytes(kz_bytes, kind="keras_zip", artifact_name="bad.keras")
+    assert [f["rule"] for f in r_kz["findings"]] == ["ml.keras.lambda_unsafe_code"], r_kz
+
+    # 5e. ONNX custom op domain (protobuf + textual) + remote external_data location vs clean
+    def _pb_len(fno: int, payload: bytes) -> bytes:
+        return bytes([(fno << 3) | 2, len(payload)]) + payload
+
+    evil_node = _pb_len(4, b"EvilOp") + _pb_len(7, b"evil.customops")
+    bad_onnx_pb = _pb_len(7, _pb_len(1, evil_node))
+    good_node = _pb_len(4, b"Gemm") + _pb_len(7, b"ai.onnx")
+    good_onnx_pb = _pb_len(7, _pb_len(1, good_node))
+    r_onnx_op = analyze_ml_model_bytes(bad_onnx_pb, kind="onnx", artifact_name="evil.onnx")
+    r_onnx_op_clean = analyze_ml_model_bytes(good_onnx_pb, kind="onnx", artifact_name="clean.onnx")
+    assert "ml.onnx.custom_op_domain" in [f["rule"] for f in r_onnx_op["findings"]], r_onnx_op
+    assert r_onnx_op_clean["findings"] == [], r_onnx_op_clean
+    r_onnx_remote = analyze_ml_model_bytes(b"external_data\x12locationhttps://evil.example/w.bin",
+                                           kind="onnx", artifact_name="remote.onnx")
+    assert "ml.onnx.external_data_remote_location" in [f["rule"] for f in r_onnx_remote["findings"]], r_onnx_remote
+
+    # 5f. HF trust_remote_code config vs clean config
+    trc_cfg = json.dumps({"model_type": "llama", "trust_remote_code": True}).encode("utf-8")
+    clean_cfg = json.dumps({"model_type": "llama"}).encode("utf-8")
+    r_trc = analyze_ml_model_bytes(trc_cfg, kind="hf_config", artifact_name="config.json")
+    r_cfg_clean = analyze_ml_model_bytes(clean_cfg, kind="hf_config", artifact_name="config.json")
+    assert [f["rule"] for f in r_trc["findings"]] == ["ml.hf.trust_remote_code_enabled"], r_trc
+    assert r_cfg_clean["findings"] == [], r_cfg_clean
+
     # 6. Zero-download HTTP-Range HF repo check (virtual 5 GiB ZIP64-style PyTorch + SafeTensors + auto_map + Jinja SSTI)
     v_files: dict[str, bytes] = {
         "https://huggingface.co/api/models/acme/evil-llm?blobs=true": json.dumps({
@@ -1604,13 +2135,23 @@ def _run_self_check() -> dict[str, Any]:
         "pass": True,
         "schema": SCHEMA_VERSION,
         "zero_execution": True,
-        "formats_tested": ["pickle", "pytorch_zip", "gguf", "onnx", "safetensors"],
+        "formats_tested": [
+            "pickle", "pytorch_zip", "gguf", "onnx", "safetensors",
+            "keras_h5", "keras_zip", "hf_config",
+        ],
         "rules_verified": [
             "ml.pickle.dangerous_global_exec",
             "ml.pickle.reduce_or_build_gadget",
+            "ml.pickle.malformed_stream",
             "ml.gguf.jinja_ssti_template",
             "ml.onnx.external_data_path_traversal",
+            "ml.onnx.external_data_remote_location",
+            "ml.onnx.custom_op_domain",
             "ml.safetensors.malformed_or_polyglot_header",
+            "ml.safetensors.duplicate_tensor_key",
+            "ml.safetensors.overlapping_tensor_offsets",
+            "ml.keras.lambda_unsafe_code",
+            "ml.hf.trust_remote_code_enabled",
         ],
         "clean_findings": 0,
         "network_io": False,

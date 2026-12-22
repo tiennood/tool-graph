@@ -140,9 +140,106 @@ def serve_mcp() -> None:
 # --------------------------------------------------------------------------- #
 
 
+_COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("scan & triage", (
+        "scan", "scan-batch", "stream", "scan-dir", "auto-deep", "gen-poc",
+        "unpack-deep", "unpack-ram", "decl-scan", "resolve-ref", "forensic-scan",
+        "apk-core", "apk-arm64", "apk-jni", "apk-cert-c2", "apk-sast", "apkid-scan",
+        "magika-verify", "sbom-scan", "oci-scan", "pkg-scan", "sast-scan",
+        "secret-scan", "cfg-scan", "cfg-fingerprint", "wasm-scan", "fw-scan",
+        "doc-deep", "email-scan", "evm-scan", "iac-scan", "ml-scan",
+        "web-scan", "net-recon", "pcv-prove", "evasion-audit", "diff-binary",
+        "diff", "explain", "explain-deep", "deep-pack", "campaign-correlate",
+        "frida-probe", "deobf-unicorn", "kernel-pcap", "vm-devirt", "concolic-c2",
+    )),
+    ("graph & planning", (
+        "graph", "export-dag", "pareto", "threat-graph", "steiner-plan",
+        "critical-path", "dag-mincut", "dag-dominators", "dag-centrality",
+        "dag-articulation", "dag-spectral",
+    )),
+    ("daemon & integrations", (
+        "daemon start|stop|status", "watch", "mcp-stdio", "mcp-install",
+        "generate-k8s-manifests", "schedule-triage", "k8s-admission", "pr-comment",
+        "setup-tools", "setup-vendor", "plugin-init", "plugin-validate",
+        "openapi", "generate-sdk", "index-add", "index-query",
+    )),
+    ("policy", (
+        "policy-check", "policy-audit", "policy-equiv", "policy-minimize",
+        "synth-policy", "compile-rego", "compile-cedar", "compile-cel",
+        "compile-policy-all", "rule-coverage",
+    )),
+    ("evidence & exports", (
+        "export-all", "stix-export", "spdx-export", "csaf-export", "ocsf-export",
+        "bundle", "verify-bundle", "keygen", "sign-bundle", "verify-signed-bundle",
+        "intoto-statement", "certify-verdict", "synth-yara", "synth-sigma",
+        "shapley-verdict", "banzhaf-verdict", "owen-verdict", "deegan-packel",
+        "coalition-core", "oci-bundle", "otel-export", "sarif-diff", "audit-pack",
+        "slsa-provenance", "quorum-sign", "quorum-verify", "tlog-append",
+        "tlog-verify", "tlog-consistency", "tlog-checkpoint", "repro-manifest",
+        "corpus-diff",
+    )),
+    ("audit & gates", (
+        "bench-gate", "verify-formal", "health-audit", "drift-check",
+        "recalibrate-drifted",
+    )),
+)
+
+
+def _cli_version() -> str:
+    """Version string from installed metadata, else the source pyproject."""
+    try:
+        from importlib.metadata import PackageNotFoundError, version  # noqa: PLC0415
+
+        try:
+            return f"tool-graph {version('toolgraph-sec')}"
+        except PackageNotFoundError:
+            pass
+    except Exception:  # noqa: BLE001 -- metadata is best-effort
+        pass
+    try:
+        import re  # noqa: PLC0415
+
+        text = Path(__file__).with_name("pyproject.toml").read_text(encoding="utf-8")
+        match = re.search(r'(?m)^version\s*=\s*"([^"]+)"', text)
+        if match:
+            return f"tool-graph {match.group(1)}"
+    except OSError:
+        pass
+    return "tool-graph"
+
+
+def _usage_text() -> str:
+    lines = [
+        "usage: tool-graph <command> [args...]",
+        "",
+        "Exit codes: 0 allow | 1 warn | 2 block | 3 inconclusive | 64 usage error",
+        "Run `tool-graph <command> --help` for per-command options where supported.",
+        "",
+    ]
+    for title, commands in _COMMAND_GROUPS:
+        lines.append(f"{title}:")
+        lines.append("  " + ", ".join(commands))
+        lines.append("")
+    lines.extend([
+        "global:",
+        "  --help, -h, help        show this help",
+        "  --version, -V, version  show package version",
+        "  --mcp                   minimal MCP stdio server (scan tool)",
+    ])
+    return "\n".join(lines) + "\n"
+
+
 def main(argv: list[str] | None = None) -> int:
     _silence_libraries()
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] in ("--help", "-h", "help"):
+        sys.stdout.write(_usage_text())
+        sys.stdout.flush()
+        return 0
+    if args and args[0] in ("--version", "-V", "version"):
+        sys.stdout.write(_cli_version() + "\n")
+        sys.stdout.flush()
+        return 0
     if "--mcp" in args:
         serve_mcp()
         return 0

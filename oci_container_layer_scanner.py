@@ -56,6 +56,132 @@ _SHELL_PIPE_RE = re.compile(
     re.IGNORECASE,
 )
 _TMP_EXEC_PREFIXES = ("tmp/", "var/tmp/", "dev/shm/")
+_CRON_EXACT = frozenset({"etc/crontab"})
+_CRON_PREFIXES = (
+    "etc/cron.d/",
+    "etc/cron.hourly/",
+    "etc/cron.daily/",
+    "etc/cron.weekly/",
+    "etc/cron.monthly/",
+    "var/spool/cron/",
+)
+_SSH_KEY_BASENAMES = frozenset({
+    "authorized_keys", "authorized_keys2", "id_rsa", "id_rsa.pub", "id_ed25519",
+    "id_ed25519.pub", "id_ecdsa", "id_dsa",
+})
+_SYSTEMD_PREFIXES = (
+    "etc/systemd/",
+    "lib/systemd/",
+    "usr/lib/systemd/",
+    "usr/local/lib/systemd/",
+    "run/systemd/system/",
+)
+_INIT_EXACT = frozenset({"etc/inittab", "etc/rc.local"})
+_INIT_PREFIXES = (
+    "etc/init.d/",
+    "etc/rc0.d/", "etc/rc1.d/", "etc/rc2.d/", "etc/rc3.d/",
+    "etc/rc4.d/", "etc/rc5.d/", "etc/rc6.d/", "etc/rcs.d/",
+    "etc/profile.d/",
+    "etc/update-motd.d/",
+)
+_MEMBER_EXEC_EXTS = frozenset({
+    ".sh", ".bash", ".zsh", ".ksh", ".ps1", ".psm1", ".bat", ".cmd", ".vbs", ".vbe",
+    ".js", ".mjs", ".cjs", ".py", ".pl", ".rb", ".php", ".hta", ".service", ".timer",
+})
+_MEMBER_REMOTE_RE = re.compile(
+    r"(?:(?:curl|wget|fetch)\b[^\n|]{0,160}\|\s*(?:sh|bash|ash|dash|zsh)\b"
+    r"|base64\s+-d[^\n|]{0,120}\|\s*(?:sh|bash)\b"
+    r"|/dev/tcp/"
+    r"|\b(?:nc|ncat)\b[^\n]{0,60}\s-e\s"
+    r"|bash\s+-i\s+>&"
+    r"|powershell[^\n]{0,100}-(?:enc|encodedcommand)\b"
+    r"|\b(?:execSync|spawnSync)\s*\("
+    r"|\bchild_process\b)",
+    re.IGNORECASE,
+)
+_PERSIST_EXEC_RE = re.compile(
+    r"(?:@reboot"
+    r"|\bExecStart(?:Pre|Post)?\s*=[^\n]*(?:/tmp/|/dev/shm/|curl|wget|/bin/sh\s+-c|bash\s+-c|python|perl|base64|nc\s)"
+    r"|(?:/tmp/|/dev/shm/|base64\s+-d|chmod\s+\+x|python[23]?\s+-c|perl\s+-e|sh\s+-c)[^\n]{0,160})",
+    re.IGNORECASE,
+)
+
+
+def _sensitive_member_role(norm_path: str) -> str:
+    p = norm_path.lower()
+    if not p:
+        return ""
+    if p in _CRON_EXACT or p.startswith(_CRON_PREFIXES):
+        return "cron"
+    base = p.rsplit("/", 1)[-1]
+    if base in _SSH_KEY_BASENAMES or (p.startswith(".ssh/") or "/.ssh/" in f"/{p}"):
+        return "ssh_key"
+    if p in _INIT_EXACT or p.startswith(_INIT_PREFIXES):
+        return "init"
+    if p.startswith(_SYSTEMD_PREFIXES) and base.endswith((".service", ".timer", ".socket", ".path", ".target", ".mount")):
+        return "systemd"
+    return ""
+
+
+def _unsafe_member_path(name: str) -> bool:
+    norm = (name or "").replace("\\", "/")
+    if not norm or "\x00" in norm or norm.startswith("/") or re.match(r"^[A-Za-z]:", norm):
+        return True
+    return ".." in norm.split("/")
+
+
+_SENSITIVE_TARGET_RE = re.compile(
+    r"(?:^|/)(?:etc/(?:passwd|shadow|sudoers|crontab|ld\.so\.preload)|etc/ssh/|root/\.ssh/|"
+    r"authorized_keys2?|id_(?:rsa|ed25519|ecdsa|dsa)|proc/self/|dev/shm/)",
+    re.IGNORECASE,
+)
+
+
+def _symlink_escapes(member_name: str, link_target: str) -> bool:
+    target = (link_target or "").replace("\\", "/").strip()
+    if not target or target.startswith("/") or re.match(r"^[A-Za-z]:", target):
+        return True
+    if _SENSITIVE_TARGET_RE.search(target):
+        return True
+    parent = posixpath.dirname(_normalize_layer_path(member_name))
+    resolved = posixpath.normpath(posixpath.join(parent, target)) if parent else posixpath.normpath(target)
+    return (
+        resolved == ".."
+        or resolved.startswith("../")
+        or resolved.startswith("/")
+        or _SENSITIVE_TARGET_RE.search(resolved) is not None
+        or _sensitive_member_role(resolved) != ""
+    )
+
+
+def _deep_member_reasons(norm_path: str, mode: int, blob: bytes) -> dict[str, str]:
+    role = _sensitive_member_role(norm_path)
+    text = blob.decode("utf-8", "ignore") if blob else ""
+    ext = posixpath.splitext(norm_path.lower())[1]
+    is_script = ext in _MEMBER_EXEC_EXTS or text.startswith("#!")
+    remote = bool(text and (is_script or role) and _MEMBER_REMOTE_RE.search(text))
+    if ext in (".js", ".mjs", ".cjs") and text and _MEMBER_REMOTE_RE.search(text):
+        remote = True
+    persist = bool(text and role in ("cron", "systemd", "init") and (remote or _PERSIST_EXEC_RE.search(text)))
+    reasons: dict[str, str] = {}
+    # Path alone is not persistence: distro archives ship benign cron/systemd
+    # units. Only flag them when the member content does something suspicious.
+    if role == "ssh_key":
+        reasons[role] = norm_path[:140]
+    elif persist:
+        reasons["persist"] = norm_path[:140]
+    if mode & 0o6000:
+        reasons["suid"] = f"{norm_path[:120]}:suid"
+    if remote:
+        reasons["remote"] = norm_path[:140]
+    return reasons
+
+
+def _add_deep_reason(acc: dict[str, list[str]], reasons: dict[str, str]) -> None:
+    for key, val in reasons.items():
+        bucket = acc.setdefault(key, [])
+        if val not in bucket and len(bucket) < 64:
+            bucket.append(val)
 
 
 def _safe_basename(raw: str | Path) -> str:
@@ -100,6 +226,143 @@ def _read_bounded_member(tf: tarfile.TarFile, member: tarfile.TarInfo, limit: in
         return fh.read(limit + 1)[:limit]
     finally:
         fh.close()
+
+
+def _scan_tar_members_deep(
+    tf: tarfile.TarFile,
+    *,
+    max_members: int = _DEFAULT_MAX_MEMBERS_PER_LAYER,
+    max_read_bytes: int = 16 * 1024 * 1024,
+) -> tuple[dict[str, list[str]], list[str], list[str]]:
+    """Walk tar members with hard caps; return (reasons_acc, unsafe_paths, unsafe_symlinks)."""
+    acc: dict[str, list[str]] = {}
+    unsafe_paths: list[str] = []
+    unsafe_symlinks: list[str] = []
+    total_read = 0
+    inspected = 0
+    try:
+        members = tf.getmembers()
+    except (tarfile.TarError, OSError, EOFError):
+        return acc, unsafe_paths, unsafe_symlinks
+    for m in members[:max_members]:
+        name = (m.name or "").replace("\\", "/")
+        if m.issym() or m.islnk():
+            detail = f"{_safe_basename(name)} -> {_safe_basename(m.linkname)}"
+            if _unsafe_member_path(name) or _symlink_escapes(name, m.linkname):
+                unsafe_symlinks.append(detail[:160])
+                unsafe_paths.append(name[:160])
+                _add_deep_reason(acc, {"symlink": detail[:160]})
+            continue
+        if not m.isfile():
+            continue
+        if _unsafe_member_path(name):
+            unsafe_paths.append(name[:160])
+            continue
+        norm = _normalize_layer_path(name)
+        if not norm:
+            continue
+        role = _sensitive_member_role(norm)
+        ext = posixpath.splitext(norm.lower())[1]
+        mode = int(m.mode or 0)
+        blob = b""
+        if m.size > 0 and total_read < max_read_bytes and inspected < max_members:
+            want = min(262144, max_read_bytes - total_read)
+            blob = _read_member_head(tf, m, want)
+            total_read += len(blob)
+            inspected += 1
+        reasons = _deep_member_reasons(norm, mode, blob)
+        _add_deep_reason(acc, reasons)
+        if not blob and (role or ext in _MEMBER_EXEC_EXTS) and m.size > 0:
+            # Oversize sensitive/script member still counts as risky by path/role.
+            _add_deep_reason(acc, {role or "script": norm[:140]})
+    return acc, unsafe_paths, unsafe_symlinks
+
+
+def _emit_tar_deep_findings(
+    acc: dict[str, list[str]],
+    unsafe_paths: list[str],
+    unsafe_symlinks: list[str],
+    findings: list[dict[str, Any]],
+    *,
+    prefix: str,
+) -> None:
+    if prefix == "container.tar":
+        if unsafe_paths:
+            findings.append({
+                "rule": "container.archive.path_traversal",
+                "severity": "high",
+                "message": f"Archive contains {len(unsafe_paths)} traversal/symlink-escape member(s)",
+                "evidence": {"count": len(unsafe_paths), "samples": sorted(set(unsafe_paths))[:8]},
+            })
+        if unsafe_symlinks:
+            findings.append({
+                "rule": "container.archive.symlink_escape",
+                "severity": "high",
+                "message": f"Archive contains {len(unsafe_symlinks)} unsafe symlink(s)",
+                "evidence": {"links": sorted(set(unsafe_symlinks))[:8]},
+            })
+        cron = sorted(set(acc.get("cron", []) + acc.get("persist", [])))
+        if cron:
+            findings.append({
+                "rule": "container.tar.cron_persistence",
+                "severity": "high",
+                "message": f"Archive plants cron/persistence member(s): {', '.join(cron[:4])}",
+                "evidence": {"members": cron[:8]},
+            })
+        remote = sorted(set(acc.get("remote", [])))
+        if remote:
+            findings.append({
+                "rule": "container.tar.remote_exec",
+                "severity": "high",
+                "message": f"Archive member(s) execute remote/obfuscated shell payload: {', '.join(remote[:4])}",
+                "evidence": {"members": remote[:8]},
+            })
+        malicious = sorted(set(
+            acc.get("cron", []) + acc.get("persist", []) + acc.get("remote", [])
+            + acc.get("ssh_key", []) + acc.get("suid", []) + acc.get("init", [])
+            + acc.get("systemd", []) + acc.get("symlink", [])
+        ))
+        if malicious:
+            findings.append({
+                "rule": "container.tar.malicious_member",
+                "severity": "high",
+                "message": f"Archive contains {len(malicious)} malicious member(s)",
+                "evidence": {"members": malicious[:12]},
+            })
+        return
+
+    # Generic tar members embedded inside a Docker/OCI layer or layer-list scan.
+    if unsafe_symlinks:
+        findings.append({
+            "rule": "container.archive.symlink_escape",
+            "severity": "high",
+            "message": f"Layer archive contains {len(unsafe_symlinks)} unsafe symlink(s)",
+            "evidence": {"links": sorted(set(unsafe_symlinks))[:8]},
+        })
+    cron = sorted(set(acc.get("cron", []) + acc.get("persist", [])))
+    if cron:
+        findings.append({
+            "rule": "oci.layer.cron_persistence",
+            "severity": "high",
+            "message": f"Container layer plants cron/persistence member(s): {', '.join(cron[:4])}",
+            "evidence": {"members": cron[:8]},
+        })
+    remote = sorted(set(acc.get("remote", [])))
+    if remote:
+        findings.append({
+            "rule": "oci.layer.remote_exec",
+            "severity": "high",
+            "message": f"Container layer member(s) execute remote/obfuscated shell payload: {', '.join(remote[:4])}",
+            "evidence": {"members": remote[:8]},
+        })
+    ssh_members = sorted(set(acc.get("ssh_key", [])))
+    if ssh_members:
+        findings.append({
+            "rule": "oci.layer.ssh_key_install",
+            "severity": "high",
+            "message": f"Container layer installs SSH key material: {', '.join(ssh_members[:4])}",
+            "evidence": {"members": ssh_members[:8]},
+        })
 
 
 def _open_layer_tar(raw_bytes: bytes) -> tarfile.TarFile | None:
@@ -292,6 +555,14 @@ def scan_oci_container(
     active_suid: dict[str, int] = {}
     active_tmp_elf: set[str] = set()
 
+    layer_deep_acc: dict[str, list[str]] = {}
+    layer_unsafe_paths: list[str] = []
+    layer_unsafe_symlinks: list[str] = []
+    raw_deep_acc: dict[str, list[str]] = {}
+    raw_unsafe_paths: list[str] = []
+    raw_unsafe_symlinks: list[str] = []
+    layer_text_read = 0
+
     with tarfile.open(target, mode="r:*") as outer_tf:
         layout, cfg_dict, layers, outer_traversals = _extract_layout_and_layers(
             outer_tf,
@@ -299,6 +570,8 @@ def scan_oci_container(
             max_layers=max_layers,
         )
         traversal_paths.extend(outer_traversals)
+        if layout == "raw_tar":
+            raw_deep_acc, raw_unsafe_paths, raw_unsafe_symlinks = _scan_tar_members_deep(outer_tf)
 
     config_summary = _inspect_config(cfg_dict, findings) if cfg_dict else {
         "user": "",
@@ -350,6 +623,14 @@ def scan_oci_container(
                     active_tmp_elf.discard(victim)
                     continue
 
+                if m.issym() or m.islnk():
+                    if _unsafe_member_path(m.name) or _symlink_escapes(m.name, m.linkname):
+                        detail = f"{_safe_basename(m.name)} -> {_safe_basename(m.linkname)}"
+                        layer_unsafe_symlinks.append(detail[:160])
+                        layer_unsafe_paths.append(m.name[:160])
+                        _add_deep_reason(layer_deep_acc, {"symlink": detail[:160]})
+                    continue
+
                 if not m.isfile():
                     continue
 
@@ -364,6 +645,18 @@ def scan_oci_container(
                         active_tmp_elf.add(norm)
                     else:
                         active_tmp_elf.discard(norm)
+
+                role = _sensitive_member_role(norm)
+                ext = posixpath.splitext(norm.lower())[1]
+                deep_blob = b""
+                if (
+                    (role or ext in _MEMBER_EXEC_EXTS or m.size <= 65536)
+                    and m.size > 0
+                    and layer_text_read < 16 * 1024 * 1024
+                ):
+                    deep_blob = _read_member_head(ltf, m, min(262144, 16 * 1024 * 1024 - layer_text_read))
+                    layer_text_read += len(deep_blob)
+                _add_deep_reason(layer_deep_acc, _deep_member_reasons(norm, int(m.mode or 0), deep_blob))
         finally:
             ltf.close()
 
@@ -396,6 +689,15 @@ def scan_oci_container(
                 "files": sorted(active_tmp_elf)[:12],
             },
         })
+
+    if layout == "raw_tar":
+        _emit_tar_deep_findings(
+            raw_deep_acc, raw_unsafe_paths, raw_unsafe_symlinks, findings, prefix="container.tar"
+        )
+    else:
+        _emit_tar_deep_findings(
+            layer_deep_acc, layer_unsafe_paths, layer_unsafe_symlinks, findings, prefix="oci.layer"
+        )
 
     return {
         "schema": SCHEMA_VERSION,

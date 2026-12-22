@@ -69,7 +69,19 @@ _EML_CONFIRM_HEADERS = (
 )
 
 _RTF_OBJDATA_RE = re.compile(rb"\\objdata\b", re.IGNORECASE)
-_RTF_ACTIVE_RE = re.compile(rb"\\(?:objocx|objupdate|objautlink|objlink|objhtml)\b", re.IGNORECASE)
+_RTF_ACTIVE_RE = re.compile(
+    rb"\\(?:objocx|objupdate|objautlink|objlink|objhtml|objemb|objw|objpack)\b",
+    re.IGNORECASE,
+)
+_RTF_OBJCLASS_RE = re.compile(
+    rb"\\objclass\s+([A-Za-z0-9_.\- ]{1,80}?)(?=[\\{}\r\n]|$)",
+    re.IGNORECASE,
+)
+_RTF_DANGEROUS_CLASS_RE = re.compile(
+    rb"(?:ole2link|package|equation\.3|scriptlet|shell\.application|wscript\.shell"
+    rb"|mshtml|actxobject|comobj|mscomctl)",
+    re.IGNORECASE,
+)
 _RTF_EVASION_BIN_RE = re.compile(rb"\\bin(?:-\d+|\d{7,})\b", re.IGNORECASE)
 _RTF_EQUATION_RE = re.compile(
     rb"(?:02ce020000000000c000000000000046|0002ce02-0000-0000-c000-000000000046"
@@ -87,10 +99,20 @@ _SHELL_BYTES_RE = re.compile(
 )
 
 _DANGEROUS_ATT_EXTS = frozenset({
-    ".exe", ".dll", ".scr", ".pif", ".com", ".bat", ".cmd", ".ps1", ".vbs", ".vbe",
-    ".js", ".jse", ".wsf", ".wsh", ".hta", ".msi", ".msp", ".lnk", ".iso", ".img",
-    ".vhd", ".vhdx", ".chm", ".jar", ".cab", ".one", ".docm", ".xlsm", ".pptm",
+    ".exe", ".dll", ".scr", ".pif", ".com", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe",
+    ".vb", ".vba", ".js", ".jse", ".wsf", ".wsh", ".hta", ".htm", ".html", ".msi", ".msp",
+    ".lnk", ".url", ".scf", ".reg", ".iso", ".img", ".vhd", ".vhdx", ".chm", ".jar", ".cab",
+    ".one", ".xll", ".docm", ".xlsm", ".pptm", ".dotm", ".xltm", ".potm",
 })
+_OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+_VBA_STREAM_HINTS = (
+    b"vbaProject.bin",
+    b"_VBA_PROJECT",
+    b"Macros/",
+    b"Macros\\",
+    b"V\x00B\x00A\x00",
+    b"M\x00a\x00c\x00r\x00o\x00s\x00",
+)
 _DECOY_DOC_EXTS = frozenset({
     ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".jpg", ".jpeg", ".png", ".gif", ".csv",
 })
@@ -195,6 +217,16 @@ def _audit_rtf_bytes(raw: bytes) -> list[Finding]:
     # 3. Active / auto-updating objects (\objocx, \objupdate, \objautlink, external links)
     active_tags = sorted({m.group(0).decode("latin-1", "replace").lower() for m in _RTF_ACTIVE_RE.finditer(raw)})
     ext_links = sorted({m.group(0).decode("latin-1", "replace")[:120] for m in _RTF_EXT_LINK_RE.finditer(raw)})
+    obj_classes = sorted({
+        m.group(1).decode("latin-1", "replace").strip()
+        for m in _RTF_OBJCLASS_RE.finditer(raw)
+        if m.group(1).strip()
+    })
+    dangerous_classes = sorted(
+        {c for c in obj_classes if _RTF_DANGEROUS_CLASS_RE.search(c.encode("latin-1", "replace"))}
+    )
+    if dangerous_classes:
+        active_tags = sorted(set(active_tags) | {f"objclass:{c.lower()}" for c in dangerous_classes})
     if active_tags or ext_links or (objdata_matches > 0 and not (embedded_pe or embedded_ole or embedded_shell)):
         sev = "high" if (active_tags or ext_links) else "medium"
         findings.append(Finding(
@@ -204,8 +236,17 @@ def _audit_rtf_bytes(raw: bytes) -> list[Finding]:
             evidence={
                 "active_controls": active_tags,
                 "external_links": ext_links[:6],
+                "object_classes": obj_classes[:8],
                 "objdata_count": objdata_matches,
             },
+        ))
+
+    if dangerous_classes:
+        findings.append(Finding(
+            rule="rtf.dangerous_object_class",
+            severity="high",
+            message="RTF \\objclass names an active/dangerous OLE object class",
+            evidence={"object_classes": dangerous_classes[:8]},
         ))
 
     # 4. Evasion tricks (malformed {\rt without f, negative/huge \bin)
@@ -297,18 +338,31 @@ def _audit_eml_bytes(raw: bytes) -> list[Finding]:
 
             payload = part.get_payload(decode=True) or b""
             magic_spoof = ""
+            macro_payload = ""
             if len(payload) >= 64 and models.has_embedded_pe(payload[:4096]) and ext not in (".exe", ".dll", ".scr"):
                 magic_spoof = "embedded_pe"
             elif payload.startswith(_LNK_MAGIC) and ext != ".lnk":
                 magic_spoof = "embedded_lnk"
+            if payload.startswith(_OLE_MAGIC):
+                if ext not in (".doc", ".xls", ".ppt", ".dot", ".xlt", ".pot", ".msi", ".msp"):
+                    magic_spoof = magic_spoof or "embedded_ole2"
+                if any(hint in payload[:524288] for hint in _VBA_STREAM_HINTS):
+                    macro_payload = "ole2_vba"
+            elif (
+                payload.startswith(b"PK\x03\x04")
+                and ext not in (".docm", ".xlsm", ".pptm", ".dotm", ".xltm", ".potm")
+                and any(hint in payload[:524288] for hint in _VBA_STREAM_HINTS)
+            ):
+                macro_payload = "ooxml_vba"
 
-            if is_dangerous_ext or is_double_ext or magic_spoof:
+            if is_dangerous_ext or is_double_ext or magic_spoof or macro_payload:
                 dangerous_atts.append({
                     "filename": fname[:160],
                     "content_type": ctype,
                     "size": len(payload),
                     "double_extension": is_double_ext,
                     "magic_spoof": magic_spoof,
+                    "macro_payload": macro_payload,
                 })
         elif ctype in ("text/plain", "text/html"):
             payload = part.get_payload(decode=True) or b""
@@ -318,11 +372,21 @@ def _audit_eml_bytes(raw: bytes) -> list[Finding]:
                     suspicious_links.add(m.group(0).rstrip("'\"> "))
 
     if dangerous_atts:
+        has_macro = any(a.get("macro_payload") for a in dangerous_atts)
+        has_spoof = any(a.get("magic_spoof") for a in dangerous_atts)
         findings.append(Finding(
             rule="eml.dangerous_attachment",
             severity="high",
-            message=f"EML contains {len(dangerous_atts)} dangerous or spoofed MIME attachment(s)",
-            evidence={"count": len(dangerous_atts), "attachments": dangerous_atts[:10]},
+            message=(
+                f"EML contains {len(dangerous_atts)} dangerous or spoofed MIME attachment(s)"
+                + (" with embedded VBA macro payload" if has_macro else "")
+            ),
+            evidence={
+                "count": len(dangerous_atts),
+                "attachments": dangerous_atts[:10],
+                "has_macro_payload": has_macro,
+                "has_magic_spoof": has_spoof,
+            },
         ))
 
     if suspicious_links:

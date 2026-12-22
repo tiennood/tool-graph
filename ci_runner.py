@@ -111,6 +111,13 @@ CI_CHECKS: list[str] = [
     "verify_proof_lab_t3_benchmark.py",
     "verify_proof_lab_upstream_stb.py",
     "verify_proof_lab_node_chain.py",
+    "verify_wheel_assets.py",
+    "verify_findings_model_bridge.py",
+    "verify_input_families.py",
+    "verify_pkg_archive_extended.py",
+    "verify_script_workspace_extended.py",
+    "verify_adversarial_edge_cases.py",
+    "verify_doc_script_web_extended.py",
 ]
 
 # Legacy / hardware-coupled verification scripts requiring local Ghidra, WSL, or workstation sample fixtures.

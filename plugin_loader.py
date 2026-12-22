@@ -18,6 +18,7 @@ import math
 import os
 import shutil
 import subprocess
+import tempfile
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
@@ -223,6 +224,7 @@ def _make_runner(spec: dict, authority: str | None = None, out_py=FindingsDoc):
 
     def runner(path: str):
         args = [part.replace("{input}", str(path)) for part in command]
+        args[0] = _resolve_command_binary(args[0])
         proc = subprocess.run(
             args,
             capture_output=True,
@@ -275,26 +277,125 @@ def _make_runner(spec: dict, authority: str | None = None, out_py=FindingsDoc):
     return runner
 
 
+def _resolve_command_binary(binary: str) -> str:
+    """Prefer the managed tool-graph binary over a pip console-script shim.
+
+    A pip-generated `floss.exe` wrapper on PATH spawns a child Python process
+    that can outlive a timeout kill and hold inherited pipes open (probe then
+    hangs past its 30s limit). The pinned binary in the managed bin dir is a
+    real executable; try that first, then PATH, then the literal path.
+    """
+    try:
+        import setup_tools  # noqa: PLC0415
+
+        installed = setup_tools.find_installed_binary(binary)
+        if installed and Path(installed).is_file():
+            return installed
+    except Exception:  # noqa: BLE001
+        pass
+    which = shutil.which(binary)
+    if which:
+        return which
+    return binary
+
+
+def _probe_cache_path() -> Path:
+    base = os.environ.get("REWB_PROBE_CACHE_DIR") or tempfile.gettempdir()
+    return Path(base) / "toolgraph_plugin_probe_cache.json"
+
+
+def _load_probe_cache() -> dict:
+    try:
+        with _probe_cache_path().open(encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def _save_probe_cache(cache: dict) -> None:
+    try:
+        path = _probe_cache_path()
+        tmp = path.with_suffix(".tmp")
+        with tmp.open("w", encoding="utf-8") as fh:
+            json.dump(cache, fh)
+        os.replace(tmp, path)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _probe_cache_key(binary: str, probe_args: list) -> str:
+    try:
+        st = Path(binary).stat()
+        sig = f"{st.st_mtime_ns}:{st.st_size}"
+    except OSError:
+        sig = "nostat"
+    return f"{binary}|{sig}|{' '.join(str(a) for a in probe_args)}"
+
+
 def _probe(spec: dict) -> tuple[bool, str]:
     command = spec.get("command") or []
     if not command:
         return False, "no command"
-    binary = command[0]
+    raw_binary = command[0]
+    binary = _resolve_command_binary(raw_binary)
     if shutil.which(binary) is None and not Path(binary).exists():
-        return False, f"{binary} not on PATH"
+        return False, f"{raw_binary} not on PATH"
     probe_args = spec.get("probe")
     if probe_args:
+        import time as _time  # noqa: PLC0415
+
+        cache = _load_probe_cache()
+        key = _probe_cache_key(binary, probe_args)
+        now = float(_time.time())
+        hit = cache.get(key)
+        if isinstance(hit, dict) and float(hit.get("expires", 0)) > now:
+            return bool(hit.get("ok")), str(hit.get("why") or "")
+        proc = None
         try:
-            done = subprocess.run(
+            # No pipes: a surviving grandchild cannot keep communicate() open.
+            proc = subprocess.Popen(
                 [binary, *probe_args],
-                capture_output=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 stdin=subprocess.DEVNULL,
-                timeout=30,
             )
-            if done.returncode != 0:
-                return False, f"probe rc={done.returncode}"
+            try:
+                rc = proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                if os.name == "nt":
+                    subprocess.run(
+                        ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=5,
+                        check=False,
+                    )
+                else:
+                    proc.kill()
+                proc.wait(timeout=5)
+                result = (False, "probe timeout")
+                cache[key] = {"ok": False, "why": result[1], "expires": now + 60}
+                _save_probe_cache(cache)
+                return result
+            if rc != 0:
+                result = (False, f"probe rc={rc}")
+                cache[key] = {"ok": False, "why": result[1], "expires": now + 60}
+                _save_probe_cache(cache)
+                return result
         except (OSError, subprocess.SubprocessError) as exc:
+            if proc is not None and proc.poll() is None:
+                proc.kill()
             return False, f"probe failed: {exc}"
+        cache[key] = {"ok": True, "why": "ok", "expires": now + 7 * 86400}
+        # Keep the cache bounded; drop expired entries on each write.
+        if len(cache) > 64:
+            cache = {
+                k: v
+                for k, v in cache.items()
+                if isinstance(v, dict) and float(v.get("expires", 0)) > now
+            }
+        _save_probe_cache(cache)
     return True, "ok"
 
 

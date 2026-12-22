@@ -29,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from collections import Counter
 from collections.abc import Mapping
 from pathlib import Path
@@ -42,6 +43,7 @@ from typed_graph import REG, Domain
 __all__ = [
     "SCHEMA_VERSION",
     "analyze_dns_records",
+    "analyze_ioc_text",
     "analyze_ip_target",
     "analyze_network_target",
     "audit_ip_domain_recon",
@@ -49,6 +51,8 @@ __all__ = [
     "discover_dnsx_binary",
     "discover_subfinder_binary",
     "discover_tlsx_binary",
+    "extract_iocs",
+    "refang_ioc_text",
     "run_dnsx_probe",
     "run_subfinder_probe",
     "run_tlsx_probe",
@@ -85,9 +89,318 @@ _DANGLING_CNAME_SUFFIXES: tuple[str, ...] = (
     ".zendesk.com",
 )
 
-_HIGH_ABUSE_TLDS = frozenset({
+_SUSPICIOUS_TLDS = frozenset({
     "tk", "ml", "ga", "cf", "gq", "top", "xyz", "icu", "buzz", "click", "onion",
+    "zip", "mov", "rest", "country", "stream", "download", "racing", "win", "bid",
+    "loan", "work", "date", "party", "trade", "review", "faith", "science",
+    "cricket", "kim", "men", "gdn", "link", "pw", "cc", "sx", "su", "ws",
 })
+_HIGH_ABUSE_TLDS = _SUSPICIOUS_TLDS
+
+_METADATA_IPS = frozenset({"169.254.169.254", "169.254.170.2", "100.100.100.200", "fd00:ec2::254"})
+_METADATA_HOSTS = frozenset({
+    "metadata.google.internal",
+    "metadata.goog",
+    "instance-data",
+    "instance-data.ec2.internal",
+})
+
+_MAX_IOC_SCAN_CHARS = 1_000_000
+_MAX_IOC_ITEMS = 256
+
+_DEFANG_HXXP_RE = re.compile(r"(?i)\bhxxps\b")
+_DEFANG_HXXP_ONLY_RE = re.compile(r"(?i)\bhxxp\b")
+_DEFANG_SCHEME_SEP_RE = re.compile(r"(?:\[|\(|\{)\s*://\s*(?:\]|\)|\})")
+_DEFANG_DOT_WORD_RE = re.compile(r"(?i)(?:\[|\(|\{)\s*dot\s*(?:\]|\)|\})")
+_DEFANG_DOT_RE = re.compile(r"(?:\[|\(|\{)\s*\.\s*(?:\]|\)|\})")
+_DEFANG_AT_RE = re.compile(r"(?:\[|\(|\{)\s*@\s*(?:\]|\)|\})")
+_DEFANG_COLON_RE = re.compile(r"(?:\[|\(|\{)\s*:\s*(?:\]|\)|\})")
+
+_IOC_URL_RE = re.compile(r"\b(?:https?|ftp)://[^\s\"'<>`\\]{1,2048}", re.IGNORECASE)
+_IOC_DOMAIN_RE = re.compile(
+    r"(?<![\w.@-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+"
+    r"(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{2,59})(?![A-Za-z0-9-])",
+    re.IGNORECASE,
+)
+_IOC_IPV4_RE = re.compile(
+    r"(?<![\w.])(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
+    r"(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}(?![\w.])"
+)
+_IOC_IPV6_RE = re.compile(
+    r"(?<![0-9A-Za-z:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?![0-9A-Za-z:])"
+)
+_IOC_FILE_LIKE_TLDS = _FILE_LIKE_EXTS | frozenset({"html", "htm", "lua", "svg", "xls"})
+
+
+def refang_ioc_text(text: str) -> str:
+    """Bounded refang of common defensive notation (`hxxp`, `[.]`, `[:]`, `[at]`)."""
+    if not isinstance(text, str):
+        return ""
+    s = text[:_MAX_IOC_SCAN_CHARS]
+    s = _DEFANG_HXXP_RE.sub("https", s)
+    s = _DEFANG_HXXP_ONLY_RE.sub("http", s)
+    s = _DEFANG_SCHEME_SEP_RE.sub("://", s)
+    s = _DEFANG_DOT_WORD_RE.sub(".", s)
+    s = _DEFANG_DOT_RE.sub(".", s)
+    s = _DEFANG_AT_RE.sub("@", s)
+    s = _DEFANG_COLON_RE.sub(":", s)
+    s = s.replace("[at]", "@").replace("(at)", "@").replace("{at}", "@")
+    return s.replace("\u3002", ".")
+
+
+def _canonical_ip(value: str) -> str:
+    try:
+        obj = ipaddress.ip_address(value.strip().strip("[]"))
+    except ValueError:
+        return ""
+    if isinstance(obj, ipaddress.IPv6Address) and obj.ipv4_mapped is not None:
+        return str(obj.ipv4_mapped)
+    return str(obj)
+
+
+def _is_metadata_value(value: str, *, is_ip: bool = False) -> bool:
+    low = value.strip().lower().rstrip(".")
+    if is_ip:
+        canon = _canonical_ip(low)
+        return bool(canon and canon in _METADATA_IPS)
+    return low in _METADATA_HOSTS
+
+
+def _char_script(ch: str) -> str | None:
+    if not ch.isalpha():
+        return None
+    name = unicodedata.name(ch, "")
+    for script in ("LATIN", "CYRILLIC", "GREEK", "ARABIC", "HEBREW", "HAN", "HIRAGANA", "KATAKANA"):
+        if script in name:
+            return script
+    return "OTHER"
+
+
+def _host_scripts(host: str) -> list[str]:
+    scripts: set[str] = set()
+    for ch in host:
+        sc = _char_script(ch)
+        if sc is not None:
+            scripts.add(sc)
+    return sorted(scripts)
+
+
+def _decode_punycode_label(label: str) -> str:
+    if not label.lower().startswith("xn--"):
+        return label
+    try:
+        return label.encode("ascii").decode("idna")
+    except (UnicodeError, ValueError):
+        return label
+
+
+def _analyze_domain_surface(host: str) -> dict[str, Any]:
+    clean = (host or "").strip().lower().rstrip(".")
+    labels = [lbl for lbl in clean.split(".") if lbl]
+    tld = labels[-1] if labels else ""
+    punycode_labels = [lbl for lbl in labels if lbl.lower().startswith("xn--")]
+    decoded = ".".join(_decode_punycode_label(lbl) for lbl in labels) if labels else ""
+    scripts = sorted(set(_host_scripts(clean)) | set(_host_scripts(decoded)))
+    mixed_script = len(scripts) > 1 and "LATIN" in scripts
+    homoglyph = bool(mixed_script or punycode_labels or any(ord(ch) > 127 for ch in clean))
+    return {
+        "host": clean,
+        "labels": labels,
+        "tld": tld,
+        "punycode_labels": punycode_labels,
+        "decoded_host": decoded,
+        "scripts": scripts,
+        "mixed_script_homograph": mixed_script,
+        "homoglyph_or_punycode": homoglyph,
+        "suspicious_tld": tld in _SUSPICIOUS_TLDS,
+    }
+
+
+def _refang_url_host(value: str) -> str:
+    raw = refang_ioc_text(value or "").strip()
+    if raw.startswith("//"):
+        raw = f"https:{raw}"
+    try:
+        return (urlparse(raw).hostname or "").strip(".").lower()
+    except ValueError:
+        return ""
+
+
+def extract_iocs(text: str, *, max_items: int = _MAX_IOC_ITEMS) -> dict[str, Any]:
+    """Bounded offline IOC extraction for raw/defanged URLs, domains, IPs, and hostile indicators."""
+    cap = max(1, min(int(max_items) if isinstance(max_items, int) else _MAX_IOC_ITEMS, 1024))
+    raw = text if isinstance(text, str) else ""
+    truncated = len(raw) > _MAX_IOC_SCAN_CHARS
+    raw = raw[:_MAX_IOC_SCAN_CHARS]
+    refanged = refang_ioc_text(raw)
+    defanged = refanged != raw
+
+    urls: set[str] = set()
+    domains: set[str] = set()
+    ipv4s: set[str] = set()
+    ipv6s: set[str] = set()
+
+    for m in _IOC_URL_RE.finditer(refanged):
+        url = m.group(0).strip().rstrip(".,;:!?)]}'\"`>")
+        if not url:
+            continue
+        urls.add(url)
+        host = _refang_url_host(url)
+        if host and "." in host and not _canonical_ip(host) and all(ch.isprintable() for ch in host):
+            domains.add(host.lower())
+        if len(urls) >= cap:
+            break
+
+    for m in _IOC_DOMAIN_RE.finditer(refanged):
+        cand = m.group(0).lower().strip(".")
+        labels = cand.split(".")
+        tld = labels[-1] if labels else ""
+        if len(labels) >= 2 and tld and tld not in _IOC_FILE_LIKE_TLDS:
+            domains.add(cand)
+            if len(domains) >= cap:
+                break
+
+    for m in _IOC_IPV4_RE.finditer(refanged):
+        canon = _canonical_ip(m.group(0))
+        if canon and "." in canon:
+            ipv4s.add(canon)
+            if len(ipv4s) >= cap:
+                break
+
+    for m in _IOC_IPV6_RE.finditer(refanged):
+        cand = m.group(0).strip(":")
+        if ":" not in cand:
+            continue
+        canon = _canonical_ip(cand)
+        if canon and ":" in canon:
+            ipv6s.add(canon)
+            if len(ipv6s) >= cap:
+                break
+
+    metadata_ips = sorted(ip for ip in (ipv4s | ipv6s) if _is_metadata_value(ip, is_ip=True))
+    metadata_hosts = sorted(d for d in domains if _is_metadata_value(d))
+    metadata_targets = sorted(set(metadata_ips) | set(metadata_hosts))
+
+    suspicious: set[str] = set()
+    puny: set[str] = set()
+    homoglyph: set[str] = set()
+    for dom in domains:
+        surf = _analyze_domain_surface(dom)
+        if surf["suspicious_tld"]:
+            suspicious.add(dom)
+        if surf["punycode_labels"]:
+            puny.add(dom)
+        if surf["homoglyph_or_punycode"]:
+            homoglyph.add(dom)
+
+    public_ips: set[str] = set()
+    for ip_str in ipv4s | ipv6s:
+        try:
+            obj = ipaddress.ip_address(ip_str)
+        except ValueError:
+            continue
+        if ip_str not in _METADATA_IPS and obj.is_global:
+            public_ips.add(ip_str)
+
+    all_ips = sorted(ipv4s | ipv6s, key=lambda x: (":" in x, x))
+    result: dict[str, Any] = {
+        "urls": sorted(urls),
+        "domains": sorted(domains),
+        "ipv4": sorted(ipv4s),
+        "ipv6": sorted(ipv6s),
+        "ips": all_ips,
+        "public_ips": sorted(public_ips),
+        "metadata_targets": metadata_targets,
+        "metadata_ips": metadata_ips,
+        "metadata_hosts": metadata_hosts,
+        "suspicious_tld_domains": sorted(suspicious),
+        "punycode_domains": sorted(puny),
+        "homoglyph_domains": sorted(homoglyph),
+        "defanged": defanged,
+        "truncated": truncated,
+        "counts": {
+            "urls": len(urls),
+            "domains": len(domains),
+            "ips": len(all_ips),
+            "public_ips": len(public_ips),
+            "metadata_targets": len(metadata_targets),
+            "suspicious_tld_domains": len(suspicious),
+            "homoglyph_domains": len(homoglyph),
+        },
+    }
+    result["iocs"] = {
+        "urls": result["urls"],
+        "domains": result["domains"],
+        "ipv4": result["ipv4"],
+        "ipv6": result["ipv6"],
+        "ips": result["ips"],
+        "metadata_targets": result["metadata_targets"],
+        "suspicious_tld_domains": result["suspicious_tld_domains"],
+        "punycode_domains": result["punycode_domains"],
+        "homoglyph_domains": result["homoglyph_domains"],
+    }
+    return result
+
+
+def _ioc_findings(iocs: Mapping[str, Any]) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
+    metadata = list(iocs.get("metadata_targets") or [])
+    if metadata:
+        findings.append({
+            "rule": "net.ip.metadata_service_target",
+            "severity": "high",
+            "mitre": ["T1552.005"],
+            "message": f"Cloud instance metadata endpoint referenced: {', '.join(metadata[:5])}",
+            "evidence": {"metadata_targets": metadata[:10]},
+        })
+    homoglyph = list(iocs.get("homoglyph_domains") or [])
+    puny = list(iocs.get("punycode_domains") or [])
+    if homoglyph or puny:
+        findings.append({
+            "rule": "net.domain.homoglyph_or_punycode",
+            "severity": "high",
+            "mitre": ["T1566.002"],
+            "message": f"IDN/homoglyph domain indicator(s): {', '.join((homoglyph or puny)[:5])}",
+            "evidence": {"homoglyph_domains": homoglyph[:10], "punycode_domains": puny[:10]},
+        })
+    suspicious = list(iocs.get("suspicious_tld_domains") or [])
+    if suspicious:
+        findings.append({
+            "rule": "net.domain.suspicious_tld",
+            "severity": "medium",
+            "mitre": ["T1583.001"],
+            "message": f"Domain(s) use high-abuse/suspicious TLD: {', '.join(suspicious[:5])}",
+            "evidence": {"domains": suspicious[:10]},
+        })
+    public_ips = list(iocs.get("public_ips") or [])
+    if public_ips:
+        findings.append({
+            "rule": "net.ip.untrusted_public_c2_endpoint",
+            "severity": "medium",
+            "mitre": ["T1071"],
+            "message": f"Raw public IP indicator(s) without domain attribution: {', '.join(public_ips[:5])}",
+            "evidence": {"public_ips": public_ips[:10]},
+        })
+    if iocs.get("defanged") and (iocs.get("urls") or iocs.get("domains") or iocs.get("ips")):
+        findings.append({
+            "rule": "net.ioc.defanged_indicators",
+            "severity": "medium",
+            "message": "Defanged indicator notation was present and normalized for analysis",
+            "evidence": {"counts": dict(iocs.get("counts") or {}), "urls": list(iocs.get("urls") or [])[:5]},
+        })
+    return findings
+
+
+def analyze_ioc_text(text: str, *, max_items: int = _MAX_IOC_ITEMS) -> dict[str, Any]:
+    """Offline IOC surface analyzer over arbitrary text (raw or defanged)."""
+    iocs = extract_iocs(text, max_items=max_items)
+    findings = _ioc_findings(iocs)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "iocs": iocs,
+        "findings": findings,
+        "decision": _decide(findings),
+    }
 
 
 def shannon_entropy_bits(text: str) -> float:
@@ -332,10 +645,15 @@ def run_tlsx_probe(
 
 
 def classify_network_target(target: str) -> str:
-    """Classify `target` into 'url', 'ipv4', 'ipv6', 'domain', or 'not_network'."""
+    """Classify `target` into 'url', 'ipv4', 'ipv6', 'domain', or 'not_network' (handles defanged notation)."""
     if not isinstance(target, str):
         return "not_network"
     raw = target.strip()
+    if not raw:
+        return "not_network"
+    refanged = refang_ioc_text(raw)
+    if refanged != raw:
+        raw = refanged.strip()
     if not raw or any(ch.isspace() for ch in raw):
         return "not_network"
     if "\\" in raw or raw.startswith(("/", "./", "../")):
@@ -343,8 +661,11 @@ def classify_network_target(target: str) -> str:
 
     # URL check (explicit scheme://netloc)
     if "://" in raw:
-        parsed = urlparse(raw)
-        if parsed.scheme.lower() in _URL_SCHEMES and parsed.netloc:
+        try:
+            parsed = urlparse(raw)
+        except ValueError:
+            return "not_network"
+        if parsed.scheme.lower() in _URL_SCHEMES and parsed.netloc and (parsed.hostname or ""):
             return "url"
         return "not_network"
 
@@ -368,9 +689,17 @@ def classify_network_target(target: str) -> str:
     if len(labels) < 2:
         return "not_network"
     tld = labels[-1].lower()
-    if tld in _FILE_LIKE_EXTS or not _TLD_RE.match(tld):
+    if tld in _FILE_LIKE_EXTS or (tld.isascii() and not _TLD_RE.match(tld)):
         return "not_network"
-    if all(_DOMAIN_LABEL_RE.match(lbl) for lbl in labels):
+
+    def _label_ok(lbl: str) -> bool:
+        if not lbl:
+            return False
+        if lbl.isascii():
+            return bool(_DOMAIN_LABEL_RE.match(lbl))
+        return all(ch.isalnum() or ch == "-" or unicodedata.category(ch).startswith("M") for ch in lbl)
+
+    if all(_label_ok(lbl) for lbl in labels):
         return "domain"
     return "not_network"
 
@@ -419,13 +748,27 @@ def analyze_ip_target(
 ) -> dict[str, Any]:
     """Classify an IPv4/IPv6 target and flag untrusted public C2 endpoints."""
     started = time.perf_counter()
-    cleaned = ip_str.strip()
+    cleaned = refang_ioc_text(ip_str).strip() if isinstance(ip_str, str) else ""
     if cleaned.startswith("[") and cleaned.endswith("]"):
         cleaned = cleaned[1:-1]
     ip_obj = ipaddress.ip_address(cleaned)
     scope = _classify_ip_scope(ip_obj)
+    is_metadata = _is_metadata_value(str(ip_obj), is_ip=True)
 
     findings: list[dict[str, Any]] = []
+    if is_metadata:
+        findings.append({
+            "rule": "net.ip.metadata_service_target",
+            "severity": "high",
+            "mitre": ["T1552.005"],
+            "message": f"Cloud instance metadata service endpoint ({ip_obj})",
+            "evidence": {
+                "ip": str(ip_obj),
+                "version": ip_obj.version,
+                "scope": scope,
+                "metadata": True,
+            },
+        })
     if scope == "public":
         findings.append({
             "rule": "net.ip.untrusted_public_c2_endpoint",
@@ -462,6 +805,7 @@ def analyze_ip_target(
         "ip_info": {
             "version": ip_obj.version,
             "scope": scope,
+            "is_metadata": is_metadata,
             "is_private": ip_obj.is_private,
             "is_loopback": ip_obj.is_loopback,
             "is_link_local": ip_obj.is_link_local,
@@ -491,11 +835,40 @@ def analyze_dns_records(
     """Analyze a domain name and its DNS records for tunneling/DGA, fast-flux, and auth gaps."""
     started = time.perf_counter()
     eff_live = bool(live_probe or live_network)
-    host = str(domain or "").strip().lower().rstrip(".")
+    host = refang_ioc_text(str(domain or "")).strip().lower().rstrip(".")
+    if "://" in host:
+        host = _refang_url_host(host) or host
+    if "@" in host and "://" not in host:
+        host = host.rsplit("@", 1)[-1]
     labels = [lbl for lbl in host.split(".") if lbl]
     tld = labels[-1] if labels else ""
+    surf = _analyze_domain_surface(host)
 
     findings: list[dict[str, Any]] = []
+
+    # 0. IDN / homoglyph / punycode and cloud metadata hostname
+    if _is_metadata_value(host):
+        findings.append({
+            "rule": "net.ip.metadata_service_target",
+            "severity": "high",
+            "mitre": ["T1552.005"],
+            "message": f"Cloud instance metadata hostname referenced ({host[:64]})",
+            "evidence": {"host": host[:128]},
+        })
+    if surf["homoglyph_or_punycode"] and labels:
+        findings.append({
+            "rule": "net.domain.homoglyph_or_punycode",
+            "severity": "high",
+            "mitre": ["T1566.002"],
+            "message": f"IDN/homoglyph domain indicator(s) on {host[:64]}",
+            "evidence": {
+                "host": host[:128],
+                "decoded_host": surf["decoded_host"][:128],
+                "punycode_labels": surf["punycode_labels"][:8],
+                "scripts": surf["scripts"],
+                "mixed_script_homograph": surf["mixed_script_homograph"],
+            },
+        })
 
     # 1. DNS tunneling / DGA: high-entropy long label (>= 40 chars, H >= 3 bits/char)
     tunnel_labels: list[dict[str, Any]] = []
@@ -517,13 +890,20 @@ def analyze_dns_records(
         })
 
     # 2. High-abuse TLD
-    if tld in _HIGH_ABUSE_TLDS:
+    if tld in _SUSPICIOUS_TLDS:
         findings.append({
             "rule": "net.ip.untrusted_public_c2_endpoint",
             "severity": "medium",
             "mitre": ["T1583.001"],
             "message": f"Domain uses high-abuse TLD '.{tld}'",
             "evidence": {"tld": tld},
+        })
+        findings.append({
+            "rule": "net.domain.suspicious_tld",
+            "severity": "medium",
+            "mitre": ["T1583.001"],
+            "message": f"Domain uses suspicious/high-abuse TLD '.{tld}'",
+            "evidence": {"tld": tld, "host": host[:128]},
         })
 
     rec_map: dict[str, Any] = dict(records) if isinstance(records, Mapping) else {}
@@ -656,7 +1036,12 @@ def analyze_dns_records(
             "a_count": len(a_records),
             "mx_count": len(mx_records),
             "ttl": ttl_val,
+            "punycode_labels": surf["punycode_labels"][:8],
+            "scripts": surf["scripts"],
+            "mixed_script_homograph": surf["mixed_script_homograph"],
         },
+        "domain_surface": surf,
+        "iocs": extract_iocs(host),
         "external_probes": {
             "subfinder": subfinder_probe,
             "dnsx": dnsx_probe,
@@ -688,10 +1073,14 @@ def analyze_network_target(
 ) -> dict[str, Any]:
     """Classify and analyze any URL, IPv4, IPv6, or domain target."""
     eff_live = bool(live_probe or live_network)
-    kind = classify_network_target(target)
+    norm_target = refang_ioc_text(target if isinstance(target, str) else str(target or "")).strip()
+    kind = classify_network_target(norm_target)
     if kind == "url":
-        parsed = urlparse(target.strip())
-        host = parsed.hostname or ""
+        try:
+            parsed = urlparse(norm_target)
+            host = parsed.hostname or ""
+        except ValueError:
+            host = ""
         sub_kind = classify_network_target(host)
         if sub_kind in ("ipv4", "ipv6"):
             res = analyze_ip_target(host, live_probe=eff_live, timeout_s=timeout_s)
@@ -701,10 +1090,14 @@ def analyze_network_target(
             res = analyze_dns_records(host, records=records, live_network=eff_live, timeout_s=timeout_s)
             res["target_kind"] = "url"
             return res
+        if host and "." in host:
+            res = analyze_dns_records(host, records=records, live_network=eff_live, timeout_s=timeout_s)
+            res["target_kind"] = "url"
+            return res
     if kind in ("ipv4", "ipv6"):
-        return analyze_ip_target(target, live_probe=eff_live, timeout_s=timeout_s)
+        return analyze_ip_target(norm_target, live_probe=eff_live, timeout_s=timeout_s)
     if kind == "domain":
-        return analyze_dns_records(target, records=records, live_network=eff_live, timeout_s=timeout_s)
+        return analyze_dns_records(norm_target, records=records, live_network=eff_live, timeout_s=timeout_s)
     safe_target = str(target).replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or "artifact"
     return {
         "schema": SCHEMA_VERSION,
@@ -737,7 +1130,7 @@ def _extract_network_target(raw_input: str) -> str:
         return "example.com"
     tokens = raw_head.decode("utf-8", errors="ignore").split()
     if tokens:
-        tok = tokens[0].strip("\"'<>.,;")
+        tok = refang_ioc_text(tokens[0].strip("\"'<>.,;")).strip()
         if tok and all(ch >= " " for ch in tok):
             return tok
     return "example.com"
@@ -769,6 +1162,10 @@ def _run_self_check() -> dict[str, Any]:
     assert classify_network_target("api.example.org") == "domain"
     assert classify_network_target("sample.exe") == "not_network"
     assert classify_network_target("/var/data/file.pdf") == "not_network"
+    assert classify_network_target("hxxps://evil[.]tk/login") == "url"
+    assert classify_network_target("evil[.]tk") == "domain"
+    assert classify_network_target("169[.]254[.]169[.]254") == "ipv4"
+    assert classify_network_target("xn--pple-43d.com") == "domain"
 
     # 2. IP scope checks (RFC1918 vs loopback vs public)
     r_priv = analyze_ip_target("10.0.0.5", live_probe=False)
@@ -803,6 +1200,33 @@ def _run_self_check() -> dict[str, Any]:
     }
     r_clean = analyze_dns_records("example.org", records=clean_records, live_probe=False)
     assert r_clean["decision"] == "allow" and r_clean["findings"] == []
+
+    # 4b. Metadata IP/hostname + defanged/IOC/homoglyph surface (offline, bounded)
+    r_meta = analyze_ip_target("169[.]254[.]169[.]254", live_probe=False)
+    assert r_meta["ip_info"]["is_metadata"] is True
+    assert "net.ip.metadata_service_target" in {f["rule"] for f in r_meta["findings"]}
+    assert r_meta["decision"] == "block"
+    r_meta_host = analyze_dns_records("metadata.google.internal", records={}, live_probe=False)
+    assert "net.ip.metadata_service_target" in {f["rule"] for f in r_meta_host["findings"]}
+    r_idn = analyze_dns_records("p\u0430ypal.com", records={}, live_probe=False)
+    assert "net.domain.homoglyph_or_punycode" in {f["rule"] for f in r_idn["findings"]}
+    assert r_idn["decision"] == "block"
+    r_puny = analyze_dns_records("xn--pple-43d.com", records={}, live_probe=False)
+    assert "net.domain.homoglyph_or_punycode" in {f["rule"] for f in r_puny["findings"]}
+    r_url_meta = analyze_network_target("hxxps://169[.]254[.]169[.]254/latest/meta-data/", live_probe=False)
+    assert r_url_meta["target_kind"] == "url"
+    assert "net.ip.metadata_service_target" in {f["rule"] for f in r_url_meta["findings"]}
+    ioc_res = analyze_ioc_text(
+        "hxxps://evil[.]tk/a 169[.]254[.]169[.]254 198[.]51[.]100[.]42 "
+        "https://xn--pple-43d.example.com https://p\u0430ypal.invalid/x"
+    )
+    assert "https://evil.tk/a" in ioc_res["iocs"]["urls"]
+    assert "evil.tk" in ioc_res["iocs"]["suspicious_tld_domains"]
+    assert "169.254.169.254" in ioc_res["iocs"]["metadata_targets"]
+    assert "198.51.100.42" in ioc_res["iocs"]["ipv4"]
+    assert bool(ioc_res["iocs"]["homoglyph_domains"])
+    ioc_bounded = extract_iocs("https://a.invalid/x " * 500, max_items=5)
+    assert len(ioc_bounded["urls"]) <= 5 and len(ioc_bounded["domains"]) <= 5
 
     # 5. Offline external probe safety checks (zero network I/O when live_network=False)
     assert r_clean["external_probes"]["subfinder"]["status"] == "skipped_offline"

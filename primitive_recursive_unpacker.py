@@ -21,8 +21,11 @@ Standalone CLI:
 from __future__ import annotations
 
 import argparse
+import bz2
+import gzip
 import io
 import json
+import lzma
 import plistlib
 import posixpath
 import re
@@ -32,7 +35,8 @@ import tarfile
 import tempfile
 import time
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -70,6 +74,198 @@ _DEB_EXEC_RE = re.compile(
     r"python3?\s+-c\s+['\"][^'\"]*(?:socket|exec|urllib))",
     re.IGNORECASE,
 )
+_MEMBER_REMOTE_EXEC_RE = re.compile(
+    r"(?:(?:curl|wget|fetch)\b[^\n|]{0,160}\|\s*(?:sh|bash|ash|dash|zsh)\b"
+    r"|base64\s+-d[^\n|]{0,120}\|\s*(?:sh|bash)\b"
+    r"|/dev/tcp/"
+    r"|\b(?:nc|ncat)\b[^\n]{0,60}\s-e\s"
+    r"|bash\s+-i\s+>&"
+    r"|powershell[^\n]{0,100}-(?:enc|encodedcommand)\b"
+    r"|\b(?:execSync|spawnSync)\s*\("
+    r"|\bchild_process\b)",
+    re.IGNORECASE,
+)
+_PERSIST_EXEC_RE = re.compile(
+    r"(?:@reboot"
+    r"|\bExecStart(?:Pre|Post)?\s*=[^\n]*(?:/tmp/|/dev/shm/|curl|wget|/bin/sh\s+-c|bash\s+-c|python|perl|base64|nc\s)"
+    r"|(?:/tmp/|/dev/shm/|base64\s+-d|chmod\s+\+x|python[23]?\s+-c|perl\s+-e|sh\s+-c)[^\n]{0,160})",
+    re.IGNORECASE,
+)
+_FILE_EXEC_EXTS = frozenset({
+    ".sh", ".bash", ".zsh", ".ksh", ".ps1", ".psm1", ".bat", ".cmd", ".vbs", ".vbe",
+    ".js", ".mjs", ".cjs", ".py", ".pl", ".rb", ".php", ".hta", ".service", ".timer",
+})
+_CRON_EXACT = frozenset({"etc/crontab"})
+_CRON_PREFIXES = (
+    "etc/cron.d/",
+    "etc/cron.hourly/",
+    "etc/cron.daily/",
+    "etc/cron.weekly/",
+    "etc/cron.monthly/",
+    "var/spool/cron/",
+)
+_SSH_KEY_BASENAMES = frozenset({
+    "authorized_keys", "authorized_keys2", "id_rsa", "id_rsa.pub", "id_ed25519",
+    "id_ed25519.pub", "id_ecdsa", "id_dsa",
+})
+_SYSTEMD_PREFIXES = (
+    "etc/systemd/",
+    "lib/systemd/",
+    "usr/lib/systemd/",
+    "usr/local/lib/systemd/",
+    "run/systemd/system/",
+)
+_INIT_EXACT = frozenset({"etc/inittab", "etc/rc.local"})
+_INIT_PREFIXES = (
+    "etc/init.d/",
+    "etc/rc0.d/", "etc/rc1.d/", "etc/rc2.d/", "etc/rc3.d/",
+    "etc/rc4.d/", "etc/rc5.d/", "etc/rc6.d/", "etc/rcs.d/",
+    "etc/profile.d/",
+    "etc/update-motd.d/",
+)
+_MAX_DECOMPRESSED_BYTES = 64 * 1024 * 1024
+
+
+class _DecompressionCapExceeded(Exception):
+    pass
+
+
+class _BoundedReader:
+    """Read-only file wrapper with a hard cumulative decompressed-byte cap."""
+
+    __slots__ = ("_raw", "_cap", "_total")
+
+    def __init__(self, raw: Any, cap: int = _MAX_DECOMPRESSED_BYTES) -> None:
+        self._raw = raw
+        self._cap = cap
+        self._total = 0
+
+    def read(self, size: int = -1) -> bytes:
+        remaining = self._cap - self._total
+        if remaining <= 0:
+            extra = self._raw.read(1)
+            if extra:
+                raise _DecompressionCapExceeded
+            return b""
+        want = remaining + 1 if (size is None or size < 0) else min(size, remaining + 1)
+        chunk = self._raw.read(want)
+        if not chunk:
+            return b""
+        self._total += len(chunk)
+        if self._total > self._cap:
+            raise _DecompressionCapExceeded
+        return chunk
+
+
+def _open_decompressed_raw(payload: bytes) -> Any:
+    head = payload[:8]
+    if head.startswith(b"\x1f\x8b"):
+        return gzip.GzipFile(fileobj=io.BytesIO(payload), mode="rb")
+    if head.startswith(b"\xfd7zXZ\x00"):
+        return lzma.LZMAFile(io.BytesIO(payload), mode="rb")
+    if head.startswith(b"BZh"):
+        return bz2.BZ2File(io.BytesIO(payload), mode="rb")
+    if head.startswith(b"\x28\xb5\x2f\xfd"):
+        try:
+            import zstandard  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise tarfile.TarError("zstandard unavailable for .zst member") from exc
+        return zstandard.ZstdDecompressor().stream_reader(io.BytesIO(payload), closefd=False)
+    return io.BytesIO(payload)
+
+
+@contextmanager
+def _open_bounded_tar(payload: bytes) -> Iterator[tarfile.TarFile]:
+    raw = _open_decompressed_raw(payload)
+    bounded = _BoundedReader(raw)
+    try:
+        with tarfile.open(fileobj=bounded, mode="r|") as tf:
+            yield tf
+    finally:
+        try:
+            raw.close()
+        except Exception:  # noqa: BLE001 - best-effort close on optional zstd stream
+            pass
+
+
+def _normalize_member_path(name: str) -> str:
+    norm = (name or "").replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
+    return norm.lstrip("/")
+
+
+def _is_safe_rel_path(member_name: str) -> bool:
+    norm = (member_name or "").replace("\\", "/")
+    if not norm or "\x00" in norm or norm.startswith("/") or ".." in norm.split("/"):
+        return False
+    return not re.match(r"^[A-Za-z]:", norm)
+
+
+_SENSITIVE_TARGET_RE = re.compile(
+    r"(?:^|/)(?:etc/(?:passwd|shadow|sudoers|crontab|ld\.so\.preload)|etc/ssh/|root/\.ssh/|"
+    r"authorized_keys2?|id_(?:rsa|ed25519|ecdsa|dsa)|proc/self/|dev/shm/)",
+    re.IGNORECASE,
+)
+
+
+def _is_safe_symlink_target(member_name: str, link_target: str) -> bool:
+    target_norm = link_target.replace("\\", "/").strip()
+    if not _is_safe_rel_path(target_norm):
+        return False
+    parent = posixpath.dirname(_normalize_member_path(member_name))
+    resolved = posixpath.normpath(posixpath.join(parent, target_norm)) if parent else posixpath.normpath(target_norm)
+    if _SENSITIVE_TARGET_RE.search(target_norm) or _SENSITIVE_TARGET_RE.search(resolved):
+        return False
+    return _is_safe_rel_path(resolved)
+
+
+def _sensitive_member_kind(norm_path: str) -> str:
+    p = _normalize_member_path(norm_path).lower()
+    if not p:
+        return ""
+    if p in _CRON_EXACT or p.startswith(_CRON_PREFIXES):
+        return "cron"
+    base = p.rsplit("/", 1)[-1]
+    if base in _SSH_KEY_BASENAMES or "/.ssh/" in f"/{p}" and base in {"config", "authorized_keys"}:
+        return "ssh_key"
+    if p in _INIT_EXACT or p.startswith(_INIT_PREFIXES):
+        return "init"
+    if p.startswith(_SYSTEMD_PREFIXES) and (base.endswith((".service", ".timer", ".socket", ".path", ".target", ".mount")) or "/systemd/" in p):
+        return "systemd"
+    return ""
+
+
+def _targets_sensitive_path(link_target: str) -> bool:
+    norm = _normalize_member_path(link_target)
+    return bool(norm) and bool(_sensitive_member_kind(norm))
+
+
+def _member_security_reasons(norm_path: str, mode: int, blob: bytes) -> list[str]:
+    """Return security-relevant reason tags for a bounded archive member."""
+    reasons: list[str] = []
+    kind = _sensitive_member_kind(norm_path)
+    if kind == "ssh_key":
+        reasons.append("ssh_key")
+    if mode & 0o6000:
+        reasons.append("suid")
+    text = blob.decode("utf-8", "ignore") if blob else ""
+    low_path = norm_path.lower()
+    base = low_path.rsplit("/", 1)[-1]
+    is_script = low_path.endswith(tuple(_FILE_EXEC_EXTS)) or text.startswith("#!") or base in _DEB_MAINT_SCRIPTS
+    remote_hit = bool(text and (
+        _MEMBER_REMOTE_EXEC_RE.search(text)
+        or (is_script and _ASAR_EXEC_RE.search(text))
+    ))
+    if remote_hit:
+        reasons.append("remote_exec")
+    if kind in ("systemd", "init") and text and (remote_hit or _PERSIST_EXEC_RE.search(text)):
+        reasons.append(kind)
+    # A cron member is only persistence when its content actually runs something
+    # suspicious; distribution packages ship benign /etc/cron.d files routinely.
+    if kind == "cron" and text and (remote_hit or _PERSIST_EXEC_RE.search(text)):
+        reasons.append("cron")
+    return reasons
 _DEB_MAINT_SCRIPTS = frozenset({"postinst", "preinst", "postrm", "prerm"})
 _ISO_EXEC_EXTS = frozenset({
     ".exe", ".lnk", ".scr", ".hta", ".vbs", ".vbe", ".js", ".jse",
@@ -92,18 +288,9 @@ def _safe_basename(path_or_name: str | Path) -> str:
 
 def _is_safe_rel_path(member_name: str) -> bool:
     norm = member_name.replace("\\", "/")
-    if not norm or norm.startswith("/") or ".." in norm.split("/"):
+    if not norm or "\x00" in norm or norm.startswith("/") or ".." in norm.split("/"):
         return False
     return not re.match(r"^[A-Za-z]:", norm)
-
-
-def _is_safe_symlink_target(member_name: str, link_target: str) -> bool:
-    target_norm = link_target.replace("\\", "/").strip()
-    if not _is_safe_rel_path(target_norm):
-        return False
-    parent = posixpath.dirname(member_name.replace("\\", "/"))
-    resolved = posixpath.normpath(posixpath.join(parent, target_norm)) if parent else posixpath.normpath(target_norm)
-    return _is_safe_rel_path(resolved)
 
 
 def classify_container(path: str | Path, *, header: bytes | None = None) -> str:
@@ -122,7 +309,11 @@ def classify_container(path: str | Path, *, header: bytes | None = None) -> str:
         return "iso"
     if suffix == ".zip":
         return "zip"
-    if suffix in (".tar", ".tgz") or name_low.endswith((".tar.gz", ".tar.xz", ".tar.bz2")):
+    if suffix in (
+        ".tar", ".tgz", ".txz", ".tbz", ".tbz2", ".tzst", ".tlz", ".tar.lzma",
+    ) or name_low.endswith((
+        ".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst", ".tar.lzma",
+    )):
         return "tar"
 
     head = header
@@ -139,7 +330,42 @@ def classify_container(path: str | Path, *, header: bytes | None = None) -> str:
             return "iso"
         if head.startswith(b"PK\x03\x04"):
             return "zip"
+        if _compressed_stream_is_tar(head):
+            return "tar"
     return "not_container"
+
+
+def _compressed_stream_is_tar(head: bytes) -> bool:
+    """Content-first sniff for compressed tar streams (.xz/.bz2/.zst/.gz)."""
+    if not head:
+        return False
+    if head.startswith(b"ustar") or (len(head) > 265 and head[257:262] == b"ustar"):
+        return True
+    magic = head[:6]
+    try:
+        if magic.startswith(b"\xfd7zXZ\x00"):
+            dec = lzma.LZMADecompressor().decompress(head, max_length=512)
+        elif magic.startswith(b"BZh"):
+            dec = bz2.BZ2Decompressor().decompress(head, max_length=512)
+        elif magic.startswith(b"\x1f\x8b"):
+            dec = gzip.GzipFile(fileobj=io.BytesIO(head), mode="rb").read(512)
+        elif magic.startswith(b"\x28\xb5\x2f\xfd"):
+            import zstandard  # type: ignore[import-not-found]
+
+            with zstandard.ZstdDecompressor().stream_reader(io.BytesIO(head)) as reader:
+                dec = reader.read(512)
+        else:
+            return False
+    except Exception:  # noqa: BLE001 - truncated or non-tar streams fail closed
+        return False
+    return len(dec) >= 262 and dec[257:262] == b"ustar"
+
+
+def _is_unix_archive_magic(head: bytes) -> bool:
+    """Compressed unix archives route to audit_unix_archive; AR/.deb stays here."""
+    return head.startswith((
+        b"\xfd7zXZ\x00", b"\x28\xb5\x2f\xfd", b"BZh", b"\x1f\x8b",
+    ))
 
 
 def _decide(findings: Sequence[dict[str, Any]]) -> str:
@@ -155,6 +381,7 @@ def _parse_asar_tree(
     prefix: str,
     out: list[tuple[str, int, int]],
     max_members: int,
+    issues: list[tuple[str, str]] | None = None,
 ) -> None:
     files = node.get("files")
     if not isinstance(files, dict):
@@ -166,9 +393,18 @@ def _parse_asar_tree(
             continue
         rel = f"{prefix}/{name}" if prefix else str(name)
         if not _is_safe_rel_path(rel):
+            if issues is not None:
+                issues.append(("traversal", _safe_basename(rel)))
+            continue
+        link = entry.get("link")
+        if isinstance(link, str) and link:
+            if _is_safe_rel_path(rel) and (
+                not _is_safe_symlink_target(rel, link) or _targets_sensitive_path(link)
+            ) and issues is not None:
+                issues.append(("symlink", f"{_safe_basename(rel)} -> {_safe_basename(link)}"))
             continue
         if "files" in entry:
-            _parse_asar_tree(entry, rel, out, max_members)
+            _parse_asar_tree(entry, rel, out, max_members, issues)
         elif "offset" in entry and "size" in entry:
             try:
                 out.append((rel, int(entry["offset"]), int(entry["size"])))
@@ -198,7 +434,8 @@ def _inspect_asar_bytes(
 
     data_base = 8 + header_size
     entries: list[tuple[str, int, int]] = []
-    _parse_asar_tree(tree, "", entries, max_members)
+    issues: list[tuple[str, str]] = []
+    _parse_asar_tree(tree, "", entries, max_members, issues)
 
     members: list[str] = []
     findings: list[dict[str, Any]] = []
@@ -233,6 +470,28 @@ def _inspect_asar_bytes(
             "artifact": safe_name,
             "message": f"Electron ASAR bundle contains unsafe preload/Node execution pattern in {', '.join(hits[:4])}.",
             "evidence": {"matched_files": hits[:8]},
+        })
+    traversal_issues = [detail for kind, detail in issues if kind == "traversal"]
+    symlink_issues = [detail for kind, detail in issues if kind == "symlink"]
+    if traversal_issues:
+        findings.append({
+            "rule": "container.archive.path_traversal",
+            "severity": "high",
+            "mitre": ["T1036"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"Electron ASAR bundle contains {len(traversal_issues)} path traversal entry(ies).",
+            "evidence": {"members": traversal_issues[:8], "container_kind": "asar"},
+        })
+    if symlink_issues:
+        findings.append({
+            "rule": "container.archive.symlink_escape",
+            "severity": "high",
+            "mitre": ["T1036"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"Electron ASAR bundle contains {len(symlink_issues)} unsafe symlink entry(ies).",
+            "evidence": {"links": symlink_issues[:8], "container_kind": "asar"},
         })
     return members, findings
 
@@ -312,6 +571,11 @@ def _inspect_deb_bytes(
     members: list[str] = []
     findings: list[dict[str, Any]] = []
     bad_scripts: list[str] = []
+    data_cron: list[str] = []
+    data_remote: list[str] = []
+    data_malicious: list[str] = []
+    data_traversal = 0
+    data_symlinks: list[str] = []
     total_read = 0
 
     while pos + 60 <= len(data) and len(members) < max_members:
@@ -330,13 +594,38 @@ def _inspect_deb_bytes(
         pos += ar_size + (ar_size & 1)
         members.append(ar_name)
 
-        if ar_name.startswith("control.tar") and ar_size <= max_total_bytes:
-            try:
-                with tarfile.open(fileobj=io.BytesIO(ar_payload), mode="r:*") as tf:
-                    for tm in tf.getmembers()[:max_members]:
-                        if not tm.isfile() or not _is_safe_rel_path(tm.name.lstrip("./")):
+        is_control = ar_name.startswith("control.tar")
+        is_data = ar_name.startswith("data.tar")
+        if not (is_control or is_data):
+            continue
+        try:
+            with _open_bounded_tar(ar_payload) as tf:
+                for idx, tm in enumerate(tf):
+                    if idx >= max_members:
+                        break
+                    if tm.issym() or tm.islnk():
+                        raw_name = _normalize_member_path(tm.name)
+                        if not _is_safe_rel_path(raw_name):
+                            if is_data:
+                                data_traversal += 1
+                                data_symlinks.append(_safe_basename(raw_name))
                             continue
-                        base = _safe_basename(tm.name)
+                        if is_data and (
+                            not _is_safe_symlink_target(raw_name, tm.linkname)
+                            or _targets_sensitive_path(tm.linkname)
+                        ):
+                            data_traversal += 1
+                            data_symlinks.append(f"{_safe_basename(raw_name)} -> {_safe_basename(tm.linkname)}")
+                        continue
+                    if not tm.isfile():
+                        continue
+                    raw_name = _normalize_member_path(tm.name)
+                    if not _is_safe_rel_path(raw_name):
+                        if is_data:
+                            data_traversal += 1
+                        continue
+                    if is_control:
+                        base = _safe_basename(raw_name)
                         if base in _DEB_MAINT_SCRIPTS and tm.size <= _MAX_MEMBER_INSPECT_BYTES:
                             if total_read + tm.size > max_total_bytes:
                                 continue
@@ -351,8 +640,42 @@ def _inspect_deb_bytes(
                                 dest.write_bytes(script_bytes)
                             if _DEB_EXEC_RE.search(script_bytes.decode("utf-8", errors="ignore")):
                                 bad_scripts.append(base)
-            except tarfile.TarError:
-                pass
+                        continue
+
+                    # data.tar.* members: cron/systemd/init/ssh, setuid, traversal, scripts
+                    kind = _sensitive_member_kind(raw_name)
+                    mode = int(tm.mode or 0)
+                    if mode & 0o6000 or kind == "ssh_key":
+                        if kind == "ssh_key":
+                            data_malicious.append(f"{raw_name[:100]}:ssh_key")
+                        if mode & 0o6000:
+                            data_malicious.append(f"{raw_name[:100]}:suid")
+                    blob = b""
+                    if tm.size <= 0 or tm.size > _MAX_MEMBER_INSPECT_BYTES or total_read + tm.size > max_total_bytes:
+                        if kind in ("ssh_key", "systemd", "init"):
+                            tag = f"{raw_name[:100]}:{kind}"
+                            if tag not in data_malicious:
+                                data_malicious.append(tag)
+                    else:
+                        fh = tf.extractfile(tm)
+                        if fh is not None:
+                            blob = fh.read(_MAX_MEMBER_INSPECT_BYTES)
+                            total_read += len(blob)
+                    reasons = _member_security_reasons(raw_name, mode, blob)
+                    if "cron" in reasons and raw_name[:120] not in data_cron:
+                        data_cron.append(raw_name[:120])
+                    if "remote_exec" in reasons:
+                        data_remote.append(raw_name[:120])
+                    if any(r in ("ssh_key", "suid", "systemd", "init") for r in reasons):
+                        for r in ("ssh_key", "suid", "systemd", "init"):
+                            if r in reasons:
+                                tag = f"{raw_name[:100]}:{r}"
+                                if tag not in data_malicious:
+                                    data_malicious.append(tag)
+        except (tarfile.TarError, OSError, EOFError, _DecompressionCapExceeded):
+            if is_data:
+                data_malicious.append(f"{ar_name}:unreadable_tar")
+            continue
 
     if bad_scripts:
         uniq = sorted(set(bad_scripts))
@@ -365,7 +688,107 @@ def _inspect_deb_bytes(
             "message": f"Debian package maintainer script(s) execute remote/obfuscated shell payload: {', '.join(uniq)}.",
             "evidence": {"scripts": uniq},
         })
+    if data_traversal > 0:
+        findings.append({
+            "rule": "container.archive.path_traversal",
+            "severity": "high",
+            "mitre": ["T1036"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"Debian data archive contains {data_traversal} path traversal entry(ies).",
+            "evidence": {"blocked_traversal": data_traversal, "container_kind": "deb"},
+        })
+    if data_symlinks:
+        findings.append({
+            "rule": "container.archive.symlink_escape",
+            "severity": "high",
+            "mitre": ["T1036"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"Debian data archive contains {len(data_symlinks)} unsafe symlink entry(ies).",
+            "evidence": {"links": data_symlinks[:8], "container_kind": "deb"},
+        })
+    if data_cron:
+        findings.append({
+            "rule": "container.deb.cron_persistence",
+            "severity": "high",
+            "mitre": ["T1053.003"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"Debian data archive plants cron persistence file(s): {', '.join(data_cron[:4])}.",
+            "evidence": {"members": data_cron[:8]},
+        })
+    if data_remote:
+        findings.append({
+            "rule": "container.deb.remote_exec",
+            "severity": "high",
+            "mitre": ["T1059.004"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"Debian data archive member(s) contain remote/obfuscated shell execution: {', '.join(data_remote[:4])}.",
+            "evidence": {"members": data_remote[:8]},
+        })
+    if data_cron or data_remote or data_malicious:
+        evidence_members = sorted(set(data_cron + data_remote + data_malicious))[:12]
+        findings.append({
+            "rule": "container.deb.data_tar_malicious_member",
+            "severity": "high",
+            "mitre": ["T1195.002", "T1543", "T1098"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"Debian data.tar.* payloads malicious member(s): {', '.join(evidence_members[:4])}.",
+            "evidence": {"members": evidence_members, "container_kind": "deb"},
+        })
     return members, findings
+
+
+def _parse_iso_rock_ridge(data: bytes, offset: int, rec_len: int, fi_len: int) -> tuple[str, str, int]:
+    """Parse minimal SUSP/Rock Ridge fields (NM, SL, PX) for an ISO directory record."""
+    su_start = offset + 33 + fi_len + (1 if fi_len % 2 == 0 else 0)
+    su_end = min(offset + rec_len, len(data))
+    pos = su_start
+    name_parts: list[str] = []
+    link_parts: list[str] = []
+    link_flag = False
+    mode = 0
+    while pos + 4 <= su_end:
+        sig = data[pos : pos + 2]
+        entry_len = data[pos + 2]
+        if entry_len < 4 or pos + entry_len > su_end:
+            break
+        payload = data[pos + 4 : pos + entry_len]
+        if sig == b"NM" and len(payload) >= 1:
+            name_parts.append(payload[1:].decode("utf-8", errors="ignore"))
+        elif sig == b"SL" and len(payload) >= 1:
+            link_flag = True
+            if payload[0] & 0x02:
+                link_parts.insert(0, "")
+            p = 1
+            while p + 2 <= len(payload):
+                comp_flags = payload[p]
+                comp_len = payload[p + 1]
+                comp = payload[p + 2 : p + 2 + comp_len]
+                p += 2 + comp_len
+                if comp_flags & 0x08:
+                    link_parts.append(".")
+                elif comp_flags & 0x04:
+                    link_parts.append("..")
+                elif comp_flags & 0x02:
+                    link_parts.append("")
+                else:
+                    link_parts.append(comp.decode("utf-8", errors="ignore"))
+        elif sig == b"PX" and len(payload) >= 4:
+            mode = int.from_bytes(payload[:4], "little") & 0xFFFF
+        pos += entry_len
+    rr_name = "".join(name_parts).strip()
+    rr_link = ""
+    if link_flag:
+        rr_link = "/".join(part for part in link_parts if part != "") or ("/" if link_parts else "")
+        if link_parts and link_parts[0] == "":
+            rr_link = "/" + rr_link
+        if not rr_link:
+            rr_link = "/"
+    return rr_name, rr_link, mode
 
 
 def _inspect_iso_bytes(
@@ -374,23 +797,34 @@ def _inspect_iso_bytes(
     *,
     max_members: int,
     max_depth: int,
+    max_total_bytes: int,
 ) -> tuple[list[str], list[dict[str, Any]]]:
     if len(data) < 32768 + 2048 or data[32768:32774] != b"\x01CD001":
         return [], []
     pvd = data[32768 : 32768 + 2048]
     sector_size = struct.unpack("<H", pvd[128:130])[0] or 2048
+    if sector_size < 512 or sector_size > 65536:
+        sector_size = 2048
     root_rec = pvd[156:190]
     root_lba = struct.unpack("<I", root_rec[2:6])[0]
     root_len = struct.unpack("<I", root_rec[10:14])[0]
 
     members: list[str] = []
     lures: list[str] = []
+    script_hits: list[str] = []
+    malicious: list[str] = []
+    symlinks: list[str] = []
+    traversal = 0
+    file_records: list[tuple[str, int, int, str, int]] = []
 
     def _walk_dir(lba: int, length: int, prefix: str, depth: int) -> None:
+        nonlocal traversal
         if depth > max_depth or len(members) >= max_members or length <= 0:
             return
         start = lba * sector_size
         end = min(len(data), start + length)
+        if start < 0 or start >= len(data):
+            return
         pos = start
         while pos < end and len(members) < max_members:
             rec_len = data[pos]
@@ -406,24 +840,78 @@ def _inspect_iso_bytes(
             name_len = data[pos + 32]
             raw_name = data[pos + 33 : pos + 33 + name_len]
             if raw_name not in (b"\x00", b"\x01"):
-                fname = raw_name.decode("latin-1", errors="ignore").split(";", 1)[0].strip()
-                if fname and _is_safe_rel_path(fname):
+                rr_name, rr_link, rr_mode = _parse_iso_rock_ridge(data, pos, rec_len, name_len)
+                fname = (rr_name or raw_name.decode("latin-1", errors="ignore").split(";", 1)[0]).strip()
+                if fname not in ("", ".", ".."):
                     rel = f"{prefix}/{fname}" if prefix else fname
-                    members.append(rel)
-                    is_dir = bool(flags & 0x02)
-                    if is_dir:
-                        sub_lba = struct.unpack("<I", data[pos + 2 : pos + 6])[0]
-                        sub_len = struct.unpack("<I", data[pos + 10 : pos + 14])[0]
-                        _walk_dir(sub_lba, sub_len, rel, depth + 1)
+                    if not _is_safe_rel_path(rel):
+                        traversal += 1
                     else:
-                        ext = Path(fname).suffix.lower()
-                        if ext in _ISO_EXEC_EXTS:
-                            lures.append(fname)
+                        ext_lba = struct.unpack("<I", data[pos + 2 : pos + 6])[0]
+                        ext_len = struct.unpack("<I", data[pos + 10 : pos + 14])[0]
+                        is_dir = bool(flags & 0x02)
+                        if is_dir:
+                            members.append(rel)
+                            _walk_dir(ext_lba, ext_len, rel, depth + 1)
+                        else:
+                            members.append(rel)
+                            clean_rel = _normalize_member_path(rel)
+                            file_records.append((clean_rel, ext_lba, ext_len, rr_link, rr_mode))
             pos += rec_len
 
     _walk_dir(root_lba, root_len, "", 0)
 
+    total_read = 0
+    for rel, lba, size, rr_link, rr_mode in file_records:
+        ext = Path(rel).suffix.lower()
+        kind = _sensitive_member_kind(rel)
+        if rr_link:
+            if not _is_safe_symlink_target(rel, rr_link) or _targets_sensitive_path(rr_link):
+                symlinks.append(f"{_safe_basename(rel)} -> {_safe_basename(rr_link)}")
+            continue
+        if rr_mode & 0o6000:
+            malicious.append(f"{rel[:100]}:suid")
+        blob = b""
+        if size > 0 and size <= _MAX_MEMBER_INSPECT_BYTES and total_read + size <= max_total_bytes:
+            start = lba * sector_size
+            end = start + size
+            if start >= 0 and end <= len(data):
+                blob = data[start:end]
+                total_read += len(blob)
+        text = blob.decode("utf-8", errors="ignore") if blob else ""
+        remote_hit = bool(text and (_MEMBER_REMOTE_EXEC_RE.search(text) or _ASAR_EXEC_RE.search(text)))
+        if ext in _ISO_EXEC_EXTS:
+            lures.append(rel[:120])
+        if ext in _FILE_EXEC_EXTS or text.startswith("#!") or remote_hit:
+            script_hits.append(rel[:120])
+        if kind == "cron":
+            malicious.append(f"{rel[:100]}:cron")
+        elif kind == "ssh_key":
+            malicious.append(f"{rel[:100]}:ssh_key")
+        elif kind in ("systemd", "init") and text and (remote_hit or _PERSIST_EXEC_RE.search(text)):
+            malicious.append(f"{rel[:100]}:{kind}")
+
     findings: list[dict[str, Any]] = []
+    if traversal > 0:
+        findings.append({
+            "rule": "container.archive.path_traversal",
+            "severity": "high",
+            "mitre": ["T1036"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"ISO 9660 image contains {traversal} path traversal member name(s).",
+            "evidence": {"blocked_traversal": traversal, "container_kind": "iso"},
+        })
+    if symlinks:
+        findings.append({
+            "rule": "container.archive.symlink_escape",
+            "severity": "high",
+            "mitre": ["T1036"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"ISO 9660 image contains {len(symlinks)} unsafe Rock Ridge symlink(s).",
+            "evidence": {"links": symlinks[:8], "container_kind": "iso"},
+        })
     if lures:
         findings.append({
             "rule": "container.iso.executable_lure_dropper",
@@ -433,6 +921,26 @@ def _inspect_iso_bytes(
             "artifact": safe_name,
             "message": f"ISO 9660 image contains executable lure/dropper file(s): {', '.join(lures[:4])}.",
             "evidence": {"lure_files": lures[:8]},
+        })
+    if script_hits:
+        findings.append({
+            "rule": "container.iso.embedded_script",
+            "severity": "high",
+            "mitre": ["T1059"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"ISO 9660 image embeds executable script payload(s): {', '.join(script_hits[:4])}.",
+            "evidence": {"scripts": script_hits[:8]},
+        })
+    if malicious:
+        findings.append({
+            "rule": "container.iso.malicious_member",
+            "severity": "high",
+            "mitre": ["T1543", "T1098", "T1548"],
+            "tool": TOOL_NAME,
+            "artifact": safe_name,
+            "message": f"ISO 9660 image contains persistence/privilege member(s): {', '.join(malicious[:4])}.",
+            "evidence": {"members": sorted(set(malicious))[:10]},
         })
     return members, findings
 
@@ -470,7 +978,9 @@ def _inspect_bytes_recursive(
         )
         return members, findings, 0
     if kind == "iso":
-        members, findings = _inspect_iso_bytes(data, safe_name, max_members=max_members, max_depth=max_depth)
+        members, findings = _inspect_iso_bytes(
+            data, safe_name, max_members=max_members, max_depth=max_depth, max_total_bytes=max_total_bytes
+        )
         return members, findings, 0
 
     members = []
@@ -478,6 +988,10 @@ def _inspect_bytes_recursive(
     blocked_traversal = 0
     blocked_path_traversal = 0
     total_read = 0
+
+    tar_cron: list[str] = []
+    tar_remote: list[str] = []
+    tar_sensitive: list[str] = []
 
     if kind == "zip":
         try:
@@ -546,12 +1060,22 @@ def _inspect_bytes_recursive(
             pass
     elif kind == "tar":
         try:
-            with tarfile.open(fileobj=io.BytesIO(data), mode="r:*") as tf:
-                for tm in tf.getmembers()[:max_members]:
-                    clean_name = tm.name.lstrip("./")
+            with _open_bounded_tar(data) as tf:
+                for idx, tm in enumerate(tf):
+                    if idx >= max_members:
+                        break
+                    raw_name = (tm.name or "").replace("\\", "/")
+                    while raw_name.startswith("./"):
+                        raw_name = raw_name[2:]
+                    clean_name = raw_name
                     if tm.issym() or tm.islnk():
-                        if _is_safe_rel_path(clean_name) and not _is_safe_symlink_target(clean_name, tm.linkname):
+                        if not _is_safe_rel_path(clean_name):
                             blocked_traversal += 1
+                            blocked_path_traversal += 1
+                            continue
+                        if not _is_safe_symlink_target(clean_name, tm.linkname) or _targets_sensitive_path(tm.linkname):
+                            blocked_traversal += 1
+                            blocked_path_traversal += 1
                             findings.append({
                                 "rule": "container.archive.symlink_escape",
                                 "severity": "high",
@@ -573,6 +1097,12 @@ def _inspect_bytes_recursive(
                         blocked_path_traversal += 1
                         continue
                     members.append(clean_name)
+                    mode = int(tm.mode or 0)
+                    kind_hit = _sensitive_member_kind(clean_name)
+                    if kind_hit == "ssh_key":
+                        tar_sensitive.append(f"{clean_name[:100]}:ssh_key")
+                    if mode & 0o6000:
+                        tar_sensitive.append(f"{clean_name[:100]}:suid")
                     if tm.size > _MAX_MEMBER_INSPECT_BYTES or total_read + tm.size > max_total_bytes:
                         continue
                     fh = tf.extractfile(tm)
@@ -590,6 +1120,16 @@ def _inspect_bytes_recursive(
                             "message": f"Archive member `{_safe_basename(clean_name)}` contains standard EICAR malware test signature.",
                             "evidence": {"member": _safe_basename(clean_name), "depth": depth},
                         })
+                    reasons = _member_security_reasons(clean_name, mode, blob)
+                    if "remote_exec" in reasons:
+                        tar_remote.append(clean_name[:120])
+                    if "cron" in reasons and clean_name[:120] not in tar_cron:
+                        tar_cron.append(clean_name[:120])
+                    for r in ("systemd", "init", "ssh_key", "suid"):
+                        if r in reasons:
+                            tag = f"{clean_name[:100]}:{r}"
+                            if tag not in tar_sensitive:
+                                tar_sensitive.append(tag)
                     if out_dir is not None:
                         dest = out_dir / clean_name
                         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -608,8 +1148,41 @@ def _inspect_bytes_recursive(
                         )
                         findings.extend(sub_f)
                         blocked_traversal += sub_bt
-        except tarfile.TarError:
+        except (tarfile.TarError, OSError, EOFError, _DecompressionCapExceeded):
             pass
+
+    if kind == "tar":
+        if tar_cron:
+            findings.append({
+                "rule": "container.tar.cron_persistence",
+                "severity": "high",
+                "mitre": ["T1053.003"],
+                "tool": TOOL_NAME,
+                "artifact": safe_name,
+                "message": f"Archive plants cron persistence file(s): {', '.join(tar_cron[:4])}.",
+                "evidence": {"members": tar_cron[:8]},
+            })
+        if tar_remote:
+            findings.append({
+                "rule": "container.tar.remote_exec",
+                "severity": "high",
+                "mitre": ["T1059.004"],
+                "tool": TOOL_NAME,
+                "artifact": safe_name,
+                "message": f"Archive member(s) contain remote/obfuscated shell execution: {', '.join(tar_remote[:4])}.",
+                "evidence": {"members": tar_remote[:8]},
+            })
+        if tar_cron or tar_remote or tar_sensitive:
+            evidence_members = sorted(set(tar_cron + tar_remote + tar_sensitive))[:12]
+            findings.append({
+                "rule": "container.tar.malicious_member",
+                "severity": "high",
+                "mitre": ["T1543", "T1098", "T1548"],
+                "tool": TOOL_NAME,
+                "artifact": safe_name,
+                "message": f"Archive contains malicious member(s): {', '.join(evidence_members[:4])}.",
+                "evidence": {"members": evidence_members, "container_kind": "tar"},
+            })
 
     if blocked_path_traversal > 0 and depth == 0:
         findings.append({
@@ -685,6 +1258,16 @@ def unpack_container_primitive(
     f: Annotated[tools_re.ArtifactPath, Domain("family:archive")],
 ) -> Annotated[FindingsDoc, Domain("findings:container_primitive")]:
     """Unpack and statically inspect bounded archive/bundle containers (.asar/.ipa/.deb/.iso/.zip/.tar)."""
+    path = Path(str(f))
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(8)
+    except OSError:
+        head = b""
+    if _is_unix_archive_magic(head):
+        raise RuntimeError(
+            "unpack_container_primitive: compressed unix archive deferred to audit_unix_archive"
+        )
     rep = unpack_and_inspect(str(f))
     return FindingsDoc(
         findings=dicts_to_findings(rep.get("findings") or (), source_tool=TOOL_NAME),

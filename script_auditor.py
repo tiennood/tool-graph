@@ -1,10 +1,10 @@
 """script_auditor.py -- Python AST + Rust SIMD BytesAhoCorasick script auditor.
 
-Format-authoritative static analyzer for .py, .js, .ps1, .bat/.cmd, and .sh
-scripts. Uses exact Python ast.parse (with import-alias resolution, zero
-comment/docstring false positives) for Python sources and single-pass Rust
-ahocorasick_rs.BytesAhoCorasick prefiltering (with pure-stdlib fallback) for
-JavaScript, PowerShell, Batch, and POSIX Shell scripts.
+Format-authoritative static analyzer for .py, .js, .ps1, .bat/.cmd, .sh,
+.lua, .go, .rs, C/C++, and .html/.htm sources. Uses exact Python ast.parse
+(with import-alias resolution, zero comment/docstring false positives) for
+Python sources and single-pass Rust ahocorasick_rs.BytesAhoCorasick
+prefiltering (with pure-stdlib fallback) for the remaining languages.
 """
 import ast
 import importlib
@@ -69,9 +69,118 @@ _ANCHOR_SPEC: tuple[tuple[bytes, str], ...] = (
     (b"ld_preload", "sh_persist"),
     (b"crontab", "sh_persist"),
     (b"/etc/rc.local", "sh_persist"),
+    # Lua
+    (b"os.execute", "lua_exec"),
+    (b"io.popen", "lua_exec"),
+    (b"loadstring(", "lua_load"),
+    (b"load(", "lua_load"),
+    (b"loadstring (", "lua_load"),
+    (b"load (", "lua_load"),
+    # Go
+    (b"exec.command", "go_exec"),
+    # Rust
+    (b"command::new", "rust_exec"),
+    # C / C++
+    (b"system(", "c_exec"),
+    (b"system (", "c_exec"),
+    (b"popen(", "c_exec"),
+    (b"popen (", "c_exec"),
+    # HTML (.html/.htm); eval(/new function( reuse the js_exec/js_obf anchors
+    (b"<script", "html_active"),
+    (b"onload", "html_active"),
+    (b"onerror", "html_active"),
+    (b"eval (", "js_exec"),
+    # JScript encoded (.jse)
+    (b"#@~^", "js_obf"),
+    # VBScript / WSF / HTA
+    (b"createobject", "vbs_exec"),
+    (b"wscript.shell", "vbs_exec"),
+    (b"shell.application", "vbs_exec"),
+    (b"xmlhttp", "vbs_exec"),
+    (b"adodb.stream", "vbs_exec"),
+    (b"scripting.filesystemobject", "vbs_exec"),
+    (b"winmgmts", "vbs_exec"),
+    (b"getobject(", "vbs_exec"),
+    (b"executeglobal", "vbs_exec"),
+    (b"regwrite", "vbs_exec"),
+    (b"savetofile", "vbs_exec"),
+    (b"downloadfile", "vbs_exec"),
+    (b"chr(", "vbs_obf"),
+    (b"chrw(", "vbs_obf"),
+    (b"strreverse(", "vbs_obf"),
+    # PHP
+    (b"shell_exec(", "php_exec"),
+    (b"shell_exec (", "php_exec"),
+    (b"passthru(", "php_exec"),
+    (b"passthru (", "php_exec"),
+    (b"proc_open(", "php_exec"),
+    (b"proc_open (", "php_exec"),
+    (b"pcntl_exec(", "php_exec"),
+    (b"exec(", "php_exec"),
+    (b"exec (", "php_exec"),
+    (b"system(", "php_exec"),
+    (b"system (", "php_exec"),
+    (b"popen(", "php_exec"),
+    (b"popen (", "php_exec"),
+    (b"create_function(", "php_exec"),
+    (b"eval(", "php_exec"),
+    (b"assert(", "php_exec"),
+    (b"file_put_contents(", "php_exec"),
+    (b"curl_exec(", "php_exec"),
+    (b"fsockopen(", "php_exec"),
+    (b"base64_decode(", "php_obf"),
+    (b"gzinflate(", "php_obf"),
+    (b"gzuncompress(", "php_obf"),
+    (b"str_rot13(", "php_obf"),
+    # Ruby
+    (b"io.popen(", "ruby_exec"),
+    (b"io.popen (", "ruby_exec"),
+    (b"open3.", "ruby_exec"),
+    (b"%x{", "ruby_exec"),
+    (b"%x(", "ruby_exec"),
+    (b"%x[", "ruby_exec"),
+    (b"process.spawn(", "ruby_exec"),
+    (b"instance_eval(", "ruby_exec"),
+    (b"class_eval(", "ruby_exec"),
+    (b"syscall(", "ruby_exec"),
+    (b"exec(", "ruby_exec"),
+    (b"exec (", "ruby_exec"),
+    (b"system(", "ruby_exec"),
+    (b"system (", "ruby_exec"),
+    (b"`", "ruby_exec"),
+    (b"tcpsocket", "ruby_net"),
+    (b"udpsocket", "ruby_net"),
+    (b"net::http", "ruby_net"),
+    (b"marshal.load(", "ruby_obf"),
+    (b"yaml.load(", "ruby_obf"),
+    # Perl
+    (b"qx{", "perl_exec"),
+    (b"qx(", "perl_exec"),
+    (b"qx/", "perl_exec"),
+    (b"qx[", "perl_exec"),
+    (b"readpipe(", "perl_exec"),
+    (b"open(", "perl_exec"),
+    (b"exec(", "perl_exec"),
+    (b"exec (", "perl_exec"),
+    (b"system(", "perl_exec"),
+    (b"system (", "perl_exec"),
+    (b"eval(", "perl_exec"),
+    (b"`", "perl_exec"),
+    (b"lwp::useragent", "perl_net"),
+    (b"lwp::simple", "perl_net"),
+    (b"io::socket::inet", "perl_net"),
+    (b"net::socket", "perl_net"),
+    (b"mime::base64", "perl_obf"),
+    (b"decode_base64(", "perl_obf"),
 )
-_ANCHOR_PATTERNS: tuple[bytes, ...] = tuple(p for p, _ in _ANCHOR_SPEC)
-_ANCHOR_CATS: tuple[str, ...] = tuple(c for _, c in _ANCHOR_SPEC)
+# A pattern can belong to more than one category (e.g. "system(" is C, PHP,
+# Ruby and Perl). BytesAhoCorasick returns only one index per duplicate pattern,
+# so build the matcher from unique patterns and map each back to every category.
+_PATTERN_CATS: dict[bytes, tuple[str, ...]] = {}
+for _pat, _cat in _ANCHOR_SPEC:
+    _PATTERN_CATS[_pat] = (*_PATTERN_CATS.get(_pat, ()), _cat)
+_ANCHOR_PATTERNS: tuple[bytes, ...] = tuple(_PATTERN_CATS)
+_ANCHOR_CATS: tuple[tuple[str, ...], ...] = tuple(_PATTERN_CATS.values())
 
 # Targeted verification regexes (invoked only when Aho-Corasick category hits).
 _JS_EXEC_RE = re.compile(
@@ -115,6 +224,106 @@ _SH_PERSIST_RE = re.compile(
     r"(?:\bLD_PRELOAD\s*=|\bcrontab\s+(?:-l\b[^;\n]*\|\s*crontab|-e)|/etc/rc\.local\b)",
     re.IGNORECASE,
 )
+_LUA_OS_EXEC_RE = re.compile(r"\b(?:os\.execute|io\.popen)\s*\(", re.IGNORECASE)
+_LUA_DYNAMIC_LOAD_RE = re.compile(
+    r"(?<![A-Za-z0-9_])load(?:string)?\s*\(",
+    re.IGNORECASE,
+)
+_GO_EXEC_RE = re.compile(r"\bexec\.Command(?:Context)?\s*\(", re.IGNORECASE)
+_RUST_EXEC_RE = re.compile(r"\bCommand\s*::\s*new\s*\(", re.IGNORECASE)
+_C_OS_EXEC_RE = re.compile(r"(?:\bsystem\s*\(|\b_?popen\s*\()", re.IGNORECASE)
+_HTML_EXTERNAL_SCRIPT_RE = re.compile(
+    r"<script\b[^>]{0,400}\bsrc\s*=\s*[\"']?(?:https?:)?//[^\s\"'<>]+",
+    re.IGNORECASE,
+)
+_HTML_INLINE_HANDLER_RE = re.compile(
+    r"\bon(?:load|error)\s*=\s*([\"'])(.*?)\1",
+    re.IGNORECASE | re.DOTALL,
+)
+_HTML_INLINE_ACTIVE_RE = re.compile(
+    r"\beval\s*\(|\bnew\s+Function\s*\(",
+    re.IGNORECASE,
+)
+_HTML_HANDLER_SINK_RE = re.compile(
+    r"(?:\beval\s*\(|\bnew\s+Function\s*\(|\batob\s*\(|\bfetch\s*\(|"
+    r"XMLHttpRequest|document\.cookie|document\.write|innerHTML|"
+    r"\bimport\s*\(|javascript:|\blocation\s*=|window\.location)",
+    re.IGNORECASE,
+)
+_GO_DANGEROUS_ARG_RE = re.compile(
+    r"(?:\b(?:cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh|sh|bash|zsh|dash|curl|wget|mshta|"
+    r"certutil|bitsadmin|regsvr32|rundll32|osascript|python|perl)\b|"
+    r"[\"'](?:/c|-c|-enc|-nop|-e|https?://))",
+    re.IGNORECASE,
+)
+_RUST_DANGEROUS_ARG_RE = re.compile(
+    r"(?:\b(?:cmd(?:\.exe)?|powershell(?:\.exe)?|pwsh|sh|bash|zsh|dash|curl|wget|mshta|"
+    r"certutil|bitsadmin|regsvr32|rundll32|osascript|python|perl)\b|"
+    r"[\"'](?:/c|-c|-enc|-nop|-e|https?://))",
+    re.IGNORECASE,
+)
+_VBS_EXEC_RE = re.compile(
+    r"(?:"
+    r"\bCreateObject\s*\(\s*['\"](?:WScript\.Shell|Shell\.Application|"
+    r"Microsoft\.XMLHTTP|MSXML2\.(?:XMLHTTP|ServerXMLHTTP|DOMDocument|XMLHTTP\.\d+\.\d+)|"
+    r"WinHttp\.WinHttpRequest(?:\.\d+)?|ADODB\.Stream|Scripting\.FileSystemObject|"
+    r"WbemScripting\.SWbemLocator|InternetExplorer\.Application)['\"]"
+    r"|\bGetObject\s*\(\s*['\"]winmgmts:"
+    r"|\b(?:ExecuteGlobal|RegWrite|SaveToFile|DownloadFile)\b"
+    r"|\.(?:Run|Exec)\s+[^\r\n]{0,200}"
+    r"|\bwinmgmts:.*\b(?:Win32_Process|Create\s*\(|Startup\s*\()"
+    r"|\b(?:WScript\.Shell|Shell\.Application)\b"
+    r")",
+    re.IGNORECASE,
+)
+_VBS_OBF_RE = re.compile(
+    r"(?:\bchr[w]?\s*\([^)\r\n]{0,40}\)\s*(?:&|\+)\s*){8,}"
+    r"|\bStrReverse\s*\(",
+    re.IGNORECASE,
+)
+_PHP_EXEC_RE = re.compile(
+    r"(?:\b(?:eval|assert|create_function|system|exec|shell_exec|passthru|"
+    r"popen|proc_open|pcntl_exec)\s*\(|"
+    r"\b(?:file_put_contents|move_uploaded_file|curl_exec|fsockopen)\s*\([^)]{0,160}"
+    r"\$_(?:GET|POST|REQUEST|COOKIE|FILES)|\$_(?:GET|POST|REQUEST|COOKIE)\s*\[[^\]]+\]\s*\()",
+    re.IGNORECASE,
+)
+_PHP_OBF_RE = re.compile(
+    r"(?:\bbase64_decode\s*\(|\bgzinflate\s*\(|\bgzuncompress\s*\(|"
+    r"\bstr_rot13\s*\(|\bpreg_replace\s*\(\s*['\"][^'\"]{4,}/[a-z]*e[a-z]*['\"]|"
+    r"\bcreate_function\s*\(|\bcall_user_func(?:_array)?\s*\()",
+    re.IGNORECASE,
+)
+_RUBY_EXEC_RE = re.compile(
+    r"(?:\b(?:system|exec|spawn|eval|instance_eval|class_eval|syscall)\s*\(|"
+    r"\b(?:IO\.popen|Open3\.(?:popen3?|capture[23]?)?|Process\.spawn)\b|"
+    r"%x[\(\[\{<]|`[^`\r\n]{2,200}`)",
+    re.IGNORECASE,
+)
+_RUBY_NET_RE = re.compile(
+    r"(?:\bTCPSocket\.new\b|\bUDPSocket\.new\b|\bNet::HTTP\b|\bSocket\.new\b)",
+    re.IGNORECASE,
+)
+_RUBY_OBF_RE = re.compile(
+    r"(?:\bMarshal\.load\s*\(|\bYAML\.load\s*\(|\beval\s*\(\s*(?:Marshal|Base64|Zlib|IO\.read))",
+    re.IGNORECASE,
+)
+_PERL_EXEC_RE = re.compile(
+    r"(?:\b(?:system|exec|eval|readpipe)\s*(?:\(|['\"])|"
+    r"\bqx\s*[\(\[\{/]|"
+    r"\bopen\s*\(?\s*(?:my\s+)?\$\w+\s*,\s*['\"]\s*(?:\||\|-|-?\|)[^'\"]*['\"]|"
+    r"`[^`\r\n]{2,200}`)",
+    re.IGNORECASE,
+)
+_PERL_NET_RE = re.compile(
+    r"(?:\bLWP::(?:UserAgent|Simple)\b|\bIO::Socket::INET\b|\bNet::Socket\b|\bsocket\s*\()",
+    re.IGNORECASE,
+)
+_PERL_OBF_RE = re.compile(
+    r"(?:\bMIME::Base64\b|\bdecode_base64\s*\(|\bunpack\s*\(\s*['\"][HhCcBbe]|"
+    r"\beval\s*\(\s*(?:decode_base64|unpack))",
+    re.IGNORECASE,
+)
 
 _B64_BLOB_RE = re.compile(r"^[A-Za-z0-9+/=]{256,}$")
 _PY_INJECT_APIS = frozenset({
@@ -144,11 +353,11 @@ def _prefilter(lower_bytes: bytes) -> set[str]:
     cats: set[str] = set()
     if matcher is not None:
         for pat_idx, _start, _end in matcher.find_matches_as_indexes(lower_bytes):
-            cats.add(_ANCHOR_CATS[pat_idx])
+            cats.update(_ANCHOR_CATS[pat_idx])
         return cats
-    for pat, cat in _ANCHOR_SPEC:
-        if cat not in cats and pat in lower_bytes:
-            cats.add(cat)
+    for pat, pat_cats in _PATTERN_CATS.items():
+        if pat in lower_bytes:
+            cats.update(pat_cats)
     return cats
 
 
@@ -164,6 +373,30 @@ def _detect_language(path: Path, head: bytes) -> str:
         return "batch"
     if ext in (".sh", ".bash", ".zsh", ".ksh"):
         return "shell"
+    if ext == ".lua":
+        return "lua"
+    if ext == ".go":
+        return "go"
+    if ext == ".rs":
+        return "rust"
+    if ext in (".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx"):
+        return "c"
+    if ext in (".html", ".htm"):
+        return "html"
+    if ext in (".vbs", ".vbe"):
+        return "vbscript"
+    if ext in (".wsf", ".wsh"):
+        return "wsf"
+    if ext == ".hta":
+        return "hta"
+    if ext == ".jse":
+        return "jscript"
+    if ext in (".php", ".php3", ".php4", ".php5", ".phtml"):
+        return "php"
+    if ext in (".rb", ".rake", ".gemspec"):
+        return "ruby"
+    if ext in (".pl", ".pm"):
+        return "perl"
     first_line = head.split(b"\n", 1)[0].lower()
     if first_line.startswith(b"#!"):
         if b"python" in first_line:
@@ -172,6 +405,14 @@ def _detect_language(path: Path, head: bytes) -> str:
             return "javascript"
         if b"pwsh" in first_line or b"powershell" in first_line:
             return "powershell"
+        if b"lua" in first_line:
+            return "lua"
+        if b"php" in first_line:
+            return "php"
+        if b"ruby" in first_line:
+            return "ruby"
+        if b"perl" in first_line:
+            return "perl"
         if b"sh" in first_line:
             return "shell"
     return "unknown"
@@ -341,7 +582,7 @@ def _audit_non_python(lang: str, data: bytes) -> list[Finding]:
     text = data.decode("utf-8", "replace")
     findings: list[Finding] = []
 
-    if lang in ("javascript", "unknown"):
+    if lang in ("javascript", "jscript", "unknown", "hta", "wsf"):
         if "js_exec" in cats:
             hits = sorted({m.group(0).strip()[:64] for m in _JS_EXEC_RE.finditer(text)})
             if hits:
@@ -355,11 +596,14 @@ def _audit_non_python(lang: str, data: bytes) -> list[Finding]:
                 )
         if "js_obf" in cats:
             hits = sorted({m.group(0).strip()[:64] for m in _JS_OBF_RE.finditer(text)})
+            jse_encoded = lang == "jscript" and lower.lstrip().startswith(b"#@~^")
+            if jse_encoded and "jse_encoded" not in hits:
+                hits.append("jse_encoded")
             if hits:
                 findings.append(
                     Finding(
                         rule="script.js.obfuscation",
-                        severity="medium",
+                        severity="high" if jse_encoded else "medium",
                         message=f"JavaScript source contains {len(hits)} obfuscated payload/decoder pattern(s)",
                         evidence={"lang": lang, "sample": hits[:6]},
                     )
@@ -422,6 +666,228 @@ def _audit_non_python(lang: str, data: bytes) -> list[Finding]:
                     )
                 )
 
+    if lang == "lua":
+        if "lua_exec" in cats:
+            hits = sorted({m.group(0).strip()[:80] for m in _LUA_OS_EXEC_RE.finditer(text)})
+            if hits:
+                findings.append(
+                    Finding(
+                        rule="script.lua.os_exec",
+                        severity="high",
+                        message=f"Lua source invokes OS command execution: {len(hits)} marker(s)",
+                        evidence={"lang": lang, "sample": hits[:6]},
+                    )
+                )
+        if "lua_load" in cats:
+            hits = sorted({m.group(0).strip()[:80] for m in _LUA_DYNAMIC_LOAD_RE.finditer(text)})
+            if hits:
+                findings.append(
+                    Finding(
+                        rule="script.lua.dynamic_load",
+                        severity="high",
+                        message=f"Lua source decodes/loads dynamic code: {len(hits)} marker(s)",
+                        evidence={"lang": lang, "sample": hits[:6]},
+                    )
+                )
+
+    if lang == "go" and "go_exec" in cats:
+        matches = list(_GO_EXEC_RE.finditer(text))
+        hits = sorted({m.group(0).strip()[:80] for m in matches})
+        if hits:
+            suspicious = any(_GO_DANGEROUS_ARG_RE.search(text[m.end() : m.end() + 240]) for m in matches)
+            findings.append(
+                Finding(
+                    rule="script.go.exec_command",
+                    severity="high" if suspicious else "medium",
+                    message=f"Go source invokes external command execution: {len(hits)} marker(s)",
+                    evidence={"lang": lang, "sample": hits[:6], "suspicious_args": suspicious},
+                )
+            )
+
+    if lang == "rust" and "rust_exec" in cats:
+        matches = list(_RUST_EXEC_RE.finditer(text))
+        hits = sorted({m.group(0).strip()[:80] for m in matches})
+        if hits:
+            suspicious = any(
+                _RUST_DANGEROUS_ARG_RE.search(text[m.end() : m.end() + 240]) for m in matches
+            )
+            findings.append(
+                Finding(
+                    rule="script.rust.process_command",
+                    severity="high" if suspicious else "medium",
+                    message=f"Rust source invokes external process execution: {len(hits)} marker(s)",
+                    evidence={"lang": lang, "sample": hits[:6], "suspicious_args": suspicious},
+                )
+            )
+
+    if lang == "c" and "c_exec" in cats:
+        hits = sorted({m.group(0).strip()[:80] for m in _C_OS_EXEC_RE.finditer(text)})
+        if hits:
+            findings.append(
+                Finding(
+                    rule="script.c.system_exec",
+                    severity="high",
+                    message=f"C/C++ source invokes shell/process execution: {len(hits)} marker(s)",
+                    evidence={"lang": lang, "sample": hits[:6]},
+                )
+            )
+
+    if lang in ("vbscript", "hta", "wsf") and (
+        "vbs_exec" in cats or "vbs_obf" in cats or (lang == "hta" and "js_exec" in cats)
+    ):
+        rule_family = "hta" if lang == "hta" else "vbs"
+        vbs_hits = sorted({m.group(0).strip()[:80] for m in _VBS_EXEC_RE.finditer(text)})
+        if lang == "hta" and "js_exec" in cats:
+            vbs_hits = sorted(
+                set(vbs_hits) | {m.group(0).strip()[:80] for m in _JS_EXEC_RE.finditer(text)}
+            )
+        if vbs_hits:
+            findings.append(
+                Finding(
+                    rule=f"script.{rule_family}.scripting_exec",
+                    severity="high",
+                    message=f"{lang.upper()} source invokes {len(vbs_hits)} scripting-host/ActiveX execution pattern(s)",
+                    evidence={"lang": lang, "sample": vbs_hits[:6]},
+                )
+            )
+        chr_count = len(re.findall(r"\bchr[w]?\s*\(", text, re.IGNORECASE))
+        vbs_obf_hits: list[str] = []
+        if chr_count >= 8:
+            vbs_obf_hits.append(f"chr_chain(count={chr_count})")
+        if _VBS_OBF_RE.search(text):
+            vbs_obf_hits.extend(
+                sorted({m.group(0).strip()[:64] for m in _VBS_OBF_RE.finditer(text)})[:4]
+            )
+        if vbs_obf_hits:
+            findings.append(
+                Finding(
+                    rule=f"script.{rule_family}.obfuscation",
+                    severity="medium",
+                    message=f"{lang.upper()} source contains {len(set(vbs_obf_hits))} char-chain/StrReverse obfuscation marker(s)",
+                    evidence={"lang": lang, "sample": sorted(set(vbs_obf_hits))[:6]},
+                )
+            )
+
+    if lang == "php" and ("php_exec" in cats or "php_obf" in cats):
+        php_exec_hits = sorted({m.group(0).strip()[:80] for m in _PHP_EXEC_RE.finditer(text)})
+        if php_exec_hits:
+            findings.append(
+                Finding(
+                    rule="script.php.exec",
+                    severity="high",
+                    message=f"PHP source invokes {len(php_exec_hits)} shell/dynamic-code execution pattern(s)",
+                    evidence={"lang": lang, "sample": php_exec_hits[:6]},
+                )
+            )
+        php_obf_hits = sorted({m.group(0).strip()[:80] for m in _PHP_OBF_RE.finditer(text)})
+        if php_obf_hits:
+            findings.append(
+                Finding(
+                    rule="script.php.obfuscation",
+                    severity="high" if php_exec_hits else "medium",
+                    message=f"PHP source contains {len(php_obf_hits)} decoder/obfuscated-payload pattern(s)",
+                    evidence={"lang": lang, "sample": php_obf_hits[:6]},
+                )
+            )
+
+    if lang == "ruby" and ("ruby_exec" in cats or "ruby_net" in cats or "ruby_obf" in cats):
+        ruby_exec_hits = sorted({m.group(0).strip()[:80] for m in _RUBY_EXEC_RE.finditer(text)})
+        if ruby_exec_hits:
+            findings.append(
+                Finding(
+                    rule="script.rb.exec",
+                    severity="high",
+                    message=f"Ruby source invokes {len(ruby_exec_hits)} shell/process execution pattern(s)",
+                    evidence={"lang": lang, "sample": ruby_exec_hits[:6]},
+                )
+            )
+        ruby_net_hits: list[str] = []
+        if "ruby_net" in cats:
+            ruby_net_hits = sorted({m.group(0).strip()[:80] for m in _RUBY_NET_RE.finditer(text)})
+        if ruby_exec_hits and ruby_net_hits:
+            findings.append(
+                Finding(
+                    rule="script.rb.reverse_shell",
+                    severity="high",
+                    message="Ruby source combines network socket/HTTP use with shell/process execution",
+                    evidence={"lang": lang, "exec": ruby_exec_hits[:4], "net": ruby_net_hits[:4]},
+                )
+            )
+        ruby_obf_hits = sorted({m.group(0).strip()[:80] for m in _RUBY_OBF_RE.finditer(text)})
+        if ruby_obf_hits:
+            findings.append(
+                Finding(
+                    rule="script.rb.obfuscation",
+                    severity="medium",
+                    message=f"Ruby source contains {len(ruby_obf_hits)} unsafe deserialization/eval pattern(s)",
+                    evidence={"lang": lang, "sample": ruby_obf_hits[:6]},
+                )
+            )
+
+    if lang == "perl" and ("perl_exec" in cats or "perl_net" in cats or "perl_obf" in cats):
+        perl_exec_hits = sorted({m.group(0).strip()[:80] for m in _PERL_EXEC_RE.finditer(text)})
+        if perl_exec_hits:
+            findings.append(
+                Finding(
+                    rule="script.pl.exec",
+                    severity="high",
+                    message=f"Perl source invokes {len(perl_exec_hits)} shell/process execution pattern(s)",
+                    evidence={"lang": lang, "sample": perl_exec_hits[:6]},
+                )
+            )
+        perl_net_hits: list[str] = []
+        if "perl_net" in cats:
+            perl_net_hits = sorted({m.group(0).strip()[:80] for m in _PERL_NET_RE.finditer(text)})
+        if perl_exec_hits and perl_net_hits:
+            findings.append(
+                Finding(
+                    rule="script.pl.reverse_shell",
+                    severity="high",
+                    message="Perl source combines network socket/HTTP use with shell/process execution",
+                    evidence={"lang": lang, "exec": perl_exec_hits[:4], "net": perl_net_hits[:4]},
+                )
+            )
+        perl_obf_hits = sorted({m.group(0).strip()[:80] for m in _PERL_OBF_RE.finditer(text)})
+        if perl_obf_hits:
+            findings.append(
+                Finding(
+                    rule="script.pl.obfuscation",
+                    severity="high" if perl_exec_hits else "medium",
+                    message=f"Perl source contains {len(perl_obf_hits)} base64/eval decoder pattern(s)",
+                    evidence={"lang": lang, "sample": perl_obf_hits[:6]},
+                )
+            )
+
+    if lang == "html" and ({"html_active", "js_exec", "js_obf"} & cats):
+        ext_hits = sorted(
+            {m.group(0).strip()[:80] for m in _HTML_EXTERNAL_SCRIPT_RE.finditer(text)}
+        )
+        if ext_hits:
+            findings.append(
+                Finding(
+                    rule="script.html.external_script",
+                    severity="medium",
+                    message=f"HTML source references {len(ext_hits)} external script include(s)",
+                    evidence={"lang": lang, "sample": ext_hits[:6]},
+                )
+            )
+        inline_hits = {
+            m.group(0).strip()[:80] for m in _HTML_INLINE_ACTIVE_RE.finditer(text)
+        }
+        for m in _HTML_INLINE_HANDLER_RE.finditer(text):
+            handler_body = m.group(2) or ""
+            if _HTML_HANDLER_SINK_RE.search(handler_body):
+                inline_hits.add(m.group(0).strip()[:80])
+        if inline_hits:
+            findings.append(
+                Finding(
+                    rule="script.html.active_content",
+                    severity="high",
+                    message=f"HTML source contains {len(inline_hits)} inline-eval/event-handler pattern(s)",
+                    evidence={"lang": lang, "sample": sorted(inline_hits)[:6]},
+                )
+            )
+
     return findings
 
 
@@ -429,7 +895,7 @@ def _audit_non_python(lang: str, data: bytes) -> list[Finding]:
 def audit_script_source(
     f: Annotated[tools_re.ArtifactPath, Domain("script")],
 ) -> Annotated[FindingsDoc, Domain("findings:script")]:
-    """Format-authoritative AST + Rust BytesAhoCorasick auditor for .py/.js/.ps1/.bat/.sh."""
+    """Format-authoritative AST + Rust BytesAhoCorasick auditor for script sources."""
     path = Path(str(f))
     if not path.is_file():
         raise RuntimeError(f"audit_script_source: expected regular file, got {path}")

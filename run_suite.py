@@ -257,6 +257,15 @@ SUITE = [
     ("verify_wave67.py", []),
     # Wave 68 (v7.0.0): MAJOR ARCHITECTURE -- 5-Primitive Universal Decomposition Engine, 72/72 Z3 & 94/94 Suite.
     ("verify_wave68.py", []),
+    # Wheel/build installs must carry runtime assets (ledger, config, rules, plugins, integrations).
+    ("verify_wheel_assets.py", []),
+    # Findings bridge + non-APK input families (URL/domain/IP/live-ref/scripts/docs/email/RTF/pkg/workspace).
+    ("verify_findings_model_bridge.py", []),
+    ("verify_input_families.py", []),
+    ("verify_pkg_archive_extended.py", []),
+    ("verify_script_workspace_extended.py", []),
+    ("verify_adversarial_edge_cases.py", []),
+    ("verify_doc_script_web_extended.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
@@ -621,9 +630,23 @@ def _run_one(
 
     check_env = dict(env or os.environ)
     sub_tmp: tempfile.TemporaryDirectory[str] | None = None
-    if "REWB_LATENCY_LEDGER" not in check_env or "REWB_STATE_DIR" not in check_env:
+    # A caller-set REWB_LATENCY_LEDGER pointing at a fresh temp path used to
+    # skip seeding: every check then saw an empty ledger, priced zero tools and
+    # failed with plan.infeasible. Seed any missing/empty ledger, keep a real one.
+    ledger_setting = (
+        check_env.get("REWB_LATENCY_LEDGER") or check_env.get("REWB_COST__LEDGER_PATH")
+    )
+    ledger_ready = False
+    if ledger_setting:
+        ledger_candidate = Path(ledger_setting)
+        if not ledger_candidate.is_absolute():
+            ledger_candidate = HERE / ledger_candidate
+        ledger_ready = (
+            ledger_candidate.is_file() and ledger_candidate.stat().st_size > 0
+        )
+    if not ledger_ready or "REWB_STATE_DIR" not in check_env:
         sub_tmp = tempfile.TemporaryDirectory(prefix=f"rg_chk_{target.stem}_")
-        if "REWB_LATENCY_LEDGER" not in check_env and "REWB_COST__LEDGER_PATH" not in check_env:
+        if not ledger_ready:
             isolated = Path(sub_tmp.name) / "latency_ledger.jsonl"
             committed = HERE / "latency_ledger.jsonl"
             if committed.is_file():

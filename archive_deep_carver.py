@@ -1,4 +1,4 @@
-"""archive_deep_carver.py -- Zero-subprocess streaming .deb / .tar.xz / .tar.zst / .tar.bz2 auditor.
+"""archive_deep_carver.py -- Zero-subprocess streaming .deb / .tar.gz / .tar.xz / .tar.zst / .tar.bz2 auditor.
 
 Streams Unix packages and compressed tarballs directly in memory using stdlib C
 `lzma`/`bz2`/`tarfile`, installed C `zstandard` (lazy-loaded), and `isal_stream`
@@ -33,6 +33,7 @@ tools_re.MAGIC.setdefault(
         b"\xfd7zXZ\x00",
         b"\x28\xb5\x2f\xfd",
         b"BZh",
+        b"\x1f\x8b",
     ),
 )
 
@@ -58,8 +59,34 @@ _SENSITIVE_PATHS = (
     "etc/sudoers",
     "etc/cron.d/",
     "etc/crontab",
+    "etc/cron.hourly/",
+    "etc/cron.daily/",
+    "etc/cron.weekly/",
+    "etc/cron.monthly/",
+    "var/spool/cron/",
     "etc/shadow",
     "root/.ssh/",
+    ".ssh/authorized_keys",
+    "etc/systemd/system/",
+    "lib/systemd/system/",
+    "usr/lib/systemd/system/",
+    "etc/init.d/",
+    "etc/rc.local",
+)
+_SCRIPT_EXTS = (
+    ".sh", ".bash", ".zsh", ".ksh", ".ps1", ".bat", ".cmd", ".vbs",
+    ".js", ".mjs", ".cjs", ".py", ".pl", ".rb", ".php", ".service", ".timer",
+)
+_PAYLOAD_SCRIPT_RE = re.compile(
+    r"(?:(?:curl|wget|fetch)\b[^\n|]{0,160}\|\s*(?:sh|bash|ash|dash|zsh)\b"
+    r"|base64\s+-d[^\n|]{0,100}\|\s*(?:sh|bash)\b"
+    r"|/dev/tcp/|\b(?:nc|ncat)\b[^\n]{0,40}\s-e\s|bash\s+-i\s+>&"
+    r"|powershell[^\n]{0,80}-(?:enc|encodedcommand)\b|\bchild_process\b|\bexecSync\s*\()",
+    re.IGNORECASE,
+)
+_PERSIST_CONTENT_RE = re.compile(
+    r"(?:@reboot|\bExecStart(?:Pre|Post)?\s*=[^\n]*(?:/tmp/|/dev/shm/|curl|wget|/bin/sh\s+-c|bash\s+-c|base64|nc\s))",
+    re.IGNORECASE,
 )
 _SUSPICIOUS_SCRIPT_RE = re.compile(
     r"(?:(?:curl|wget)\s+[^\n|]{3,160}\|\s*(?:ba)?sh\b"
@@ -176,6 +203,8 @@ class _ArchiveAccumulator:
         "suid_sgid",
         "sensitive_paths",
         "suspicious_scripts",
+        "malicious_members",
+        "data_tar_malicious",
         "cap_exceeded",
     )
 
@@ -188,9 +217,11 @@ class _ArchiveAccumulator:
         self.suid_sgid: list[str] = []
         self.sensitive_paths: list[str] = []
         self.suspicious_scripts: list[str] = []
+        self.malicious_members: list[str] = []
+        self.data_tar_malicious: list[str] = []
         self.cap_exceeded = False
 
-    def inspect_tar_stream(self, raw_stream: Any, *, is_control: bool = False) -> None:
+    def inspect_tar_stream(self, raw_stream: Any, *, is_control: bool = False, is_data: bool = False) -> None:
         bounded = _BoundedStream(raw_stream, _MAX_STREAM_BYTES)
         try:
             with tarfile.open(fileobj=bounded, mode="r|") as tf:
@@ -230,10 +261,10 @@ class _ArchiveAccumulator:
                         self.suid_sgid.append(f"{stripped or name} (0o{member.mode & 0o7777:04o})")
 
                     # 4. Sensitive system path check
-                    if (
-                        any(stripped.startswith(sp) or stripped == sp.rstrip("/") for sp in _SENSITIVE_PATHS)
-                        and len(self.sensitive_paths) < 10
-                    ):
+                    sensitive_hit = any(
+                        stripped.startswith(sp) or stripped == sp.rstrip("/") for sp in _SENSITIVE_PATHS
+                    )
+                    if sensitive_hit and len(self.sensitive_paths) < 10:
                         self.sensitive_paths.append(stripped[:120])
 
                     base = stripped.rsplit("/", 1)[-1].lower()
@@ -245,6 +276,56 @@ class _ArchiveAccumulator:
                             m = _SUSPICIOUS_SCRIPT_RE.search(text)
                             if m:
                                 self.suspicious_scripts.append(f"{base}: {m.group(0).strip()[:80]}")
+                        continue
+
+                    # 5b. Data-tar persistence / payload audit (cron, systemd, init, ssh, scripts, JS)
+                    if not is_control and member.size > 0:
+                        cron_path = stripped in ("etc/crontab",) or stripped.startswith((
+                            "etc/cron.d/", "etc/cron.hourly/", "etc/cron.daily/",
+                            "etc/cron.weekly/", "etc/cron.monthly/", "var/spool/cron/",
+                        ))
+                        systemd_path = stripped.startswith((
+                            "etc/systemd/", "lib/systemd/", "usr/lib/systemd/", "run/systemd/system/",
+                        ))
+                        init_path = stripped in ("etc/inittab", "etc/rc.local") or stripped.startswith((
+                            "etc/init.d/", "etc/rc0.d/", "etc/rc1.d/", "etc/rc2.d/", "etc/rc3.d/",
+                            "etc/rc4.d/", "etc/rc5.d/", "etc/rc6.d/", "etc/rcs.d/", "etc/profile.d/",
+                            "etc/update-motd.d/",
+                        ))
+                        ssh_path = base in (
+                            "authorized_keys", "authorized_keys2", "id_rsa", "id_ed25519",
+                            "id_ecdsa", "id_dsa", "id_rsa.pub", "id_ed25519.pub",
+                        )
+                        if ssh_path:
+                            tag = f"{stripped[:110]}:ssh_key"
+                            if tag not in self.malicious_members:
+                                self.malicious_members.append(tag)
+                            if is_data and tag not in self.data_tar_malicious:
+                                self.data_tar_malicious.append(tag)
+                        candidate_payload = (
+                            cron_path or systemd_path or init_path or ssh_path
+                            or stripped.lower().endswith(_SCRIPT_EXTS)
+                        )
+                        read_cap = _MAX_SCRIPT_BYTES if candidate_payload else _MAX_ELF_HEADER_BYTES
+                        extracted = tf.extractfile(member)
+                        if extracted is not None:
+                            head = extracted.read(read_cap)
+                            if head[:4] == b"\x7fELF" and self.elf_count < _MAX_ELF_CHECKS:
+                                self.elf_count += 1
+                                if _elf_has_rwx_segment(head):
+                                    self.elf_rwx.append(stripped or name)
+                            if not is_control and candidate_payload and (
+                                b"\x00" not in head[:4096] or head[:4] == b"\x7fELF"
+                            ):
+                                text = head.decode("utf-8", "replace")
+                                hit = _PAYLOAD_SCRIPT_RE.search(text)
+                                persist_hit = _PERSIST_CONTENT_RE.search(text)
+                                if hit or (persist_hit and (cron_path or systemd_path or init_path)):
+                                    tag = f"{stripped[:110]}:{((hit or persist_hit).group(0) if (hit or persist_hit) else 'payload')[:40]}"
+                                    if tag not in self.malicious_members:
+                                        self.malicious_members.append(tag)
+                                    if is_data and tag not in self.data_tar_malicious:
+                                        self.data_tar_malicious.append(tag)
                         continue
 
                     # 6. Embedded ELF RWX / exec-stack header inspection (first 4 KB only)
@@ -307,6 +388,20 @@ class _ArchiveAccumulator:
                 message="archive writes to sensitive system persistence/privilege path(s)",
                 evidence={"paths": self.sensitive_paths},
             ))
+        if self.malicious_members:
+            findings.append(Finding(
+                rule="archive.malicious_member",
+                severity="high",
+                message="archive contains malicious persistence or remote-execution payload member(s)",
+                evidence={"members": self.malicious_members[:12]},
+            ))
+        if self.data_tar_malicious:
+            findings.append(Finding(
+                rule="archive.deb.data_tar_malicious_member",
+                severity="high",
+                message="Debian data.tar.* payload contains malicious persistence/execution member(s)",
+                evidence={"members": self.data_tar_malicious[:12]},
+            ))
         if self.cap_exceeded:
             findings.append(Finding(
                 rule="archive.decompression_cap",
@@ -317,10 +412,17 @@ class _ArchiveAccumulator:
         return FindingsDoc(findings=findings, authority="format")
 
 
-def _open_decompressed_tar(raw_fh: Any, magic: bytes, acc: _ArchiveAccumulator, *, is_control: bool = False) -> None:
+def _open_decompressed_tar(
+    raw_fh: Any,
+    magic: bytes,
+    acc: _ArchiveAccumulator,
+    *,
+    is_control: bool = False,
+    is_data: bool = False,
+) -> None:
     if magic.startswith(_XZ_MAGIC):
         with lzma.LZMAFile(raw_fh, mode="rb") as xf:
-            acc.inspect_tar_stream(xf, is_control=is_control)
+            acc.inspect_tar_stream(xf, is_control=is_control, is_data=is_data)
         return
     if magic.startswith(_ZSTD_MAGIC):
         zstd = _get_zstd()
@@ -328,22 +430,22 @@ def _open_decompressed_tar(raw_fh: Any, magic: bytes, acc: _ArchiveAccumulator, 
             raise RuntimeError("audit_unix_archive: zstandard package unavailable for .zst stream")
         dctx = zstd.ZstdDecompressor()
         with dctx.stream_reader(raw_fh, closefd=False) as zf:
-            acc.inspect_tar_stream(zf, is_control=is_control)
+            acc.inspect_tar_stream(zf, is_control=is_control, is_data=is_data)
         return
     if magic.startswith(_BZ2_MAGIC):
         with bz2.BZ2File(raw_fh, mode="rb") as bf:
-            acc.inspect_tar_stream(bf, is_control=is_control)
+            acc.inspect_tar_stream(bf, is_control=is_control, is_data=is_data)
         return
     if magic.startswith(_GZIP_MAGIC):
         if _isal_stream is not None:
             with _isal_stream.fast_gzip_open(raw_fh, mode="rb") as gf:
-                acc.inspect_tar_stream(gf, is_control=is_control)
+                acc.inspect_tar_stream(gf, is_control=is_control, is_data=is_data)
         else:
             with gzip.GzipFile(fileobj=raw_fh, mode="rb") as gf:
-                acc.inspect_tar_stream(gf, is_control=is_control)
+                acc.inspect_tar_stream(gf, is_control=is_control, is_data=is_data)
         return
     # Plain uncompressed tar stream
-    acc.inspect_tar_stream(raw_fh, is_control=is_control)
+    acc.inspect_tar_stream(raw_fh, is_control=is_control, is_data=is_data)
 
 
 def _audit_deb(path: Path, acc: _ArchiveAccumulator) -> None:
@@ -369,9 +471,12 @@ def _audit_deb(path: Path, acc: _ArchiveAccumulator) -> None:
 
             if mname.startswith("control.tar") or mname.startswith("data.tar"):
                 is_ctrl = mname.startswith("control.tar")
+                is_data = mname.startswith("data.tar")
                 fh.seek(data_off)
                 payload = fh.read(msize)
-                _open_decompressed_tar(io.BytesIO(payload), payload[:8], acc, is_control=is_ctrl)
+                _open_decompressed_tar(
+                    io.BytesIO(payload), payload[:8], acc, is_control=is_ctrl, is_data=is_data
+                )
                 parsed_any_tar = True
 
             # AR members are 2-byte aligned.

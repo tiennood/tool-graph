@@ -12,6 +12,7 @@ and `import entrypoint` stay fast.
 """
 from __future__ import annotations
 
+import importlib
 import json
 import logging
 import os
@@ -42,6 +43,20 @@ def _load_runtime() -> tuple[Any, Any, Any, Any]:
     from models import FindingsDoc  # noqa: PLC0415
 
     return P, router, tools_re, FindingsDoc
+
+
+def _load_deep_router() -> Any:
+    """Load `universal_artifact_router` at runtime without a static AST import edge.
+
+    Gate #8 forbids import SCCs; `universal_artifact_router -> deep_budget_orchestrator
+    -> scan_driver` already exists, so a static import back would close the cycle.
+    """
+    return importlib.import_module("universal_artifact_router")
+
+
+def _load_package_scanner() -> Any:
+    """Load `package_ecosystem_deep_scanner` at runtime without a static AST edge."""
+    return importlib.import_module("package_ecosystem_deep_scanner")
 
 
 def _fast_dumps(obj: Any) -> str:
@@ -78,12 +93,42 @@ def _dump_findings(doc: Any) -> list[dict[str, Any]]:
 
 
 EXIT = {"allow": 0, "warn": 1, "block": 2, "inconclusive": 3}
+# Package archives whose router domain (`zip`) has no package-ecosystem branch,
+# so `scan` would otherwise run generic zip unpacking and miss supply-chain rules.
+_PACKAGE_ROUTE_EXTS = frozenset({".whl", ".nupkg", ".vsix", ".crx"})
+# JVM archives route through the planner's jvm analyzer (`audit_jvm_archive`) for
+# bytecode/manifest findings; scan_package adds supply-chain package findings on top.
+_JVM_PACKAGE_EXTS = frozenset({".jar", ".war", ".ear"})
 TELEMETRY = Path(tempfile.gettempdir()) / "rg_cache" / "router_queries.jsonl"
 DEFAULT_ASK = "file này có an toàn không"
 DEFAULT_STATE_DIR = Path(__file__).with_name(".rewb_state")
 _TELEMETRY_LOCK = threading.Lock()
 _AUTO_STATE_LOCK = threading.Lock()
 _AUTO_STATE_CACHE: dict[str, tuple[tuple[int, int, int, int], Any, Any, list[str]]] = {}
+# Recursion guard: deep_budget_orchestrator baseline re-enters analyze() from a
+# ThreadPoolExecutor worker thread, where thread-local state is not inherited.
+# Process-wide refcounted key set with a lock so nested fallbacks cannot fire
+# across thread boundaries while concurrent scans remain safe.
+_FALLBACK_LOCK = threading.Lock()
+_FALLBACK_ACTIVE: dict[str, int] = {}
+
+
+def _fallback_enter(key: str) -> bool:
+    with _FALLBACK_LOCK:
+        depth = _FALLBACK_ACTIVE.get(key, 0)
+        if depth > 0:
+            return False
+        _FALLBACK_ACTIVE[key] = 1
+        return True
+
+
+def _fallback_leave(key: str) -> None:
+    with _FALLBACK_LOCK:
+        depth = _FALLBACK_ACTIVE.get(key, 0)
+        if depth <= 1:
+            _FALLBACK_ACTIVE.pop(key, None)
+        else:
+            _FALLBACK_ACTIVE[key] = depth - 1
 
 
 def _state_stat_sig(sdir: Path) -> tuple[int, int, int, int]:
@@ -255,6 +300,179 @@ def _persist_autonomous_state(sdir: Path, bandit: Any, distiller: Any, compiled_
         _AUTO_STATE_CACHE[resolved_key] = (sig, bandit, distiller, compiled_macros)
 
 
+def _non_file_target_envelope(
+    path: str | Path,
+    ask: str,
+    budget_s: float | None,
+) -> dict[str, Any]:
+    """Route URL, domain, IP, live-ref, directory, or missing path into the scan envelope.
+
+    `scan` used to hand every argument to `Path(path)` and fail with a traceback
+    (empty stdout) for non-file targets. `auto_deep_scan` already knows how to
+    classify and scan those targets; this projects its output to the same 4-key
+    envelope that `scan` returns.
+    """
+    raw = str(path).strip()
+    if not raw:
+        return _invalid_target_envelope(ask, budget_s, "target.invalid", "target is empty")
+    was_file = False
+    try:
+        was_file = Path(raw).is_file()
+    except OSError:
+        was_file = False
+
+    if was_file:
+        return None  # type: ignore[return-value]
+
+    uar = _load_deep_router()
+
+    try:
+        route_family = str(uar.classify_artifact(raw)[0])
+    except Exception:  # noqa: BLE001
+        route_family = "unknown"
+
+    if route_family not in {"workspace", "web_url", "network_target", "live_ref"}:
+        reason = "target.not_found"
+        return _invalid_target_envelope(
+            ask, budget_s, reason, f"target is not a readable file ({reason})"
+        )
+
+    t0 = time.perf_counter()
+    eff_budget = float(budget_s) if budget_s is not None else 15.0
+    deep = uar.auto_deep_scan(raw, budget_s=eff_budget)
+    elapsed = round(time.perf_counter() - t0, 4)
+    return _project_deep_scan(deep, elapsed, eff_budget, route_family, [ask], f"universal_artifact_router route_family={route_family}")
+
+
+def _invalid_target_envelope(
+    ask: str,
+    budget_s: float | None,
+    reason: str,
+    rationale: str,
+) -> dict[str, Any]:
+    return {
+        "verdict": {
+            "decision": "inconclusive",
+            "reasons": [reason],
+            "severity_counts": {"high": 0, "medium": 0, "low": 0, "info": 0},
+            "budget_ok": True,
+            "total_p90_s": 0.0,
+        },
+        "execution": {
+            "plan_status": f"error:{reason.split('.')[-1]}",
+            "steps": [],
+            "elapsed_s": 0.0,
+            "budget_s": budget_s,
+            "predicted_p90_s": 0.0,
+            "cache_hits": [],
+            "approved": False,
+            "dag_depth": 0,
+            "dag_layers": [],
+        },
+        "findings": [],
+        "route": {
+            "domain": "unknown",
+            "goals": [ask],
+            "rationale": rationale,
+        },
+    }
+
+
+def _project_deep_scan(
+    deep: dict[str, Any],
+    elapsed: float,
+    eff_budget: float,
+    domain: str,
+    goals: list[str],
+    rationale: str,
+) -> dict[str, Any]:
+    """Project `universal_artifact_router.auto_deep_scan` output to the 4-key scan envelope."""
+    raw_findings = deep.get("findings") or {}
+    items = (
+        list(raw_findings.get("items") or [])
+        if isinstance(raw_findings, dict)
+        else list(raw_findings)
+    )
+    raw_verdict = deep.get("verdict") or {}
+    total_p90 = float(raw_verdict.get("total_p90_s") or 0.0)
+    steps = list(deep.get("scanners_invoked") or [])
+    aux_branches = {
+        "magika_verify",
+        "convergent_apk_fusion",
+        "fixpoint_decomposer",
+        "polyglot_secondary_fanout",
+        "universal_unknown_blob_fallback",
+    }
+    primary_tel = [
+        t for t in (deep.get("branch_telemetry") or [])
+        if str(t.get("branch") or "") not in aux_branches
+    ]
+    all_primary_failed = bool(primary_tel) and all(
+        t.get("status") == "skipped" for t in primary_tel
+    )
+    plan_status = str(
+        raw_verdict.get("plan_status")
+        or ("degraded" if all_primary_failed and not items else "ok")
+    )
+    return {
+        "verdict": {
+            "decision": str(raw_verdict.get("decision") or "inconclusive"),
+            "reasons": list(raw_verdict.get("reasons") or []),
+            "severity_counts": dict(raw_verdict.get("severity_counts") or {}),
+            "budget_ok": bool(raw_verdict.get("budget_ok", True)),
+            "total_p90_s": total_p90,
+        },
+        "execution": {
+            "plan_status": plan_status,
+            "steps": steps,
+            "elapsed_s": elapsed,
+            "budget_s": eff_budget,
+            "predicted_p90_s": total_p90,
+            "cache_hits": [],
+            "approved": False,
+            "dag_depth": len(steps),
+            "dag_layers": [],
+        },
+        "findings": items,
+        "route": {
+            "domain": domain,
+            "goals": goals,
+            "rationale": rationale,
+        },
+    }
+
+
+def _jvm_package_findings_doc(target: Path, findings_doc_cls: Any) -> Any:
+    """Run the bounded ZIP package scanner on a JVM archive and wrap its findings.
+
+    JVM archives (`.jar`/`.war`/`.ear`) are routed by the planner to
+    `audit_jvm_archive`; supply-chain package rules (`pkg.jar.native_jni_drop`,
+    path traversal, encrypted members, ...) come from `scan_package` and are
+    merged as a format-authoritative findings doc before the verdict is computed.
+    """
+    try:
+        pkg = _load_package_scanner()
+        report = pkg.scan_package(target)
+        from models import Finding  # noqa: PLC0415
+
+        items = [
+            Finding(
+                rule=str(item["rule"]),
+                severity=str(item.get("severity") or "info"),
+                message=str(item.get("message") or ""),
+                evidence=dict(item.get("evidence") or {}),
+            )
+            for item in (report.get("findings") or [])
+            if isinstance(item, dict) and item.get("rule")
+        ]
+    except Exception as exc:  # noqa: BLE001 -- jvm findings stay valid if package scan fails
+        logging.getLogger(__name__).debug("jvm package scan skipped: %s", exc)
+        return None
+    if not items:
+        return None
+    return findings_doc_cls(findings=items, authority="format")
+
+
 def analyze(
     path: str | Path,
     ask: str | None = None,
@@ -276,6 +494,11 @@ def analyze(
 
     target = Path(path)
     query = ask or DEFAULT_ASK
+
+    if not target.is_file():
+        routed_envelope = _non_file_target_envelope(path, str(query), budget_s)
+        if routed_envelope is not None:
+            return routed_envelope
 
     eff_retrieval = retrieval_mode if retrieval_mode is not None else ("scaled" if autonomous else "keyword")
     eff_auto_adapt = (True if auto_adapt is None else bool(auto_adapt)) if autonomous else bool(auto_adapt)
@@ -301,6 +524,30 @@ def analyze(
         if solver is not None
         else ("hypergraph" if autonomous else "best_first")
     )
+
+    if target.suffix.lower() in _PACKAGE_ROUTE_EXTS:
+        try:
+            fb_key = str(target.resolve())
+        except OSError:
+            fb_key = str(target)
+        if _fallback_enter(fb_key):
+            uar_pkg = _load_deep_router()
+
+            eff_budget = float(budget_s) if budget_s is not None else 10.0
+            t_pkg = time.perf_counter()
+            try:
+                deep = uar_pkg.auto_deep_scan(str(target), budget_s=eff_budget)
+                return _project_deep_scan(
+                    deep,
+                    round(time.perf_counter() - t_pkg, 4),
+                    eff_budget,
+                    "package",
+                    [query],
+                    "universal_artifact_router package route",
+                )
+            finally:
+                _fallback_leave(fb_key)
+
     request, trace = router.route(
         query, target, retrieval_mode=eff_retrieval, approve=approve, solver=eff_solver
     )
@@ -310,6 +557,32 @@ def analyze(
     from verdict import VerdictDoc, decide  # noqa: PLC0415
 
     if request.status != "ok":
+        # Domains the intent router has no closed-vocabulary intent for (eml, rtf,
+        # artifact/evm/svg/tar/pkl, ...) fall through to the universal deep router so
+        # `scan` stays usable for every input family instead of returning plan.empty.
+        fb_key = ""
+        if request.status == "empty" and target.is_file():
+            try:
+                fb_key = str(target.resolve())
+            except OSError:
+                fb_key = str(target)
+        if fb_key and _fallback_enter(fb_key):
+            uar_fb = _load_deep_router()
+
+            eff_budget = float(budget_s) if budget_s is not None else float(request.budget_s or 10.0)
+            t_fb = time.perf_counter()
+            try:
+                deep = uar_fb.auto_deep_scan(str(target), budget_s=eff_budget)
+                return _project_deep_scan(
+                    deep,
+                    round(time.perf_counter() - t_fb, 4),
+                    eff_budget,
+                    domain,
+                    [str(g) for g in request.goals] or [query],
+                    f"universal_artifact_router fallback ({request.rationale})",
+                )
+            finally:
+                _fallback_leave(fb_key)
         exec_block: dict[str, Any] = {
             "plan_status": request.status, "steps": [], "elapsed_s": 0.0,
             "budget_s": request.budget_s, "predicted_p90_s": 0.0,
@@ -383,6 +656,13 @@ def analyze(
         value for value in run.get("outputs", {}).values()
         if isinstance(value, VerdictDoc)
     ]
+    pkg_extra_steps: list[str] = []
+    if domain == "jar" and target.suffix.lower() in _JVM_PACKAGE_EXTS:
+        pkg_doc = _jvm_package_findings_doc(target, FindingsDoc)
+        if pkg_doc is not None:
+            findings_docs.append(pkg_doc)
+            format_docs.append(pkg_doc)
+            pkg_extra_steps.append("package_ecosystem_deep_scanner")
     format_findings = _merge_findings(format_docs, authority="format")
     all_findings = _merge_findings(findings_docs, authority="merged")
     eff_budget = budget_s if budget_s is not None else request.budget_s
@@ -394,9 +674,11 @@ def analyze(
         verdict = decide(all_findings, "enrichment_only", run["predicted_p90_s"], eff_budget)
     else:
         verdict = decide(None, run["plan_status"], run["predicted_p90_s"], eff_budget)
+    step_names = [step["tool"] for step in run["steps"]]
+    step_names.extend(name for name in pkg_extra_steps if name not in step_names)
     exec_payload: dict[str, Any] = {
         "plan_status": run["plan_status"],
-        "steps": [step["tool"] for step in run["steps"]],
+        "steps": step_names,
         "elapsed_s": round(time.perf_counter() - started, 3),
         "budget_s": budget_s if budget_s is not None else request.budget_s,
         "predicted_p90_s": run["predicted_p90_s"],

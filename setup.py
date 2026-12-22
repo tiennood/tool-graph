@@ -1,8 +1,18 @@
-"""setup.py -- dynamic flat-layout py_modules discovery for wheel & editable installs."""
+"""setup.py -- dynamic flat-layout py_modules discovery for wheel & editable installs.
+
+The flat layout puts every module at the site-packages root, so runtime assets
+(`latency_ledger.jsonl`, `rewb_config.toml`, `tool_manifest.json`, `rules/`,
+`plugins/`, `integrations/`) must land beside them. `data_files` alone installs
+into the interpreter prefix, where `Path(__file__).with_name(...)` can never see
+them -- a wheel build without these assets prices every tool as unmeasured and
+refuses every plan. `build_py` copies them into `build_lib` so the wheel root
+carries both modules and data.
+"""
 
 from pathlib import Path
 
 from setuptools import setup
+from setuptools.command.build_py import build_py as _build_py
 
 _HERE = Path(__file__).resolve().parent
 _EXCLUDE_PREFIXES = ("verify_", "bench_", "elite_", "_")
@@ -28,26 +38,44 @@ py_modules = sorted(
     and p.name not in _EXCLUDE_NAMES
 )
 
-data_files: list[tuple[str, list[str]]] = []
-if (_HERE / "tool_manifest.json").is_file():
-    data_files.append(("", ["tool_manifest.json"]))
-if (_HERE / "rules" / "declarative_formats.toml").is_file():
-    data_files.append(("rules", ["rules/declarative_formats.toml"]))
-if (_HERE / "integrations").is_dir():
-    _integrations = sorted(
-        f"integrations/{p.name}"
-        for p in (_HERE / "integrations").iterdir()
-        if p.is_file()
-    )
-    if _integrations:
-        data_files.append(("integrations", _integrations))
-if (_HERE / "plugins").is_dir():
-    _plugins = sorted(
-        f"plugins/{p.name}"
-        for p in (_HERE / "plugins").glob("*.toml")
-        if p.is_file()
-    )
-    if _plugins:
-        data_files.append(("plugins", _plugins))
+_RUNTIME_FILES = (
+    "tool_manifest.json",
+    "rewb_config.toml",
+    "latency_ledger.jsonl",
+    "rules/declarative_formats.toml",
+)
+_RUNTIME_GLOBS = (
+    "rules/yara/*.yar",
+    "integrations/*",
+    "plugins/*.toml",
+)
 
-setup(py_modules=py_modules, data_files=data_files)
+
+def runtime_assets() -> list[str]:
+    """Repo-relative paths of data files the CLI reads next to its modules."""
+    assets: list[str] = [rel for rel in _RUNTIME_FILES if (_HERE / rel).is_file()]
+    for pattern in _RUNTIME_GLOBS:
+        assets.extend(
+            p.relative_to(_HERE).as_posix()
+            for p in sorted(_HERE.glob(pattern))
+            if p.is_file()
+        )
+    return assets
+
+
+class build_py(_build_py):
+    """Copy runtime assets into the wheel root beside the flat py_modules."""
+
+    def run(self) -> None:
+        super().run()
+        root = Path(self.build_lib)
+        for rel in runtime_assets():
+            dst = root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            self.copy_file(str(_HERE / rel), str(dst), preserve_mode=False)
+
+
+setup(
+    py_modules=py_modules,
+    cmdclass={"build_py": build_py},
+)

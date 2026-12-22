@@ -390,7 +390,7 @@ def detect_domain(path: str | Path) -> str:
     except OSError:
         pass
     with file.open("rb") as handle:
-        head = handle.read(20)
+        head = handle.read(8192)
     if head.startswith(b"MZ"):
         dom = "pe"
     elif head.startswith(b"\x7fELF"):
@@ -424,7 +424,20 @@ def detect_domain(path: str | Path) -> str:
         dom = "unix_archive"
     elif head.startswith(b"\x1f\x8b"):
         lname = file.name.lower()
-        dom = "targz" if lname.endswith((".tar.gz", ".tgz")) else "gzip"
+        if lname.endswith((".tar.gz", ".tgz")):
+            dom = "targz"
+        else:
+            # Content-first: a plain `.gz` whose decompressed head is a tar
+            # (ustar magic at offset 257) routes to the unix archive auditor.
+            dom = "gzip"
+            try:
+                import zlib  # noqa: PLC0415
+
+                dec = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(head[:8192], 4096)
+                if len(dec) >= 262 and dec[257:262] == b"ustar":
+                    dom = "unix_archive"
+            except Exception:  # noqa: BLE001
+                pass
     elif head.startswith(b"PK\x03\x04"):
         import zipfile
 
@@ -452,7 +465,14 @@ def detect_domain(path: str | Path) -> str:
                 dom = "zip"
     elif file.suffix.lower() in (".json", ".jsonl", ".ndjson", ".csv", ".tsv"):
         dom = "structured"
-    elif file.suffix.lower() in (".py", ".js", ".mjs", ".cjs", ".ps1", ".psm1", ".bat", ".cmd", ".sh", ".bash") or head.startswith(b"#!"):
+    elif file.suffix.lower() in (
+        ".py", ".pyw", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx",
+        ".ps1", ".psm1", ".psd1", ".bat", ".cmd", ".sh", ".bash", ".zsh", ".ksh",
+        ".lua", ".go", ".rs", ".c", ".h", ".cc", ".cpp", ".cxx", ".hpp", ".hh", ".hxx",
+        ".html", ".htm", ".vbs", ".vbe", ".wsf", ".wsh", ".hta", ".jse",
+        ".php", ".php3", ".php4", ".php5", ".phtml", ".rb", ".rake", ".gemspec",
+        ".pl", ".pm", ".java", ".jsp", ".cs", ".swift",
+    ) or head.startswith(b"#!"):
         dom = "script"
     elif file.suffix.lower() == ".eml" or head.startswith((b"From:", b"Return-Path:", b"Received:", b"MIME-Version:")):
         dom = "eml"
