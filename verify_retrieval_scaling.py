@@ -173,7 +173,7 @@ def _call_apply_bitmask(idx, scores, ctx, lat):
 
 
 def case_pure_stdlib_imports() -> dict:
-    src = (HERE / "retrieval_scaling.py").read_text(encoding="utf-8")
+    src = (HERE / "src" / "toolgraph_sec" / "routing" / "retrieval_scaling.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
     imported: set[str] = set()
     for node in ast.walk(tree):

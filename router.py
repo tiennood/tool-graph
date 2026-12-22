@@ -1,4 +1,4 @@
-"""Compatibility shim -> toolgraph_sec.routing.router (Phase 1 move)."""
+"""Compatibility shim -> toolgraph_sec.routing.router (packaged layout)."""
 from __future__ import annotations
 
 import sys

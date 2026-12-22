@@ -216,7 +216,9 @@ def _collect_registry_snapshot(repo_root: Path) -> tuple[dict[str, Any], list[Pa
                 src = None
             if src:
                 src_path = Path(src).resolve()
-                if src_path.is_file() and src_path.parent == repo_root:
+                pkg_root = (repo_root / "src" / "toolgraph_sec").resolve()
+                in_repo = src_path.parent == repo_root or pkg_root in src_path.parents
+                if src_path.is_file() and in_repo:
                     source_files.add(src_path)
 
     for extra_name in (
@@ -230,6 +232,12 @@ def _collect_registry_snapshot(repo_root: Path) -> tuple[dict[str, Any], list[Pa
         cand = (repo_root / extra_name).resolve()
         if cand.is_file():
             source_files.add(cand)
+            continue
+        for sub in ("fusion", "analyzers", "routing", "core", "tools", "exporters", "primitives", "servers"):
+            alt = (repo_root / "src" / "toolgraph_sec" / sub / extra_name).resolve()
+            if alt.is_file():
+                source_files.add(alt)
+                break
 
     summary = {
         "total_tools": len(nodes),

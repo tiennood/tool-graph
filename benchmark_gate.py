@@ -303,6 +303,9 @@ def check_fusion_parity_gate(repo_dir: str | Path | None = None) -> dict[str, An
     started = time.perf_counter()
     root = Path(repo_dir).resolve() if repo_dir is not None else HERE
     caf_path = root / "convergent_apk_fusion.py"
+    pkg_caf = root / "src" / "toolgraph_sec" / "fusion" / "convergent_apk_fusion.py"
+    if pkg_caf.is_file():
+        caf_path = pkg_caf
     if not caf_path.exists():
         return {
             "passed": False,

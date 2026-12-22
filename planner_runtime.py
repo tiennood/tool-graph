@@ -1,4 +1,4 @@
-"""Compatibility shim -> toolgraph_sec.routing.planner_runtime (Phase 1 move)."""
+"""Compatibility shim -> toolgraph_sec.routing.planner_runtime (packaged layout)."""
 from __future__ import annotations
 
 import sys

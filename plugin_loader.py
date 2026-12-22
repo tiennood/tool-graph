@@ -1,4 +1,4 @@
-"""Compatibility shim -> toolgraph_sec.tools.plugin_loader (Phase 1 move)."""
+"""Compatibility shim -> toolgraph_sec.tools.plugin_loader (packaged layout)."""
 from __future__ import annotations
 
 import sys

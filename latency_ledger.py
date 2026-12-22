@@ -1,4 +1,4 @@
-"""Compatibility shim -> toolgraph_sec.core.latency_ledger (Phase 1 move)."""
+"""Compatibility shim -> toolgraph_sec.core.latency_ledger (packaged layout)."""
 from __future__ import annotations
 
 import sys

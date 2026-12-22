@@ -1,8 +1,9 @@
-"""setup.py -- dynamic flat-layout py_modules discovery for wheel & editable installs.
+"""setup.py -- dynamic py_modules shim discovery for wheel & editable installs.
 
-The flat layout puts every module at the site-packages root, so runtime assets
-(`latency_ledger.jsonl`, `rewb_config.toml`, `tool_manifest.json`, `rules/`,
-`plugins/`, `integrations/`) must land beside them. `data_files` alone installs
+The canonical modules live under `src/toolgraph_sec/`; the repository root keeps
+thin compatibility shims as `py_modules` so flat imports and old command lines
+continue to resolve. Runtime assets (`latency_ledger.jsonl`, `rewb_config.toml`,
+`tool_manifest.json`, `rules/`, `plugins/`, `integrations/`) land beside them. `data_files` alone installs
 into the interpreter prefix, where `Path(__file__).with_name(...)` can never see
 them -- a wheel build without these assets prices every tool as unmeasured and
 refuses every plan. `build_py` copies them into `build_lib` so the wheel root

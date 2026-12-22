@@ -1,4 +1,4 @@
-"""Compatibility shim -> toolgraph_sec.routing.fixpoint_decomposer (Phase 1 move)."""
+"""Compatibility shim -> toolgraph_sec.routing.fixpoint_decomposer (packaged layout)."""
 from __future__ import annotations
 
 import sys

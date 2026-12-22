@@ -1,4 +1,4 @@
-"""Compatibility shim -> toolgraph_sec.core.domains (Phase 1 move)."""
+"""Compatibility shim -> toolgraph_sec.core.domains (packaged layout)."""
 from __future__ import annotations
 
 import sys

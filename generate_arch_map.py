@@ -1,6 +1,6 @@
 """generate_arch_map.py -- Deterministic AST architecture mapper & hidden-bug auditor.
 
-Scans all top-level Python modules in the repository via stdlib `ast` (zero external
+Scans all Python modules (packaged sources + root scripts/shims) via stdlib `ast` (zero external
 dependencies) and emits `docs/ARCHITECTURE_MAP.md` containing:
   1. High-level 7-layer Mermaid architecture diagram derived from real AST imports.
   2. Hub-module dependency Mermaid graph (top imported core modules).

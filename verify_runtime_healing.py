@@ -87,7 +87,7 @@ class MergedOut(BaseModel):
 
 
 def case_pure_stdlib_imports() -> dict:
-    src = (HERE / "runtime_healing.py").read_text(encoding="utf-8")
+    src = (HERE / "src" / "toolgraph_sec" / "routing" / "runtime_healing.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
     imported: set[str] = set()
     for node in ast.walk(tree):

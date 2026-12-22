@@ -1,4 +1,4 @@
-"""Compatibility shim -> toolgraph_sec.core.typed_graph (Phase 1 move)."""
+"""Compatibility shim -> toolgraph_sec.core.typed_graph (packaged layout)."""
 from __future__ import annotations
 
 import sys

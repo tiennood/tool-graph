@@ -85,7 +85,7 @@ def _sha256_or_none(path: Path) -> str | None:
 
 
 def case_pure_stdlib_imports() -> dict:
-    src = (HERE / "online_adaptation.py").read_text(encoding="utf-8")
+    src = (HERE / "src" / "toolgraph_sec" / "routing" / "online_adaptation.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
     imported: set[str] = set()
     for node in ast.walk(tree):

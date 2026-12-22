@@ -18,7 +18,7 @@ _MODULES: frozenset[str] = frozenset(__all__)
 
 def __getattr__(name: str) -> ModuleType:
     if name in _MODULES:
-        mod = importlib.import_module(name)
+        mod = importlib.import_module(f".{name}", __name__)
         globals()[name] = mod
         return mod
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

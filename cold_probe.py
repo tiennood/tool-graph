@@ -1,4 +1,4 @@
-"""Compatibility shim -> toolgraph_sec.tools.cold_probe (Phase 1 move)."""
+"""Compatibility shim -> toolgraph_sec.tools.cold_probe (packaged layout)."""
 from __future__ import annotations
 
 import sys
