@@ -61,7 +61,7 @@ jobs:
       - name: Install verified external CLI tools (rg, fd, tlsx, katana)
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python setup_tools.py --only rg,fd,tlsx,katana --best-effort
+        run: python -m toolgraph_sec.tools.setup_tools --only rg,fd,tlsx,katana --best-effort
 
       - name: Lint with Ruff
         run: ruff check .
@@ -70,7 +70,7 @@ jobs:
         run: |
           python -c "
           import json, subprocess, sys
-          proc = subprocess.run([sys.executable, 'cost_model.py'], capture_output=True, text=True, check=True)
+          proc = subprocess.run([sys.executable, '-m', 'toolgraph_sec.core.cost_model'], capture_output=True, text=True, check=True)
           print(proc.stdout)
           report = json.loads(proc.stdout)
           assert report['price_vs_latency_inversions'] == 0, report

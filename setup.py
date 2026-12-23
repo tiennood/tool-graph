@@ -1,13 +1,10 @@
-"""setup.py -- dynamic py_modules shim discovery for wheel & editable installs.
+"""setup.py -- package build hooks for wheel & editable installs.
 
-The canonical modules live under `src/toolgraph_sec/`; the repository root keeps
-thin compatibility shims as `py_modules` so flat imports and old command lines
-continue to resolve. Runtime assets (`latency_ledger.jsonl`, `rewb_config.toml`,
-`tool_manifest.json`, `rules/`, `plugins/`, `integrations/`) land beside them. `data_files` alone installs
-into the interpreter prefix, where `Path(__file__).with_name(...)` can never see
-them -- a wheel build without these assets prices every tool as unmeasured and
-refuses every plan. `build_py` copies them into `build_lib` so the wheel root
-carries both modules and data.
+Canonical modules live under `src/toolgraph_sec/`. `build_py` writes a 1-line
+`toolgraph_sec_compat.pth` file so flat legacy imports resolve to the canonical
+package automatically without shipping 200+ root shim files, and copies runtime
+assets (`latency_ledger.jsonl`, `rewb_config.toml`, `tool_manifest.json`,
+`rules/`, `plugins/`, `integrations/`) into `build_lib` beside the package.
 """
 
 from pathlib import Path
@@ -19,23 +16,18 @@ _HERE = Path(__file__).resolve().parent
 _EXCLUDE_PREFIXES = ("verify_", "bench_", "elite_", "_")
 _EXCLUDE_NAMES = {
     "setup.py",
-    "gen_domains.py",
     "ci_runner.py",
     "run_suite.py",
     "suite_xdist_plugin.py",
     "install_git_hooks.py",
     "corpus_eval.py",
-    "diag_androguard.py",
-    "measure_unseen.py",
-    "mime_spine.py",
 }
 
 py_modules = sorted(
     p.stem
     for p in _HERE.glob("*.py")
     if not p.name.startswith(_EXCLUDE_PREFIXES)
-    # cold_probe has a packaged implementation and is imported by the plugin loader.
-    and (not p.name.endswith("_probe.py") or p.name == "cold_probe.py")
+    and not p.name.endswith("_probe.py")
     and p.name not in _EXCLUDE_NAMES
 )
 
@@ -67,11 +59,12 @@ def runtime_assets() -> list[str]:
 
 
 class build_py(_build_py):
-    """Copy runtime assets into the wheel root beside the flat py_modules."""
+    """Copy runtime assets and flat-import .pth hook into the wheel root."""
 
     def run(self) -> None:
         super().run()
         root = Path(self.build_lib)
+        (root / "toolgraph_sec_compat.pth").write_text("import toolgraph_sec\n", encoding="utf-8")
         for rel in runtime_assets():
             dst = root / rel
             dst.parent.mkdir(parents=True, exist_ok=True)

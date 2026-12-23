@@ -45,6 +45,7 @@ CI_CHECKS: list[str] = [
     "verify_v80_architecture.py",
     "verify_wheel_assets.py",
     "verify_adversarial_bypasses.py",
+    "verify_cross_surface.py",
     "verify_fixpoint_self_connect.py",
     "verify_v74_ecosystem.py",
 ]

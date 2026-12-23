@@ -57,7 +57,7 @@ def check_cache(root: Path) -> None:
         assert key() == absent, f"Non-reproducible cache key for {member}"
 
     deps = {p.relative_to(ROOT).as_posix() for p in run_suite.collect_local_deps(ROOT / "verify_cache_ttl.py")}
-    required = {"cache.py", "src/toolgraph_sec/core/cache.py", "src/toolgraph_sec/__init__.py",
+    required = {"src/toolgraph_sec/core/cache.py", "src/toolgraph_sec/__init__.py",
                 "src/toolgraph_sec/core/__init__.py"}
     assert required <= deps, f"Missing cache dependencies: {sorted(required - deps)}"
     assert "verify_v80_architecture.py" not in deps, "Registry entries leaked into the cache key"

@@ -29,7 +29,7 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 
 ## Architecture
 
-> For the AST-generated module/layer map see [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md), for quality & release controls see [docs/MAINTENANCE_PLAN.md](docs/MAINTENANCE_PLAN.md) and [docs/QUALITY_INVENTORY.md](docs/QUALITY_INVENTORY.md), for the cross-surface exposure graph design & code-verified falsification audit see [docs/CROSS_SURFACE_ARCHITECTURE.md](docs/CROSS_SURFACE_ARCHITECTURE.md), for the `v7.0.0` 5-Primitive Universal Decomposition Engine see [docs/V7_FIVE_PRIMITIVES.md](docs/V7_FIVE_PRIMITIVES.md), for formal proofs see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), for `v6.0.0` Omni-Artifact Architecture see [docs/V6_OMNI_ARCHITECTURE.md](docs/V6_OMNI_ARCHITECTURE.md), for `v4.0.0` see [docs/V4_ARCHITECTURE_GUIDE.md](docs/V4_ARCHITECTURE_GUIDE.md), for the `v2.0.0` operator reference see [docs/V2_PLATFORM_GUIDE.md](docs/V2_PLATFORM_GUIDE.md), for obfuscated Unity/Android API work see [docs/UNITY_OBFUSCATED_API_EXTRACTION.md](docs/UNITY_OBFUSCATED_API_EXTRACTION.md), and for runtime-gate/API-exploit lessons see [docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md](docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md).
+> For the AST-generated module/layer map see [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md), for quality & release controls see [docs/MAINTENANCE_PLAN.md](docs/MAINTENANCE_PLAN.md) and [docs/QUALITY_INVENTORY.md](docs/QUALITY_INVENTORY.md), for the cross-surface exposure graph design & code-verified falsification audit see [docs/CROSS_SURFACE_ARCHITECTURE.md](docs/CROSS_SURFACE_ARCHITECTURE.md), and for formal proofs see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```mermaid
 flowchart TD
@@ -112,7 +112,10 @@ tool-graph granian-daemon --workers 4                      # Launch 12,000+ RPS 
 
 # Export OASIS SARIF 2.1.0 for GitHub Code Scanning (zero host-path PII)
 tool-graph auto-deep ./target --json > scan.json
-python sarif_stix_exporter.py scan.json --sarif results.sarif
+python -m toolgraph_sec.exporters.sarif_stix_exporter scan.json --sarif results.sarif
+
+# Cross-Surface Attack & Exposure Graph across Mobile APK/IPA + Web JS/.js.map + Git/IaC/Docker
+tool-graph cross-surface ./app.apk ./web-dist ./repo --compact
 ```
 
 Drop into any GitHub Actions workflow in one line to gate PRs and upload SARIF 2.1.0 to **Security → Code scanning**:
@@ -127,7 +130,7 @@ Drop into any GitHub Actions workflow in one line to gate PRs and upload SARIF 2
 
 ### Historical External Corpus Evaluation (`f6223ca`)
 
-The [v8 baseline](docs/V8_BASELINE.md) records a Windows run on 2026-12-18. Both profiles used the same 52 unique samples from the local cache, with no cross-bucket SHA-256 duplicates or errors.
+A historical Windows run on 2026-12-18 evaluated 52 unique samples from the local cache across both profiles, with no cross-bucket SHA-256 duplicates or errors.
 
 | Profile | N | TP | FP | TN | FN | Precision | Recall | F1 | p50 | p90 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -330,7 +333,7 @@ python entrypoint.py plugin-init my_analyzer pe --out ./my_plugins
 python entrypoint.py plugin-validate ./my_plugins/my_analyzer.py
 
 # Real-time directory watcher with JSONL triage alerts + campaign clustering
-python watch_daemon.py --dir ./incoming --once
+python -m toolgraph_sec.servers.watch_daemon --dir ./incoming --once
 ```
 
 ### 5. Algorithmic Breakthroughs (Python API)
@@ -386,7 +389,7 @@ Run `tool-graph doctor --json` to inspect the installation offline. From a sourc
 
 ```bash
 # Audit empirical cost model (must report price_vs_latency_inversions == 0)
-python cost_model.py
+python -m toolgraph_sec.core.cost_model
 
 # Run the verification suite (LPT-scheduled + AST import-closure SHA-256 cached; or --xdist via suite_xdist_plugin.py)
 python run_suite.py --workers 8

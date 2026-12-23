@@ -1425,7 +1425,8 @@ def daemon_start(
 
     cmd = [
         sys.executable,
-        str(HERE / "warm_daemon.py"),
+        "-m",
+        "toolgraph_sec.servers.warm_daemon",
         "serve",
         "--port",
         str(int(port)),
@@ -1433,6 +1434,10 @@ def daemon_start(
         str(sdir),
     ]
     env = dict(os.environ, REWB_STATE_DIR=str(sdir))
+    src_dir = HERE / "src"
+    if src_dir.is_dir():
+        prev_pp = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{prev_pp}" if prev_pp else str(src_dir)
     kwargs: dict[str, Any] = {
         "stdin": subprocess.DEVNULL,
         "stdout": subprocess.DEVNULL,

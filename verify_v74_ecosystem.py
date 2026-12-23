@@ -17,6 +17,14 @@ Verifies:
 """
 from __future__ import annotations
 
+import sys as _tg_sys
+from pathlib import Path as _tg_Path
+
+_tg_src = _tg_Path(__file__).resolve().parent / "src"
+if _tg_src.is_dir() and str(_tg_src) not in _tg_sys.path:
+    _tg_sys.path.insert(0, str(_tg_src))
+__import__("toolgraph_sec")
+
 import asyncio
 import json
 import os
@@ -96,7 +104,7 @@ def _verify_mcp_installer() -> dict[str, Any]:
         srv = (cfg.get("mcpServers") or {}).get(mcpi.SERVER_KEY)
         assert isinstance(srv, dict), f"missing {mcpi.SERVER_KEY} for client {client}"
         assert srv.get("command") == "python3"
-        assert srv.get("args") == ["-m", "mcp_server_stdio"]
+        assert srv.get("args") == ["-m", "toolgraph_sec.servers.mcp_server_stdio"]
 
     with tempfile.TemporaryDirectory(prefix="v74_mcp_") as td:
         cfg_path = Path(td) / "mcp_config.json"

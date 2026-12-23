@@ -134,18 +134,33 @@ def extract_artifact_indicators(report: Mapping[str, Any], index: int = 0) -> di
             for m in _SO_NAME_RE.finditer(stxt):
                 indicators.add(f"native_so:{_safe_basename(m.group(0), m.group(0)).lower()}")
 
-        # Package / attribution identifiers
+        # Package / attribution / cross-surface pivot identifiers
         for pk, pfx in (
             ("package", "pkg"),
             ("package_name", "pkg"),
             ("imphash", "imphash"),
             ("rich_md5", "rich"),
             ("signer_sha256", "signer"),
+            ("secret_digest", "secret"),
+            ("context_host", "api_host"),
         ):
             for pv in _iter_str_values(ev.get(pk)):
                 cleaned = pv.strip().lower()
                 if cleaned:
                     indicators.add(f"{pfx}:{cleaned}")
+
+    # Cross-surface normalized entities (Secrets, API hosts, Cloud refs)
+    surf = report.get("surface_entities")
+    if isinstance(surf, Mapping):
+        for sec in surf.get("secrets") or ():
+            if isinstance(sec, Mapping) and sec.get("digest"):
+                indicators.add(f"secret:{str(sec['digest']).strip().lower()}")
+        for ep in surf.get("endpoints") or ():
+            if isinstance(ep, Mapping) and ep.get("host"):
+                indicators.add(f"api_host:{str(ep['host']).strip().lower()}")
+        for cl in surf.get("cloud_refs") or ():
+            if isinstance(cl, Mapping) and cl.get("resource"):
+                indicators.add(f"cloud:{str(cl.get('provider') or 'cloud').strip().lower()}:{str(cl['resource']).strip().lower()}")
 
     return {
         "index": index,

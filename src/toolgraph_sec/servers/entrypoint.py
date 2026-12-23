@@ -1318,6 +1318,30 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.flush()
         return 0
 
+    if cmd == "cross-surface":
+        import cross_surface_graph  # noqa: PLC0415
+
+        cs_targets: list[str] = []
+        include_git = True
+        compact = False
+        for tok in rest:
+            if tok == "--no-git-history":
+                include_git = False
+            elif tok == "--compact":
+                compact = True
+            elif not tok.startswith("-"):
+                cs_targets.append(tok)
+        if not cs_targets:
+            sys.stderr.write("usage: tool-graph cross-surface <target1> [target2 ...] [--no-git-history] [--compact]\n")
+            return 64
+        rep = cross_surface_graph.correlate_cross_surface(cs_targets, include_git_history=include_git)
+        sys.stdout.write(
+            (json.dumps(rep, separators=(",", ":"), ensure_ascii=False) if compact else json.dumps(rep, indent=2, ensure_ascii=False))
+            + "\n"
+        )
+        sys.stdout.flush()
+        return 0
+
     if cmd == "daemon":
         import warm_daemon  # noqa: PLC0415
 

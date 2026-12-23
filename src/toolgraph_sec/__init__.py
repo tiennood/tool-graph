@@ -3,7 +3,81 @@
 from __future__ import annotations
 
 import importlib
+import importlib.abc
+import importlib.machinery
+import importlib.util
+import os
+import sys
+from pathlib import Path
 from typing import Any
+
+_COMPAT_SUBPACKAGES: tuple[str, ...] = (
+    "core",
+    "primitives",
+    "analyzers",
+    "fusion",
+    "exporters",
+    "routing",
+    "servers",
+    "tools",
+)
+
+
+def _build_flat_compat_map() -> dict[str, str]:
+    pkg_dir = Path(__file__).resolve().parent
+    mapping: dict[str, str] = {}
+    for sub in _COMPAT_SUBPACKAGES:
+        sub_dir = pkg_dir / sub
+        if not sub_dir.is_dir():
+            continue
+        with os.scandir(sub_dir) as entries:
+            for entry in entries:
+                name = entry.name
+                if name.endswith(".py") and name != "__init__.py" and entry.is_file():
+                    stem = name[:-3]
+                    mapping.setdefault(stem, f"toolgraph_sec.{sub}.{stem}")
+    return mapping
+
+
+class _FlatCompatLoader(importlib.abc.Loader):
+    def __init__(self, alias: str, target: str) -> None:
+        self._alias = alias
+        self._target = target
+
+    def create_module(self, spec: importlib.machinery.ModuleSpec) -> Any:
+        return None
+
+    def exec_module(self, module: Any) -> None:
+        canonical = importlib.import_module(self._target)
+        sys.modules[self._alias] = canonical
+
+    def get_code(self, fullname: str) -> Any:
+        spec = importlib.util.find_spec(self._target)
+        if spec is None or spec.loader is None or not hasattr(spec.loader, "get_code"):
+            return None
+        return spec.loader.get_code(self._target)
+
+
+class _FlatCompatFinder(importlib.abc.MetaPathFinder):
+    def __init__(self, mapping: dict[str, str]) -> None:
+        self._mapping = mapping
+
+    def find_spec(self, fullname: str, path: Any = None, target: Any = None) -> importlib.machinery.ModuleSpec | None:
+        if "." in fullname:
+            return None
+        canonical = self._mapping.get(fullname)
+        if canonical is None:
+            return None
+        return importlib.machinery.ModuleSpec(fullname, _FlatCompatLoader(fullname, canonical))
+
+
+def _install_flat_compat() -> None:
+    if any(type(f).__name__ == "_FlatCompatFinder" for f in sys.meta_path):
+        return
+    sys.meta_path.append(_FlatCompatFinder(_build_flat_compat_map()))
+
+
+_install_flat_compat()
 
 __all__: tuple[str, ...] = (
     "__version__",

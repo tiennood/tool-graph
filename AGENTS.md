@@ -3,10 +3,10 @@
 Read this file, [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md), [docs/MAINTENANCE_PLAN.md](docs/MAINTENANCE_PLAN.md), and [docs/CROSS_SURFACE_ARCHITECTURE.md](docs/CROSS_SURFACE_ARCHITECTURE.md) **before** modifying any code in `toolgraph-sec` (`tool-graph`).
 
 ## 1. What This Repo Is
-`toolgraph-sec` (`pip install toolgraph-sec`, CLI `tool-graph`) is a **zero-weight, empirically priced, multi-branch security triage, formal Z3/Datalog proof & decision engine** (`v8.0.2`). Canonical production code lives under the PEP 562 package `src/toolgraph_sec/` (`core`, `primitives`, `analyzers`, `fusion`, `exporters`, `routing`, `servers`, `tools`) while `201` thin compatibility shims at repository root preserve legacy flat imports — **always edit canonical files under `src/toolgraph_sec/`, never add logic to root shims**.
+`toolgraph-sec` (`pip install toolgraph-sec`, CLI `tool-graph`) is a **zero-weight, empirically priced, multi-branch security triage, cross-surface exposure graph, formal Z3/Datalog proof & decision engine** (`v8.0.3`). Canonical production code lives under the PEP 562 package `src/toolgraph_sec/` (`core`, `primitives`, `analyzers`, `fusion`, `exporters`, `routing`, `servers`, `tools`). Flat legacy imports (`import models`, `import cost_model`, etc.) resolve automatically via `_FlatCompatFinder` in `src/toolgraph_sec/__init__.py` (activated on startup in wheels by `toolgraph_sec_compat.pth`), keeping only `entrypoint.py` as a root CLI shim.
 
 ## 2. Core Entrypoints & Data Flow
-1. **CLI**: `entrypoint.py:main(argv=None)` (`scan`, `auto-deep`, `gen-poc`, `doctor`, `mcp-install`, `granian-daemon`, `setup-tools`, `verify-formal`, `--mcp`).
+1. **CLI**: `entrypoint.py:main(argv=None)` (`scan`, `auto-deep`, `cross-surface`, `gen-poc`, `doctor`, `mcp-install`, `granian-daemon`, `setup-tools`, `verify-formal`, `--mcp`).
 2. **HTTP & Rust ASGI Daemons**: `warm_daemon.py` (`WarmDaemonServer`) & `granian_server.py` (Rust ASGI, 12k+ RPS, 256-bit Bearer auth): `/scan`, `/auto-deep`, `/v1/reason/poc`, `/v1/k8s/validate`, `/v1/proxy/scan`, `/v1/capture/triage`, `/v1/edr/event`.
 3. **Universal Router & Bounded Fixpoint Decomposer**: `src/toolgraph_sec/routing/universal_artifact_router.py:auto_deep_scan()` + `src/toolgraph_sec/routing/fixpoint_decomposer.py:run_fixpoint_worklist()` — content-first magic + extension dispatch, open Domain Pack route hooks (`register_deep_route`), and keyless multi-layer self-peeling (`.eml`, `.zip`/`.tar`, OOXML, PDF, RTF, `-EncodedCommand`, Base64/zlib, and embedded `hf://`/`oci://`/`pkg:`/`git+https://` live refs) across all 5 primitives and vertical analyzers (`--profile balanced|strict|malware-only`).
 4. **Core Planner, Dynamic Lattice & Datalog Reasoner**: `src/toolgraph_sec/core/typed_graph.py` (`DomainLattice.register_domain`, `_version`, `REG.register_lazy_tool`, `_LazyToolCallable` guarded by `_LAZY_IMPORT_LOCK`) + `src/toolgraph_sec/routing/compiled_hypergraph.py` (default `analyze()` solver via `scan_driver.py`, `528/528` graph oracle parity) + `planner_runtime.py` + `cost_model.py` (`log2(1 + empirical_p90)`) + `datalog_poc_reasoner.py` (`z3.Fixedpoint(engine="datalog")`, provenance-DAG ingestion, dominator root-cause cuts, runnable non-destructive `reproducer_py` PoCs). Use `len(REG.nodes)` after `planner_runtime` loads; registered nodes before pricing sync are not proof that every node is priceable.
@@ -43,20 +43,19 @@ python scripts/quality.py docs                           # Refresh QUALITY_INVEN
 
 ## 5. External Tools Available for Deep Graph Inspection
 - `python -m tach ...` (Rust AST dependency & boundary checker)
-- `python corpus_eval.py` (real sample SHA-256 Precision/Recall benchmark in `.corpus_cache/`, git-ignored; a missing cache is not a 52-sample run). Skip `GROW=1` unless a live evaluation run is requested: it writes runtime samples into the ledger too. Use [v8 baseline](docs/V8_BASELINE.md) for the observed procedure and scope.
+- `python corpus_eval.py` (real sample SHA-256 Precision/Recall benchmark in `.corpus_cache/`, git-ignored; a missing cache is not a 52-sample run). Skip `GROW=1` unless a live evaluation run is requested: it writes runtime samples into the ledger too.
 
 ## 6. API-Extraction Lessons (Permanent)
 
-Read [docs/UNITY_OBFUSCATED_API_EXTRACTION.md](docs/UNITY_OBFUSCATED_API_EXTRACTION.md) before claiming that an API inventory for a Unity/Android artifact is exhaustive.
+Before claiming that an API inventory for a Unity/Android artifact is exhaustive:
 
 - **tool-graph is first-pass triage, not the API extractor.** Protected Unity apps hide business endpoints in runtime-decrypted config, not in static DEX strings.
 - `apk-core` counters must be read with scope: one observed XAPK had `dex_count=11`, `dex_analyzed=8`, `so_count=0`; all native libraries were in a separate config split.
 - `apk-cert-c2` `external_url_count` is not an inventory and `external_urls_sample` is only a sample. A zero-finding report only means no matching rule fired.
 - `apk-arm64` findings do not decrypt IL2CPP metadata or Obfuz constants. Check the metadata header; if parsing fails, record it as a blocker, not as "no API".
 - Observed case: 24 config endpoints plus one runtime-only `pre_login_v4` path came from live-process memory/traffic. Static URL lists were dominated by SDK noise; the same host also served SDK telemetry. Classify by path and evidence, never by host alone.
-- Other permanent rules and the verification playbook live in that document. Do not put host paths, live tokens, app secrets or raw device identifiers in the repository copy.
-- Read [docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md](docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md) when an app stalls before its UI or a captured endpoint looks forgeable.
-- Startup gates are layered: installer/licence, app-namespace TLS trust, then application login. A fix for one does not prove the others; verify with the next real request.
+- Do not put host paths, live tokens, app secrets or raw device identifiers in the repository copy.
+- When an app stalls before its UI or a captured endpoint looks forgeable: startup gates are layered (installer/licence, app-namespace TLS trust, then application login). A fix for one does not prove the others; verify with the next real request.
 - On modern Android, the app's real CA store may be `/apex/com.android.conscrypt/cacerts` inside the app's mount namespace, not `/system/etc/security/cacerts`. Verify with a captured HTTP exchange, not with `ls`.
 - Signature/body checks vary per endpoint. An accepted forged body is not impact until an authoritative state endpoint changes; if a fresh-state claim was already consumed, a later concurrency test proves nothing.
 - Limit memory/Frida scans and fuzz sweeps: restart hung Frida, read `/proc/<pid>/mem` in bounded chunks as the actual uid, and state exactly which heap/range was dumped. Missing literals in one heap are not proof that no route exists.

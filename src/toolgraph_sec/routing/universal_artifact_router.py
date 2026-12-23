@@ -161,6 +161,61 @@ def _sync_deep_routes() -> None:
         pass
 
 
+_SURFACE_ENRICHERS: dict[str, tuple[frozenset[str], Any]] = {}
+
+
+def register_surface_enricher(name: str, families: tuple[str, ...] | set[str] | frozenset[str], fn: Any) -> None:
+    """Register a non-hijacking parallel enricher for existing route families (apk, source_code, workspace, etc.)."""
+    key = name.strip()
+    if not key or not callable(fn):
+        raise ValueError(f"invalid surface enricher {name!r}")
+    _SURFACE_ENRICHERS[key] = (frozenset(str(f).strip() for f in families if str(f).strip()), fn)
+
+
+def unregister_surface_enricher(name: str) -> None:
+    _SURFACE_ENRICHERS.pop(name.strip(), None)
+
+
+def _run_surface_enrichers(
+    target: Path,
+    route_family: str,
+    all_findings: list[dict[str, Any]],
+    scanners_invoked: list[str],
+    telemetry: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    surface_entities: dict[str, Any] | None = None
+    for en_name, (en_fams, en_fn) in list(_SURFACE_ENRICHERS.items()):
+        if en_fams and route_family not in en_fams and "*" not in en_fams:
+            continue
+        t_en = time.perf_counter()
+        try:
+            en_res = en_fn(target, route_family)
+            en_findings = [
+                fd
+                for item in ((en_res.get("findings") or []) if isinstance(en_res, dict) else [])
+                if (fd := _finding_to_dict(item, target, doc_authority="enrichment")) is not None
+            ]
+            all_findings.extend(en_findings)
+            if isinstance(en_res, dict) and isinstance(en_res.get("surface_entities"), dict):
+                surface_entities = en_res["surface_entities"]
+            scanners_invoked.append(en_name)
+            telemetry.append({
+                "branch": en_name,
+                "status": "ok",
+                "elapsed_ms": round((time.perf_counter() - t_en) * 1000.0, 3),
+                "finding_count": len(en_findings),
+            })
+        except Exception as exc:  # noqa: BLE001
+            telemetry.append({
+                "branch": en_name,
+                "status": "skipped",
+                "elapsed_ms": round((time.perf_counter() - t_en) * 1000.0, 3),
+                "finding_count": 0,
+                "reason": str(exc)[:160],
+            })
+    return surface_entities
+
+
 def _match_deep_route_magic(head: bytes) -> tuple[str, str] | None:
     best_fam: str | None = None
     best_len = 0
@@ -1579,6 +1634,8 @@ def auto_deep_scan(
                 telemetry,
             )
             all_findings.extend(f_mldir)
+        if _reentry_depth == 0 and _SURFACE_ENRICHERS:
+            _run_surface_enrichers(target, "workspace", all_findings, scanners_invoked, telemetry)
         all_findings = _dedup_findings(all_findings)
         all_findings = _fuse_findings(all_findings, target, telemetry)
         verdict_dict = _compute_verdict(all_findings, budget_s, profile=prof)
@@ -2050,6 +2107,12 @@ def auto_deep_scan(
                 "reason": str(exc)[:160],
             })
 
+    surface_entities = (
+        _run_surface_enrichers(target, route_family, all_findings, scanners_invoked, telemetry)
+        if (_reentry_depth == 0 and _SURFACE_ENRICHERS)
+        else None
+    )
+
     all_findings = _dedup_findings(all_findings)
     all_findings = _fuse_findings(all_findings, target, telemetry)
     _aux_branches = {
@@ -2117,6 +2180,8 @@ def auto_deep_scan(
         out["signed_pack"] = signed_pack
     if provenance_dag is not None:
         out["provenance_dag"] = provenance_dag
+    if surface_entities is not None:
+        out["surface_entities"] = surface_entities
     res_out = _attach_setup_metadata(out, missing_tools)
     return to_verdict_envelope(res_out) if envelope_only else res_out
 

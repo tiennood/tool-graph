@@ -16,6 +16,14 @@ Zero hand-tuned weights, zero hardcoded TOOL_P90 floats, zero PII.
 """
 from __future__ import annotations
 
+import sys as _tg_sys
+from pathlib import Path as _tg_Path
+
+_tg_src = _tg_Path(__file__).resolve().parent / "src"
+if _tg_src.is_dir() and str(_tg_src) not in _tg_sys.path:
+    _tg_sys.path.insert(0, str(_tg_src))
+__import__("toolgraph_sec")
+
 import argparse
 import ast
 import json

@@ -36,5 +36,5 @@ EXPOSE 8765
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD ["python", "-c", "import http.client, os, sys; tok = os.environ.get('REWB_DAEMON_TOKEN', ''); c = http.client.HTTPConnection('127.0.0.1', 8765, timeout=3); c.request('GET', '/health', headers={'Authorization': f'Bearer {tok}'} if tok else {}); r = c.getresponse(); sys.exit(0 if (r.status == 200 or (r.status == 401 and not tok)) else 1)"]
 
-ENTRYPOINT ["python", "granian_server.py"]
+ENTRYPOINT ["python", "-m", "toolgraph_sec.servers.granian_server"]
 CMD ["--host", "127.0.0.1", "--port", "8765", "--workers", "2"]

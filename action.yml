@@ -80,7 +80,7 @@ runs:
         import json
         import os
         from pathlib import Path
-        import sarif_stix_exporter
+        from toolgraph_sec.exporters import sarif_stix_exporter
 
         json_path = Path(os.environ["TG_JSON"])
         sarif_path = Path(os.environ["TG_SARIF"])

@@ -40,14 +40,14 @@ def check_installed(expected: str, build_lib: Path | None = None) -> None:
     dist = distribution("toolgraph-sec")
     if lib == ROOT or dist.locate_file("").resolve() != lib or dist.version != expected:
         raise SystemExit("Wrong toolgraph-sec distribution location or version")
-    for name in (*ASSETS, "pricing_contract.py", "entrypoint.py", "benchmark_gate.py", "mcp_server_stdio.py"):
+    for name in (*ASSETS, "pricing_contract.py", "entrypoint.py", "benchmark_gate.py", "toolgraph_sec/servers/mcp_server_stdio.py", "toolgraph_sec_compat.pth"):
         if not (lib / name).is_file() or not (lib / name).resolve().is_relative_to(lib):
             raise SystemExit(f"Missing or non-local installation member: {name}")
 
+    import toolgraph_sec  # noqa: I001 -- registers flat-import compat loader before flat imports
     import cost_model
     import planner_runtime
     import pricing_contract
-    import toolgraph_sec
     from toolgraph_sec.core import latency_ledger
     from toolgraph_sec.exporters import openapi_spec
 
@@ -115,11 +115,13 @@ def check(dist: Path, project: dict) -> None:
             required.update(p.relative_to(ROOT).as_posix() for p in ROOT.glob(pattern) if p.is_file())
         files = {name: ROOT / name for name in sorted(required)}
         files["toolgraph_sec/py.typed"] = ROOT / "src/toolgraph_sec/py.typed"
-        # Include root-only runtime modules as well as canonical package shims.
+        # Include root-only runtime modules and canonical package modules.
         for module in ("benchmark_gate", "community_health_audit", "corpus_diff_report", "generate_arch_map",
-                       "ledger_recalibrator", "map_elites", "mcp_installer", "pricing_contract", "repro_manifest",
+                       "ledger_recalibrator", "mcp_installer", "pricing_contract", "repro_manifest",
                        "rule_coverage_analyzer", "vendor_bootstrap"):
             files[f"{module}.py"] = ROOT / f"{module}.py"
+        if "toolgraph_sec_compat.pth" not in names:
+            raise SystemExit("Missing wheel member: toolgraph_sec_compat.pth")
         for path in sorted((ROOT / "src/toolgraph_sec").rglob("*.py")):
             files[path.relative_to(ROOT / "src").as_posix()] = path
             if path.name != "__init__.py" and (ROOT / path.name).is_file():

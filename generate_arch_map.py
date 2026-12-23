@@ -77,20 +77,6 @@ KNOWN_CLIS = frozenset({
     "install_git_hooks",
     "inproc_tools",
     "suite_xdist_plugin",
-    "bench_heuristic",
-    "diag_androguard",
-    "measure_unseen",
-    "mime_spine",
-    "proof_lab_chain",
-    "proof_lab_c_target",
-    "proof_lab_c_external_oracle",
-    "proof_lab_ns_sandbox",
-    "proof_lab_upstream_cjson",
-    "proof_lab_cjson_candidate_loop",
-    "proof_lab_t3_benchmark",
-    "proof_lab_upstream_stb",
-    "proof_lab_node_chain",
-    "proof_lab_node_boundary",
 })
 
 
@@ -112,7 +98,7 @@ def classify_layer(mod: str, path: Path | None = None, root: Path = HERE) -> str
         return SUBPACKAGE_LAYERS[subpkg]
     if mod in {"entrypoint", "warm_daemon", "watch_daemon", "mcp_server_stdio", "mcp_server", "streaming_pipeline"} or mod.startswith(("openapi_", "explorer_", "sdk_")):
         return "L0_Entrypoints"
-    if mod in {"universal_artifact_router", "router", "typed_graph", "planner_runtime", "planner_types", "scan_driver", "cost_model", "advanced_planner", "models", "config", "verdict", "consumers", "tools_re", "compiled_hypergraph", "map_elites", "hashing", "online_adaptation", "retrieval_scaling", "runtime_healing", "plugin_loader"}:
+    if mod in {"universal_artifact_router", "router", "typed_graph", "planner_runtime", "planner_types", "scan_driver", "cost_model", "advanced_planner", "models", "config", "verdict", "consumers", "tools_re", "compiled_hypergraph", "hashing", "online_adaptation", "retrieval_scaling", "runtime_healing", "plugin_loader"}:
         return "L1_Core_Planner"
     if mod.startswith("primitive_") or mod == "fixpoint_decomposer":
         return "L2_Primitives"
@@ -120,7 +106,7 @@ def classify_layer(mod: str, path: Path | None = None, root: Path = HERE) -> str
         return "L4_Fusion_Z3"
     if mod.endswith("_exporter") or mod in {"enforcement_adapters", "github_sarif_baseline_gate", "github_sarif_pr_comment", "ed25519_signer", "audit_pack", "slsa_provenance", "policy_bundle_exporter"}:
         return "L5_Exporters_Enforce"
-    if mod in {"ci_runner", "run_suite", "benchmark_gate", "corpus_eval", "setup", "setup_tools", "vendor_bootstrap", "generate_arch_map", "install_git_hooks", "suite_xdist_plugin", "bench_heuristic", "diag_androguard", "measure_unseen", "mime_spine"}:
+    if mod in {"ci_runner", "run_suite", "benchmark_gate", "corpus_eval", "setup", "setup_tools", "vendor_bootstrap", "generate_arch_map", "install_git_hooks", "suite_xdist_plugin"}:
         return "L6_Tooling_CI"
     if any(mod.endswith(s) for s in ("_analyzer", "_scanner", "_extractor", "_verifier", "_forensics", "_bridge", "_tracer", "_audit", "_unpacker", "_sandbox", "_adapter")) or mod.startswith(("yara_", "apk_", "pe_", "elf_", "macho_", "dex_", "native_", "inproc_")):
         return "L3_Analyzers"

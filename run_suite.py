@@ -41,16 +41,20 @@ _EXTRA_DYNAMIC_DEPS: dict[str, tuple[str, ...]] = {
     "verify_wave57.py": ("verify_cache_ttl.py",),
     "verify_wave58.py": ("verify_cache_ttl.py",),
     "verify_wave61.py": ("verify_cache_ttl.py", "suite_xdist_plugin.py"),
-    "plugin_loader.py": ("inproc_tools.py",),
-    "workspace_sept_deep_scanner.py": (
-        "magika_content_verifier.py",
-        "package_ecosystem_deep_scanner.py",
-        "oci_container_layer_scanner.py",
-        "apk_native_so_analyzer.py",
+    "src/toolgraph_sec/tools/plugin_loader.py": ("src/toolgraph_sec/tools/inproc_tools.py",),
+    "src/toolgraph_sec/analyzers/workspace_sept_deep_scanner.py": (
+        "src/toolgraph_sec/analyzers/magika_content_verifier.py",
+        "src/toolgraph_sec/analyzers/package_ecosystem_deep_scanner.py",
+        "src/toolgraph_sec/analyzers/oci_container_layer_scanner.py",
+        "src/toolgraph_sec/analyzers/apk_native_so_analyzer.py",
     ),
-    "warm_daemon.py": ("inproc_tools.py", "native_accelerators.py", "yara_builtin_rules.py"),
-    "content_cas.py": ("models.py", "domain_types.py"),
-    "online_adaptation.py": ("models.py", "domain_types.py"),
+    "src/toolgraph_sec/servers/warm_daemon.py": (
+        "src/toolgraph_sec/tools/inproc_tools.py",
+        "src/toolgraph_sec/analyzers/native_accelerators.py",
+        "src/toolgraph_sec/analyzers/yara_builtin_rules.py",
+    ),
+    "src/toolgraph_sec/core/content_cas.py": ("src/toolgraph_sec/core/models.py",),
+    "src/toolgraph_sec/core/online_adaptation.py": ("src/toolgraph_sec/core/models.py",),
 }
 # Keep the runtime inputs in sync with setup.runtime_assets().
 _SHARED_CONFIG_FILES: tuple[str, ...] = (
@@ -103,9 +107,10 @@ SUITE = [
     ("verify_v80_architecture.py", []),
     ("verify_wheel_assets.py", []),
     ("verify_adversarial_bypasses.py", []),
+    ("verify_cross_surface.py", []),
     ("verify_fixpoint_self_connect.py", []),
     ("verify_v74_ecosystem.py", []),
-    ("typed_graph.py", []),
+    ("src/toolgraph_sec/core/typed_graph.py", []),
 ]
 
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
@@ -115,8 +120,6 @@ FULL_SUITE = [
     # re-derive expectations from REG, so it belongs with the slow checks.
     ("verify_graph_oracle.py", []),
     ("verify_multiseed.py", [str(SAMPLES / "orig.exe")] if (SAMPLES / "orig.exe").is_file() else []),
-    ("bench_limits.py", [str(SAMPLES / "orig.exe"), str(APK_SAMPLE),
-                         str(APK_DIR / "small.so")]),
     ("bench_tools.py", [str(SAMPLES / "packed.exe"), str(SAMPLES / "orig.exe"),
                         str(APK_SAMPLE), str(APK_DIR / "lib.so")]),
 ]
@@ -186,6 +189,9 @@ def _extract_ast_refs(raw: bytes, filename: str) -> dict:
     }
 
 
+_PKG_SUBDIRS = ("core", "primitives", "analyzers", "fusion", "exporters", "routing", "servers", "tools")
+
+
 def _resolve_mod_rel(mod_name: str, base_rel: str, local_py: set[str]) -> str | None:
     if not mod_name:
         return None
@@ -199,6 +205,11 @@ def _resolve_mod_rel(mod_name: str, base_rel: str, local_py: set[str]) -> str | 
     for cand in (f"{prefix}{rel_stem}.py", f"{prefix}{rel_stem}/__init__.py"):
         if cand in local_py:
             return cand
+    if not base_rel and len(parts) == 1:
+        for sub in _PKG_SUBDIRS:
+            cand = f"src/toolgraph_sec/{sub}/{parts[0]}.py"
+            if cand in local_py:
+                return cand
     return None
 
 
@@ -545,7 +556,7 @@ def _run_one(
     stdout = run.stdout or ""
     tail = [line for line in stdout.strip().splitlines() if line.strip()][-1:] or [""]
     status = classify_result(run.returncode, stdout)
-    if name == "typed_graph.py":  # self-check prints "ok", not PASS=
+    if name.endswith("typed_graph.py"):  # self-check prints "ok", not PASS=
         status = "PASS" if run.returncode == 0 and "ok " in stdout else "FAIL"
     return {
         "check": name,

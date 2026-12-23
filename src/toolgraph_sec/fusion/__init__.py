@@ -11,6 +11,7 @@ __all__: tuple[str, ...] = (
     "convergent_meta_fusion",
     "bitmask_fusion_engine",
     "convergence_formal_verifier",
+    "cross_surface_graph",
     "datalog_poc_reasoner",
 )
 

@@ -39,7 +39,12 @@ SUPPORTED_CLIENTS: tuple[str, ...] = ("generic", "antigravity", "cursor", "claud
 EXPECTED_PROTOCOL_VERSION = "2024-11-05"
 
 _REPO_ROOT = Path(__file__).resolve().parent
-_MCP_SERVER_SCRIPT = _REPO_ROOT / "mcp_server_stdio.py"
+_SRC_DIR = _REPO_ROOT / "src"
+_MCP_SERVER_SCRIPT = (
+    _SRC_DIR / "toolgraph_sec" / "servers" / "mcp_server_stdio.py"
+    if (_SRC_DIR / "toolgraph_sec" / "servers" / "mcp_server_stdio.py").is_file()
+    else _REPO_ROOT / "toolgraph_sec" / "servers" / "mcp_server_stdio.py"
+)
 
 
 def _normalize_client(client: str) -> str:
@@ -60,12 +65,13 @@ def build_mcp_config(
     if not exe:
         raise ValueError("python_exe must be a non-empty path")
 
+    py_path = f"{_SRC_DIR}{os.pathsep}{_REPO_ROOT}" if _SRC_DIR.is_dir() else str(_REPO_ROOT)
     entry: dict[str, Any] = {
         "command": exe,
-        "args": ["-m", "mcp_server_stdio"],
+        "args": ["-m", "toolgraph_sec.servers.mcp_server_stdio"],
         "env": {
             "PYTHONUNBUFFERED": "1",
-            "PYTHONPATH": str(_REPO_ROOT),
+            "PYTHONPATH": py_path,
         },
     }
     return {"mcpServers": {SERVER_KEY: entry}}
@@ -168,14 +174,19 @@ def verify_mcp_server(
     payload = "\n".join(json.dumps(req, ensure_ascii=False) for req in requests) + "\n"
 
     started = time.perf_counter()
+    env = dict(os.environ)
+    if _SRC_DIR.is_dir():
+        prev_pp = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{_SRC_DIR}{os.pathsep}{prev_pp}" if prev_pp else str(_SRC_DIR)
     proc = subprocess.Popen(
-        [exe, str(_MCP_SERVER_SCRIPT)],
+        [exe, "-m", "toolgraph_sec.servers.mcp_server_stdio"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         cwd=str(_REPO_ROOT),
+        env=env,
     )
 
     errors: list[str] = []

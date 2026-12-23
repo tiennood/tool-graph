@@ -10,6 +10,15 @@
 
     python verify_plugin_gate.py
 """
+
+import sys as _tg_sys
+from pathlib import Path as _tg_Path
+
+_tg_src = _tg_Path(__file__).resolve().parent / "src"
+if _tg_src.is_dir() and str(_tg_src) not in _tg_sys.path:
+    _tg_sys.path.insert(0, str(_tg_src))
+__import__("toolgraph_sec")
+
 import json
 import sys
 import tempfile
@@ -22,7 +31,13 @@ from models import FindingsDoc
 from typed_graph import REG
 
 HERE = Path(__file__).resolve().parent
-CORE = ("config.py", "typed_graph.py", "router.py", "verdict.py", "rewb_config.toml")
+CORE = (
+    "src/toolgraph_sec/core/config.py",
+    "src/toolgraph_sec/core/typed_graph.py",
+    "src/toolgraph_sec/routing/router.py",
+    "src/toolgraph_sec/core/verdict.py",
+    "rewb_config.toml",
+)
 
 PLUGIN_OK = """
 [tool]
@@ -96,7 +111,7 @@ def main() -> None:
             checks["valid_plugin_loads"] = stamped["status"] == "loaded"
             checks["valid_plugin_status"] = stamped["status"]
             if "declares_plugin" in REG.nodes:
-                doc = REG.nodes["declares_plugin"].fn(str(HERE / "config.py"))
+                doc = REG.nodes["declares_plugin"].fn(str(HERE / "src/toolgraph_sec/core/config.py"))
                 checks["authority_stamped"] = doc.authority == "auto_plugin"
                 # The whole point: such a document cannot ground a verdict.
                 try:

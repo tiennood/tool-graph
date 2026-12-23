@@ -19,6 +19,11 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+_SRC = HERE / "src"
+if _SRC.is_dir() and str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+__import__("toolgraph_sec")
+
 EXPECTED_SUBPACKAGES = ("core", "primitives", "analyzers", "fusion", "exporters", "servers")
 
 

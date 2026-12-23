@@ -119,6 +119,18 @@ toolgraph_sec = ["py.typed"]
 [tool.ruff]
 target-version = "py312"
 line-length = 120
+src = [
+    ".",
+    "src",
+    "src/toolgraph_sec/core",
+    "src/toolgraph_sec/primitives",
+    "src/toolgraph_sec/analyzers",
+    "src/toolgraph_sec/fusion",
+    "src/toolgraph_sec/exporters",
+    "src/toolgraph_sec/routing",
+    "src/toolgraph_sec/servers",
+    "src/toolgraph_sec/tools",
+]
 extend-exclude = ["vendor", ".rewb_state", "data", "_twins", "_probe.py", "plugins/auto"]
 
 [tool.ruff.lint]

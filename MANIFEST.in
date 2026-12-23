@@ -7,4 +7,4 @@ include latency_ledger.jsonl
 include tool_manifest.json
 recursive-include rules *.toml *.yar
 recursive-include integrations *
-recursive-include plugins *.toml
+recursive-include plugins *.toml *.py
