@@ -94,7 +94,7 @@ Every release proves 4 mathematical theorems over the Stage 1–3 convergent kil
   - Reports the empirical `log2(1 + p90)` cost margin of the winning DAG against top runner-up plans.
 - **Supply-Chain Differential Behavioral Graph (`supply_chain_diff.py`)**:
   - Runs multi-branch analysis concurrently on `v1` and `v2` and computes exact set-algebra deltas (`added = S(v2) \ S(v1)`, `removed = S(v1) \ S(v2)`), flagging stripped/tampered X.509 signatures (`T1553.002`), newly added `high` findings, new C2 IOCs (`T1071`), entropy/overlay regressions (`T1027`), and lost binary hardening.
-- **Zero-Weight Policy-as-Code (`policy_engine.py`)**:
+- **Deterministic Profile Policy (`--profile balanced|strict|malware-only`)**:
   - Fail-closed deterministic precedence: (1) Hard block triggers (tampered digest, `block_rules`, `block_mitre_techniques`, `require_x509_verified_for_pe`) cannot be bypassed by allowlists; (2) `allowlist_signers` applies only when `pe.x509.verified` and 0 hard blocks fired; (3) `warn_rules` and `max_predicted_p90_s`; (4) base verdict preservation (never silently downgrading `inconclusive`).
 
 ---

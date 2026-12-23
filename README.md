@@ -167,26 +167,17 @@ python vendor_bootstrap.py
 # Single-file verdict scan (JSON 4-key envelope: execution, findings, route, verdict)
 python entrypoint.py scan ./sample.exe --ask "is this file safe?"
 
-# Export OASIS SARIF 2.1.0, STIX 2.1, CycloneDX 1.5, SPDX 3.0.1 JSON-LD SBOM+VEX, or HTML report
+# Export OASIS SARIF 2.1.0, OCSF, Merkle bundle, or HTML report
 python entrypoint.py scan ./sample.exe --format sarif     > report.sarif.json
-python entrypoint.py scan ./sample.exe --format stix2     > bundle.stix2.json
-python entrypoint.py scan ./sample.exe --format cyclonedx > sbom.cdx.json
-python entrypoint.py scan ./sample.exe --format spdx3     > sbom.spdx3.json
+python entrypoint.py scan ./sample.exe --format ocsf      > event.ocsf.json
 python entrypoint.py scan ./sample.exe --format html      > triage.html
 
-# Export Stage 1-3 clustered Graphviz DOT / Mermaid DAG (< 0.35 ms) & run fail-closed corpus regression diff
+# Export Stage 1-3 clustered Graphviz DOT / Mermaid DAG & run fail-closed corpus regression diff
 python entrypoint.py export-dag --format dot --out ./tool_graph.dot
 python entrypoint.py corpus-diff ./baseline.ndjson ./candidate.ndjson
 
-# Evaluate, formally audit & prove Z3 equivalence of Policy-as-Code rules (TOML/JSON, fail-closed)
-python entrypoint.py policy-check ./sample.exe --policy ./policy.toml
-python entrypoint.py policy-audit ./policy.toml
-python entrypoint.py policy-equiv ./policy_v1.toml ./policy_v2.toml
-
-# Export OpenAPI 3.1.0 schema & generate typed Python / TypeScript SDK clients (< 76 us)
+# Export OpenAPI 3.1.0 schema
 python entrypoint.py openapi > openapi.json
-python entrypoint.py generate-sdk --lang python     --out ./tool_graph_client.py
-python entrypoint.py generate-sdk --lang typescript --out ./tool_graph_client.ts
 
 # Export MITRE ATT&CK v15 / Navigator v4.5 rule coverage (292 rules, 18 techniques)
 python entrypoint.py rule-coverage --format navigator --include-z3 --out ./attack_layer.json
@@ -215,29 +206,15 @@ python entrypoint.py index-query ./candidate.exe --top-k 10
 # Formally prove all Stage 1-3 kill-chain & verdict theorems in Z3 (~73 ms)
 python entrypoint.py verify-formal
 
-# Generate Ed25519 keypair, sign evidence bundles, in-toto/DSSE v1 statements & Verdict Certificates
+# Generate Ed25519 keypair & sign/verify Merkle evidence bundles
 python entrypoint.py keygen --out-dir ./keys
 python entrypoint.py sign-bundle ./bundle.json --key ./keys/rewb_ed25519_private.pem --out ./signed_bundle.json
 python entrypoint.py verify-signed-bundle ./signed_bundle.json --pub ./keys/rewb_ed25519_public.pem --target ./sample.exe
-python entrypoint.py intoto-statement ./envelope.json --artifact ./sample.exe --sign-key ./keys/rewb_ed25519_private.pem --out ./statement.dsse.json
-python entrypoint.py certify-verdict ./envelope.json --artifact ./sample.exe --out ./verdict_cert.json
 
-# Synthesize compiled YARA-X (33 us) & SigmaHQ v2.0 YAML (26.3 us) detection rules from a scan envelope
+# Synthesize compiled YARA-X & SigmaHQ v2.0 YAML detection rules, Shapley attribution & SARIF diff gate
 python entrypoint.py synth-yara  ./envelope.json --out ./synthesized.yar
 python entrypoint.py synth-sigma ./envelope.json --out ./synthesized.yml
-
-# Compute exact rational Shapley (28.4 us) & Penrose-Banzhaf/Veto (49.1 us) attribution & Sigstore Bundle v0.3 (95.7 us)
 python entrypoint.py shapley-verdict ./envelope.json
-python entrypoint.py banzhaf-verdict ./envelope.json
-python entrypoint.py oci-bundle ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --artifact ./sample.exe --out ./cosign_bundle.json
-
-# Synthesize (5.5 ms) / minimize (217 ms) Z3 policies, compile Rego+Cedar+CEL (126.6 us), export all 6 standards atomically (546.7 us) & SARIF diff gate (6.0 ms / 1k)
-python entrypoint.py synth-policy ./examples.json --out ./synthesized_policy.toml
-python entrypoint.py policy-minimize ./policy.toml --out ./minimal_policy.toml
-python entrypoint.py policy-equiv ./policy_a.toml ./policy_b.toml
-python entrypoint.py compile-policy-all ./policy.toml --out-dir ./policy_bundle
-python entrypoint.py export-all ./envelope.json --out-dir ./exchange_bundle
-python entrypoint.py otel-export ./envelope.json --out ./trace.otlp.json
 python entrypoint.py sarif-diff ./baseline.sarif ./candidate.sarif --out ./sarif_diff.json
 
 # v7.0.0 5-Primitive Universal Decomposition Engine (containers, declarative TOML text/markup/logs, live refs, forensic binaries, unknown blobs) + cross-OS setup-tools
@@ -288,31 +265,10 @@ python entrypoint.py explain-deep ./deep_report.json
 python entrypoint.py deep-pack ./deep_report.json --out ./signed_deep_pack.json
 python entrypoint.py scan-dir ./workspace --budget 30 --sast --secrets --sarif
 
-# Signed 10-file forensics audit pack (1.59 ms verify), Owen/Deegan-Packel/Core attribution, M-of-N Quorum, & DAG Steiner (54.8% savings) / spectral / min-cut
-python entrypoint.py audit-pack ./envelope.json --out-dir ./audit_pack --sign-key ./keys/rewb_ed25519_private.pem
-python entrypoint.py audit-pack --verify-dir ./audit_pack --verify-pub ./keys/rewb_ed25519_public.pem
-python entrypoint.py slsa-provenance ./envelope.json --sign-key ./keys/rewb_ed25519_private.pem --out ./provenance.dsse.json
-python entrypoint.py owen-verdict ./envelope.json
-python entrypoint.py deegan-packel ./envelope.json
-python entrypoint.py coalition-core ./envelope.json
-python entrypoint.py quorum-sign ./payload.json --key ./keys/rewb_ed25519_private.pem --threshold 2 --out ./quorum.json
-python entrypoint.py quorum-verify ./quorum.json --pub ./keys/signer1.pub --pub ./keys/signer2.pub
+# DAG Steiner plan, critical path, SEPT triage scheduler & GitHub PR comment
 python entrypoint.py steiner-plan --domain pe
 python entrypoint.py critical-path --domain pe
-python entrypoint.py dag-mincut --domain pe
-python entrypoint.py dag-dominators --domain pe
-python entrypoint.py dag-centrality --domain pe --weighted
-python entrypoint.py dag-articulation --domain pe
-python entrypoint.py dag-spectral --domain pe
-python entrypoint.py generate-k8s-manifests --namespace tool-graph --out ./k8s_manifests.yaml
-
-# Schedule triage queues (SEPT/EDF), verify RFC 6962 & C2SP Ed25519 checkpoints (84.9 us / 180.4 us), K8s AdmissionReview v1 & GitHub PR gate
 python entrypoint.py schedule-triage ./samples/* --policy sept --workers 4
-python entrypoint.py tlog-append ./verdict_cert.json
-python entrypoint.py tlog-verify
-python entrypoint.py tlog-consistency --first-size 5 --second-size 12
-python entrypoint.py tlog-checkpoint --sign-key ./keys/rewb_ed25519_private.pem --out ./checkpoint.json
-python entrypoint.py k8s-admission ./admission_review.json --policy ./policy.toml --verify-pub ./keys/rewb_ed25519_public.pem
 python entrypoint.py pr-comment ./envelope.json --diff ./corpus_diff.json --out ./pr_comment.md
 
 # Compute exact non-dominated Budget/Coverage Pareto frontier (< 5 ms, symbolic)

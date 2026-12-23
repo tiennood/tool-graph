@@ -9,13 +9,7 @@ __all__: tuple[str, ...] = (
     "enforcement_adapters",
     "ed25519_signer",
     "sarif_stix_exporter",
-    "cyclonedx_exporter",
-    "spdx3_sbom_exporter",
-    "stix2_exporter",
-    "csaf_vex_exporter",
     "ocsf_event_exporter",
-    "otel_trace_exporter",
-    "metrics_exporter",
 )
 
 _MODULES: frozenset[str] = frozenset(__all__)

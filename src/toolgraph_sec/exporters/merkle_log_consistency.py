@@ -2,7 +2,7 @@
 
 Pure Python stdlib implementation of RFC 6962 §2.1 domain-separated SHA-256
 Merkle Trees (`0x00 || leaf`, `0x01 || left || right`, largest power-of-2 split
-`k < n`) over `evidence_transparency_log.py` entries:
+`k < n`) over append-only log entries:
   * `merkle_tree_hash(leaves)` -> exact 32-byte RFC 6962 tree head
   * `generate_inclusion_proof` / `verify_inclusion_proof` -> O(log N) inclusion
   * `generate_consistency_proof` / `verify_consistency_proof` -> O(log N)
@@ -20,8 +20,6 @@ import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
-
-import evidence_transparency_log as tlog_mod
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -246,8 +244,9 @@ def verify_consistency_proof(
 
 
 def _read_log_leaves(db_path: str | Path | None = None) -> list[bytes]:
-    tlog = tlog_mod.TransparencyLog(db_path)
-    conn = sqlite3.connect(str(tlog.db_path), timeout=30.0)
+    if db_path is None:
+        raise ValueError("db_path is required")
+    conn = sqlite3.connect(str(db_path), timeout=30.0)
     try:
         rows = conn.execute(
             "SELECT entry_hash, payload_json FROM tlog_entries ORDER BY seq ASC"
@@ -298,7 +297,6 @@ def log_consistency_proof(
 
 def _run_self_check() -> int:
     import statistics
-    import tempfile
     import time
 
     leaves = [f"leaf-{i}".encode("ascii") for i in range(17)]
@@ -336,17 +334,7 @@ def _run_self_check() -> int:
     bad_proof = generate_consistency_proof(forked_leaves[:13], 7, 13)
     split_view_rejected = not verify_consistency_proof(7, 13, root_old, root_forked, bad_proof)
 
-    # 4. TransparencyLog integration check (isolated temp SQLite WAL)
-    with tempfile.TemporaryDirectory() as td:
-        db = Path(td) / "tlog.sqlite"
-        tlog = tlog_mod.TransparencyLog(db)
-        for i in range(12):
-            tlog.append({"idx": i, "decision": "allow"}, verdict="allow")
-        sth = log_tree_head(db)
-        cproof = log_consistency_proof(db, 5, 12)
-        tlog_ok = sth["tree_size"] == 12 and cproof["verified"] and cproof["second_root_sha256"] == sth["root_sha256"]
-
-    # 5. Micro-benchmark on 256-leaf tree
+    # 4. Micro-benchmark on 256-leaf tree
     leaves_256 = [f"entry-{i}".encode("ascii") for i in range(256)]
     r1 = merkle_tree_hash(leaves_256[:129]).hex()
     r2 = merkle_tree_hash(leaves_256).hex()
@@ -357,7 +345,7 @@ def _run_self_check() -> int:
         assert verify_consistency_proof(129, 256, r1, r2, p256)
         ver_us.append((time.perf_counter() - t0) * 1e6)
 
-    ok = inc_cases == 153 and cons_cases == 153 and split_view_rejected and tlog_ok
+    ok = inc_cases == 153 and cons_cases == 153 and split_view_rejected
     print(
         f"SCHEMA={SCHEMA_VERSION} inc_cases={inc_cases} cons_cases={cons_cases} "
         f"split_view_rejected={split_view_rejected} verify_256_med={statistics.median(ver_us):.1f}us PASS={ok}"

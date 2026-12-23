@@ -403,21 +403,6 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(openapi_spec.main(rest))
 
-    if cmd == "policy-audit":
-        import policy_optimizer  # noqa: PLC0415
-
-        return int(policy_optimizer.main(rest))
-
-    if cmd == "generate-sdk":
-        import sdk_client_generator  # noqa: PLC0415
-
-        return int(sdk_client_generator.main(rest))
-
-    if cmd == "stix-export":
-        import stix2_exporter  # noqa: PLC0415
-
-        return int(stix2_exporter.main(rest))
-
     if cmd == "export-dag":
         import dag_dot_exporter  # noqa: PLC0415
 
@@ -432,16 +417,6 @@ def main(argv: list[str] | None = None) -> int:
         import yara_rule_synthesizer  # noqa: PLC0415
 
         return int(yara_rule_synthesizer.main(rest))
-
-    if cmd == "intoto-statement":
-        import in_toto_statement  # noqa: PLC0415
-
-        return int(in_toto_statement.main(rest))
-
-    if cmd == "certify-verdict":
-        import verdict_certificate  # noqa: PLC0415
-
-        return int(verdict_certificate.main(rest))
 
     if cmd == "synth-sigma":
         import sigma_rule_synthesizer  # noqa: PLC0415
@@ -458,40 +433,15 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(shapley_rule_attribution.main(rest))
 
-    if cmd == "oci-bundle":
-        import oci_cosign_bundle  # noqa: PLC0415
-
-        return int(oci_cosign_bundle.main(rest))
-
     if cmd == "tlog-consistency":
         import merkle_log_consistency  # noqa: PLC0415
 
         return int(merkle_log_consistency.main(rest))
 
-    if cmd == "k8s-admission":
-        import k8s_admission_webhook  # noqa: PLC0415
-
-        return int(k8s_admission_webhook.main(rest))
-
     if cmd == "pr-comment":
         import github_sarif_pr_comment  # noqa: PLC0415
 
         return int(github_sarif_pr_comment.main(rest))
-
-    if cmd == "banzhaf-verdict":
-        import banzhaf_power_index  # noqa: PLC0415
-
-        return int(banzhaf_power_index.main(rest))
-
-    if cmd == "spdx-export":
-        import spdx3_sbom_exporter  # noqa: PLC0415
-
-        return int(spdx3_sbom_exporter.main(rest))
-
-    if cmd == "policy-equiv":
-        import policy_z3_equivalence  # noqa: PLC0415
-
-        return int(policy_z3_equivalence.main(rest))
 
     if cmd == "mcp-stdio":
         import mcp_server_stdio  # noqa: PLC0415
@@ -503,140 +453,25 @@ def main(argv: list[str] | None = None) -> int:
 
         return int(mcp_installer.main(rest))
 
-    if cmd == "synth-policy":
-        import policy_z3_synthesizer  # noqa: PLC0415
-
-        return int(policy_z3_synthesizer.main(rest))
-
-    if cmd == "tlog-checkpoint":
-        import tlog_signed_checkpoint  # noqa: PLC0415
-
-        return int(tlog_signed_checkpoint.main(rest))
-
-    if cmd == "otel-export":
-        import otel_trace_exporter  # noqa: PLC0415
-
-        return int(otel_trace_exporter.main(rest))
-
-    if cmd == "quorum-sign":
-        import k_of_n_threshold_signer  # noqa: PLC0415
-
-        return int(k_of_n_threshold_signer.main(["sign", *rest]))
-
-    if cmd == "quorum-verify":
-        import k_of_n_threshold_signer  # noqa: PLC0415
-
-        return int(k_of_n_threshold_signer.main(["verify", *rest]))
-
     if cmd == "critical-path":
         import dag_critical_path  # noqa: PLC0415
 
         return int(dag_critical_path.main(rest))
-
-    if cmd == "compile-rego":
-        import rego_policy_compiler  # noqa: PLC0415
-
-        return int(rego_policy_compiler.main(rest))
-
-    if cmd == "compile-cedar":
-        import cedar_policy_compiler  # noqa: PLC0415
-
-        return int(cedar_policy_compiler.main(rest))
-
-    if cmd == "generate-k8s-manifests":
-        import k8s_helm_chart_generator  # noqa: PLC0415
-
-        return int(k8s_helm_chart_generator.main(rest))
-
-    if cmd == "coalition-core":
-        import verdict_coalition_core  # noqa: PLC0415
-
-        return int(verdict_coalition_core.main(rest))
-
-    if cmd == "compile-cel":
-        import cel_policy_compiler  # noqa: PLC0415
-
-        return int(cel_policy_compiler.main(rest))
-
-    if cmd == "dag-mincut":
-        import dag_min_cut_analyzer  # noqa: PLC0415
-
-        return int(dag_min_cut_analyzer.main(rest))
-
-    if cmd == "slsa-provenance":
-        import slsa_provenance_v1  # noqa: PLC0415
-
-        return int(slsa_provenance_v1.main(rest))
-
-    if cmd == "compile-policy-all":
-        import policy_multi_target_compiler  # noqa: PLC0415
-
-        return int(policy_multi_target_compiler.main(rest))
-
-    if cmd == "dag-dominators":
-        import dag_dominator_tree  # noqa: PLC0415
-
-        return int(dag_dominator_tree.main(rest))
-
-    if cmd == "csaf-export":
-        import csaf_vex_exporter  # noqa: PLC0415
-
-        return int(csaf_vex_exporter.main(rest))
 
     if cmd == "ocsf-export":
         import ocsf_event_exporter  # noqa: PLC0415
 
         return int(ocsf_event_exporter.main(rest))
 
-    if cmd == "dag-centrality":
-        import dag_betweenness_centrality  # noqa: PLC0415
-
-        return int(dag_betweenness_centrality.main(rest))
-
-    if cmd == "policy-minimize":
-        import policy_z3_conflict_minimizer  # noqa: PLC0415
-
-        return int(policy_z3_conflict_minimizer.main(rest))
-
-    if cmd == "dag-articulation":
-        import dag_tarjan_bridges  # noqa: PLC0415
-
-        return int(dag_tarjan_bridges.main(rest))
-
     if cmd == "sarif-diff":
         import github_sarif_baseline_gate  # noqa: PLC0415
 
         return int(github_sarif_baseline_gate.main(rest))
 
-    if cmd == "dag-spectral":
-        import dag_spectral_analysis  # noqa: PLC0415
-
-        return int(dag_spectral_analysis.main(rest))
-
-    if cmd == "owen-verdict":
-        import verdict_owen_coalition  # noqa: PLC0415
-
-        return int(verdict_owen_coalition.main(rest))
-
-    if cmd == "export-all":
-        import exchange_format_matrix  # noqa: PLC0415
-
-        return int(exchange_format_matrix.main(rest))
-
     if cmd == "steiner-plan":
         import dag_steiner_plan  # noqa: PLC0415
 
         return int(dag_steiner_plan.main(rest))
-
-    if cmd == "deegan-packel":
-        import verdict_deegan_packel  # noqa: PLC0415
-
-        return int(verdict_deegan_packel.main(rest))
-
-    if cmd == "audit-pack":
-        import verifiable_audit_pack  # noqa: PLC0415
-
-        return int(verifiable_audit_pack.main(rest))
 
     if cmd == "apk-core":
         import apk_native_so_analyzer  # noqa: PLC0415
@@ -912,61 +747,6 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.flush()
         return 0
 
-    if cmd == "tlog-append":
-        import evidence_transparency_log  # noqa: PLC0415
-
-        tl_files: list[str] = []
-        tl_db: str | None = None
-        tl_sha = ""
-        tl_verdict = ""
-        tl_idx = 0
-        while tl_idx < len(rest):
-            tok = rest[tl_idx]
-            if tok == "--db" and tl_idx + 1 < len(rest):
-                tl_db = rest[tl_idx + 1]
-                tl_idx += 2
-            elif tok == "--sha256" and tl_idx + 1 < len(rest):
-                tl_sha = rest[tl_idx + 1]
-                tl_idx += 2
-            elif tok == "--verdict" and tl_idx + 1 < len(rest):
-                tl_verdict = rest[tl_idx + 1]
-                tl_idx += 2
-            elif not tok.startswith("-"):
-                tl_files.append(tok)
-                tl_idx += 1
-            else:
-                tl_idx += 1
-        if not tl_files:
-            sys.stderr.write("tlog-append: usage: tlog-append <json_file> [--db PATH] [--sha256 HEX] [--verdict DEC]\n")
-            return 64
-        payload = _fast_loads(Path(tl_files[0]).read_text(encoding="utf-8"))
-        out = evidence_transparency_log.TransparencyLog(tl_db).append(
-            payload, artifact_sha256=tl_sha, verdict=tl_verdict
-        )
-        sys.stdout.write(_fast_dumps(out) + "\n")
-        sys.stdout.flush()
-        return 0
-
-    if cmd == "tlog-verify":
-        import evidence_transparency_log  # noqa: PLC0415
-
-        tl_db = None
-        tl_idx = 0
-        while tl_idx < len(rest):
-            tok = rest[tl_idx]
-            if tok == "--db" and tl_idx + 1 < len(rest):
-                tl_db = rest[tl_idx + 1]
-                tl_idx += 2
-            elif not tok.startswith("-") and tl_db is None:
-                tl_db = tok
-                tl_idx += 1
-            else:
-                tl_idx += 1
-        ver = evidence_transparency_log.TransparencyLog(tl_db).verify_chain()
-        sys.stdout.write(_fast_dumps(ver) + "\n")
-        sys.stdout.flush()
-        return 0 if ver.get("valid") else 1
-
     if cmd == "rule-coverage":
         import rule_coverage_analyzer  # noqa: PLC0415
 
@@ -1068,39 +848,6 @@ def main(argv: list[str] | None = None) -> int:
             sys.stdout.write(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
         sys.stdout.flush()
         return 0
-
-    if cmd == "policy-check":
-        import policy_engine  # noqa: PLC0415
-
-        target_files = []
-        policy_path: str | None = None
-        ask_val = None
-        auto_flag = False
-        pc_idx = 0
-        while pc_idx < len(rest):
-            tok = rest[pc_idx]
-            if tok == "--policy" and pc_idx + 1 < len(rest):
-                policy_path = rest[pc_idx + 1]
-                pc_idx += 2
-            elif tok == "--ask" and pc_idx + 1 < len(rest):
-                ask_val = rest[pc_idx + 1]
-                pc_idx += 2
-            elif tok == "--autonomous":
-                auto_flag = True
-                pc_idx += 1
-            elif not tok.startswith("-"):
-                target_files.append(tok)
-                pc_idx += 1
-            else:
-                pc_idx += 1
-        if not target_files or not policy_path:
-            sys.stderr.write("policy-check: usage: policy-check <file> --policy <policy.toml|json> [--ask Q] [--autonomous]\n")
-            return 64
-        env = analyze(target_files[0], ask=ask_val, autonomous=auto_flag)
-        report = policy_engine.evaluate_policy(env, policy_path)
-        sys.stdout.write(_fast_dumps(report) + "\n")
-        sys.stdout.flush()
-        return EXIT.get(str(report.get("policy_decision", "")), 3)
 
     if cmd == "keygen":
         import ed25519_signer  # noqa: PLC0415
@@ -1440,9 +1187,9 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"{cmd}: missing file(s)\n")
         return 64
 
-    if out_format not in ("json", "sarif", "stix", "stix2", "spdx3", "csaf", "ocsf", "html", "bundle", "cyclonedx"):
+    if out_format not in ("json", "sarif", "stix", "ocsf", "html", "bundle"):
         sys.stderr.write(
-            f"{cmd}: unsupported --format {out_format!r} (expected json|sarif|stix|stix2|spdx3|csaf|ocsf|html|bundle|cyclonedx)\n"
+            f"{cmd}: unsupported --format {out_format!r} (expected json|sarif|stix|ocsf|html|bundle)\n"
         )
         return 64
 
@@ -1460,36 +1207,6 @@ def main(argv: list[str] | None = None) -> int:
 
             bundle = evidence_bundle.export_evidence_bundle(payload, target_path=target_path)
             sys.stdout.write(_fast_dumps(bundle) + "\n")
-        elif out_format == "cyclonedx":
-            import cyclonedx_exporter  # noqa: PLC0415
-
-            sys.stdout.write(
-                cyclonedx_exporter.export_cyclonedx_str(payload, target_path=target_path) + "\n"
-            )
-        elif out_format == "stix2":
-            import stix2_exporter  # noqa: PLC0415
-
-            if isinstance(payload, dict) and isinstance(payload.get("results"), list):
-                stix_doc = stix2_exporter.export_stix2_batch(payload)
-            else:
-                stix_doc = stix2_exporter.export_stix2_bundle(payload, artifact_path=target_path)
-            sys.stdout.write(_fast_dumps(stix_doc) + "\n")
-        elif out_format == "spdx3":
-            import spdx3_sbom_exporter  # noqa: PLC0415
-
-            if isinstance(payload, dict) and isinstance(payload.get("results"), list):
-                spdx_doc = spdx3_sbom_exporter.export_spdx3_batch(payload)
-            else:
-                spdx_doc = spdx3_sbom_exporter.export_spdx3_document(payload, artifact_path=target_path)
-            sys.stdout.write(_fast_dumps(spdx_doc) + "\n")
-        elif out_format == "csaf":
-            import csaf_vex_exporter  # noqa: PLC0415
-
-            if isinstance(payload, dict) and isinstance(payload.get("results"), list):
-                csaf_doc = csaf_vex_exporter.export_csaf_batch(payload)
-            else:
-                csaf_doc = csaf_vex_exporter.export_csaf_vex(payload, artifact_path=target_path)
-            sys.stdout.write(_fast_dumps(csaf_doc) + "\n")
         elif out_format == "ocsf":
             import ocsf_event_exporter  # noqa: PLC0415
 

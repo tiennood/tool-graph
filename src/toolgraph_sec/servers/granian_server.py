@@ -181,18 +181,6 @@ def _dispatch_get(path: str, query_str: str) -> _GetResult:
             import behavioral_index  # noqa: PLC0415
 
             return 200, behavioral_index.index_stats(state_dir=warm_daemon.resolve_state_dir())
-        if path == "/metrics":
-            import metrics_exporter  # noqa: PLC0415
-
-            fmt = (_opt_str((qs.get("format") or [""])[0]) or "").lower()
-            live = metrics_exporter.collect_live_gauges()
-            if fmt == "json":
-                return 200, metrics_exporter.render_metrics_json(extra_gauges=live)
-            return (
-                200,
-                metrics_exporter.render_prometheus(extra_gauges=live).encode("utf-8"),
-                {"Content-Type": metrics_exporter.PROMETHEUS_CONTENT_TYPE, "Cache-Control": "no-store"},
-            )
         if path == "/threat-graph":
             import corpus_threat_graph  # noqa: PLC0415
 
@@ -495,17 +483,6 @@ def _post_web_scan(body: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _post_k8s_admission(body: dict[str, Any]) -> dict[str, Any]:
-    import k8s_admission_webhook  # noqa: PLC0415
-
-    review = body["review"] if isinstance(body.get("review"), dict) else body
-    return k8s_admission_webhook.evaluate_admission_review(
-        review,
-        policy=body.get("policy"),
-        public_key_pem=body.get("public_key_pem"),
-    )
-
-
 _POST_HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     # 6 ultra-fast lock-free direct ASGI POST routes (+ GET /health = 7 fast-path routes)
     "/auto-deep": _post_auto_deep,
@@ -535,7 +512,6 @@ _POST_HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "/ml-scan": _post_ml_scan,
     "/net-recon": _post_net_recon,
     "/web-scan": _post_web_scan,
-    "/k8s/admission": _post_k8s_admission,
 }
 
 _GET_PATHS: frozenset[str] = frozenset({
@@ -546,7 +522,6 @@ _GET_PATHS: frozenset[str] = frozenset({
     "/topology",
     "/formal",
     "/index/stats",
-    "/metrics",
     "/threat-graph",
     "/drift",
     "/coverage/navigator",
