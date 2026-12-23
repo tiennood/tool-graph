@@ -5,6 +5,12 @@ All notable changes to `tool-graph` (`toolgraph-sec`) are documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.3] - 2026-12-23
+
+### Fixed & Documentation
+- **Docker Image Packaging Fix (`Dockerfile`, `docker-compose.yml`)**: Added missing `COPY --chown=rewb:rewb src/ ./src/` and build-time `tool-graph doctor --json` verification to `Dockerfile` (the `8.0.2` GHCR container image omitted `src/toolgraph_sec/`; PyPI wheel and sdist `8.0.2` were unaffected), and updated `docker-compose.yml` to reference `ghcr.io/tiennood/tool-graph:latest`.
+- **GitHub & Operator Documentation Sync (`README.md`, `AGENTS.md`, `SECURITY.md`, `CONTRIBUTING.md`, `docs/CROSS_SURFACE_ARCHITECTURE.md`)**: Updated `SECURITY.md` supported versions (`8.0.x`), aligned `CONTRIBUTING.md` / `AGENTS.md` / `README.md` with `v8.0.x` Domain Packs, canonical `src/toolgraph_sec/` layout, `32` MCP tools, and recorded the cross-surface exposure graph architecture and code-verified falsification audit.
+
 ## [8.0.2] - 2026-12-23
 
 ### Architecture & Extensibility

@@ -85,7 +85,7 @@ Measured on a 12C/16T x86_64 Windows workstation (Python 3.12, isolated temp sta
 
 ### 1. Install or Run Immediately
 
-> **Packaging note (`8.0.0` → `8.0.2`):** The earlier `8.0.0` wheel omitted `latency_ledger.jsonl` and `rewb_config.toml`. `8.0.2` bundles `latency_ledger.jsonl`, `rewb_config.toml`, and `plugins/packs/*/*.{toml,py}` cleanly (verified by `scripts/check_wheel.py --installed` and published with matching SHA-256 digests on PyPI and GitHub Releases).
+> **Packaging note (`8.0.0` → `8.0.3`):** The earlier `8.0.0` wheel omitted `latency_ledger.jsonl` and `rewb_config.toml`, and the `8.0.2` GHCR Docker image omitted `src/toolgraph_sec/` (PyPI wheel/sdist `8.0.2` were unaffected). `8.0.3` bundles `src/toolgraph_sec/`, `latency_ledger.jsonl`, `rewb_config.toml`, and `plugins/packs/*/*.{toml,py}` across both wheels and Docker images (verified by `scripts/check_wheel.py --installed` and `tool-graph doctor --json` inside the container build).
 
 ```bash
 # Option A — Docker (GHCR, zero local Python setup)
@@ -118,7 +118,7 @@ python sarif_stix_exporter.py scan.json --sarif results.sarif
 Drop into any GitHub Actions workflow in one line to gate PRs and upload SARIF 2.1.0 to **Security → Code scanning**:
 
 ```yaml
-- uses: tiennood/tool-graph@v8.0.2
+- uses: tiennood/tool-graph@v8.0.3
   with:
     target: ./dist
     profile: malware-only
