@@ -5,6 +5,24 @@ All notable changes to `tool-graph` (`toolgraph-sec`) are documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] (`8.0.1.dev0`)
+
+### Performance & Algorithms
+- **Default Compiled Bitmask Hypergraph Planner (`scan_driver.py`, `compiled_hypergraph.py`, `planner_runtime.py`)**: Switched `analyze()` default solver from `best_first` to `hypergraph` (retaining automatic fallback to `best_first` on policy/depth edge cases), slashing cold-domain archive scans (`data/smi.deb`) from `1,416.7 ms` to `19.2 ms` (`73.8x` faster) and cold PE scans from `2,891.5 ms` to `955.0 ms` with `0/35` cost parity deviations.
+- **Proven-Unreachable Fast Exit & Depth-Aware Steiner Extraction (`compiled_hypergraph.py`, `planner_runtime.py`)**: Added `status_out["unreachable"]` (certified only when neither derived policy rejection nor multi-input truncation occurred), cutting unreachable queries from `9–41 ms` to `<1.1 ms`, and made backward `_collect()` depth-aware (`rem_depth`) to backtrack onto shorter valid plans within `max_depth`.
+- **Order-Invariant State Pruning & Lattice Hashing (`typed_graph.py`, `planner_runtime.py`)**: Cached `PortSpec.__hash__` / `OutDomain.__hash__`, memoized `product_is_subtype` and `DomainLattice._parent_targets`, converted `_rpg()` to an incremental inverted index with cached `_output_port_with_key`, and replaced `best_first` slot-key `seen` with a Pareto `(cost, depth)` frontier over `(producer, PortSpec)` multisets — cutting `best_first` pushes by `59%–85%`.
+
+### Architecture, Packaging & Verification
+- **Full 585-File AST Architecture & Boundary Audit (`generate_arch_map.py`, `docs/ARCHITECTURE_MAP.md`)**: Expanded scanning to all `585` Git-visible `.py` files (including `promote/`), prioritized physical `src/toolgraph_sec/<subpkg>` layer classification (reducing false `L6_Aux` from `103` to `8`), added AST verification for all `201` root compatibility shims, separated `zero_indegree_breakdown` from unexplained orphans, surfaced `dynamic_import_sccs` (`2` lazy cycles) and `33` physical subpackage upward edges, and added transitive `--impact` plus `--diff BASELINE.json`.
+- **528/528 Graph Oracle Parity (`verify_graph_oracle.py`)**: Included registered `adapter` nodes and enforced the all-different input constraint in `reachable_ports()`, achieving `528/528` agreement (`256` reachable, `272` infeasible, `0` disagreements, `0` budget inconclusive).
+- **Packaging, Doctor & Release Quality Controls (`setup.py`, `src/toolgraph_sec/servers/doctor.py`, `scripts/quality*.py`, `docs/MAINTENANCE_PLAN.md`, `docs/QUALITY_INVENTORY.md`)**: Bundled `latency_ledger.jsonl` and `rewb_config.toml` into built wheels, added offline `tool-graph doctor`, and wired non-editable wheel install smoke tests plus fail-closed release evidence guards (`scripts/quality.py`).
+
+## [8.0.0] - 2026-12-18
+
+### Changed
+- **PEP 562 Package Layout (`src/toolgraph_sec/`)**: Reorganized production modules into `core`, `primitives`, `analyzers`, `fusion`, `exporters`, `routing`, `servers`, and `tools` subpackages with lazy top-level exports (`toolgraph_sec.__init__`) and `201` root compatibility shims preserving legacy flat imports.
+- **Known Packaging Note**: The published `8.0.0` wheel omitted `latency_ledger.jsonl` and `rewb_config.toml` (resolved in source for `8.0.1`).
+
 ## [7.6.2] - 2026-12-18
 
 ### Security
