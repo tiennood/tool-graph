@@ -1,125 +1,116 @@
 # tool-graph
 
-**Typed Product-Lattice Reverse-Engineering & Malware Triage Planner with Zero-Weight Empirical Costing, Multi-Branch Convergent Kill-Chain Fusion, and Hardware-Ceiling Execution.**
+**Cross-Surface Security & Exposure Graph + Empirical Multi-Domain Triage Engine (`toolgraph-sec`).**
 
-`tool-graph` replaces brittle `if/else` file-triage scripts and hand-tuned risk scores with a statically typed **product lattice (`Python Type × Artifact Domain`)**, a **64-bit bitmask Steiner hypergraph planner**, and **zero-copy `mmap` + native Rust/C++ analyzers** priced strictly from empirical p90 latency measurements (`log2(1 + p90)`).
-
----
-
-## Why `tool-graph` Is Different
-
-> Timings, speedups and throughput figures throughout this README are historical measurements, not guarantees for the current release.
-
-Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at running static lists of scanners, but leave three fundamental problems unsolved:
-
-| Capability | Traditional Scanners | `tool-graph` |
-|---|---|---|
-| **Routing & Soundness** | Hand-written format dispatch & ad-hoc heuristics | **Typed product lattice** (`Type × Domain`) + strict verdict authority isolation (`format` vs `enrichment` vs `signature`) |
-| **Planner Pricing** | Static priority numbers that drift from real latency | **Zero hand-tuned weights**: `log2(1 + empirical_p90)` from `latency_ledger.jsonl` for measured tools only |
-| **Cross-Branch Reasoning** | Isolated flat list of findings | **v5.0.0 16-Branch / 15-Layer Live `--deep` Convergent DAG (`10.18 s` 160 MB APK)**: pure Boolean set-algebra MITRE ATT&CK corroboration across Static/Native/APK/OCI/Pkg/WASM/FW/ADB-Frida `/proc/maps`/RAM-Unpack/Unicorn-Z3/PCAP-strace/VM-Devirt/Concolic-C2/WL-2 CFG |
-| **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
-| **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
-| **Cross-Surface Exposure Graph** | Siloed alerts per surface | **Unified Cross-Surface Graph (`cross-surface`)**: correlates Secrets (entropy + digest), API/GraphQL routes, Firebase/S3/GCS/K8s refs & DOM/WebView sinks across Mobile APK/IPA (Flutter/RN/DEX), Web JS/`.js.map`, and Git history/IaC/Docker via Z3 Datalog + Merkle proof |
-| **Auditability & Attestation** | Ephemeral logs | **Deterministic RFC 6962 Merkle Evidence Bundles** (`evidence_bundle`) + **Ed25519 Signatures** (`sign-bundle` / `verify-signed-bundle`) + **OASIS SARIF 2.1.0, OCSF & HTML Reports** |
-| **Formal Guarantees** | Manual spot-checks | **Z3/CaDiCaL Formal Proof (`verify-formal`, `72/72` rules in `16 ms`) + Z3 Datalog Multi-Hop PoC Reasoner (`gen-poc`) + Proof-Carrying Verdicts (`pcv-prove`)**: proves Soundness, Monotonicity, Non-Vacuity, Authority Isolation, exact root-cause dominator cuts, and runnable non-destructive PoCs |
-| **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **64-Bit Bitmask Fusion (`1.84 µs/eval`)** + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
-| **Extensibility (`v8.0.2`)** | Edit central `if/elif` routers for each new format | **Declarative Domain Packs (`plugins/packs/<pack>/pack.toml`)** with dynamic `DomainLattice.register_domain()`, lazy port manifests (`REG.register_lazy_tool`, `1,000` tools in `<10 ms`, `0` eager imports), atomic 2-phase load/rollback, and default `compiled_hypergraph` solver (`528/528` graph oracle parity) |
-| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Rust Granian ASGI (`12,000+ RPS`) & `warm_daemon`** + **5 Inline Capture/Enforce Adapters (`integrations/`)** + **26-Tool MCP (`tool-graph mcp-install`)** + **1-Line GitHub Action (`action.yml`)** |
+`tool-graph` correlates secrets, hidden API/GraphQL endpoints, cloud infrastructure references, and binary/package threats across **Mobile (APK/IPA, Flutter, React Native, DEX)**, **Web (JS bundles, `.js.map`, DOM/WebView sinks)**, **Repo / Git History / IaC / Docker**, and **Native Binaries (PE/ELF/Mach-O/WASM/PDF/Office/Email/ML/EVM)** — backed by a typed product-lattice hypergraph planner (`log2(1 + empirical_p90)` costing, **0 Kendall inversions**), **Z3 Datalog** multi-hop proofs, and **RFC 6962 Merkle + Ed25519** evidence bundles.
 
 ---
 
 ## Architecture
 
-> For the AST-generated module/layer map see [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md), for quality & release controls see [docs/MAINTENANCE_PLAN.md](docs/MAINTENANCE_PLAN.md) and [docs/QUALITY_INVENTORY.md](docs/QUALITY_INVENTORY.md), for the cross-surface exposure graph design & code-verified falsification audit see [docs/CROSS_SURFACE_ARCHITECTURE.md](docs/CROSS_SURFACE_ARCHITECTURE.md), and for formal proofs see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+> Generated & design docs: [docs/CROSS_SURFACE_ARCHITECTURE.md](docs/CROSS_SURFACE_ARCHITECTURE.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md) · [docs/MAINTENANCE_PLAN.md](docs/MAINTENANCE_PLAN.md) · [docs/QUALITY_INVENTORY.md](docs/QUALITY_INVENTORY.md)
 
 ```mermaid
 flowchart TD
-    IN["Input Artifact / Directory / v1 vs v2"] --> DET["Content-First Magic & Domain Router"]
-    DET --> PLAN["64-Bit Bitmask Steiner Hypergraph Planner"]
-    LEDGER["Empirical Latency Ledger (log2(1+p90))"] --> PLAN
-    PLAN --> WAVE["Wave-Parallel DAG Executor + SIMD Content CAS (xxh3_128 + LZ4)"]
+    S1["Mobile APK / IPA<br/>(DEX, strings.xml, Flutter libapp.so, RN/Hermes, WebView)"] --> EX["Deep Secret + Surface Entity Extractors<br/>(Shannon entropy, placeholder filter, zero cleartext)"]
+    S2["Web / JS Bundle / .js.map<br/>(Webpack/Next chunks, sourcesContent, GraphQL, DOM sinks)"] --> EX
+    S3["Repo / Git History / IaC / Docker<br/>(deleted commit blobs, .env, Dockerfile, K8s, Terraform, .asar)"] --> EX
+    S4["Binaries, Docs & Live Refs<br/>(mmap PE/ELF/Mach-O, YARA-X, PDF/OOXML, Email, ML, EVM)"] --> PLAN["Typed Product-Lattice Hypergraph Planner<br/>(log2(1 + p90) Empirical Ledger, 0 Inversions)"]
 
-    WAVE --> B1["Binary & Structural Branches (mmap PE/ELF/Mach-O, LIEF, CLR, Toolchain)"]
-    WAVE --> B2["Signature & Security Branches (YARA-X / YARA-Forge, X.509 Authenticode, Entropy, SIMD IOCs)"]
-    WAVE --> B3["Document, Archive & Forensic Branches (PDF/OOXML/OLE2/RTF/LNK, .deb/.tar.zst, Minidump/SQLite/PCAP)"]
-    WAVE --> B4["Stacked Extraction & Dynamic Proof (Overlay/OLE2/Doc Carvers -> Capstone -> Unicorn -> Z3 SMT)"]
-
-    B1 --> FUSE["Multi-Branch Convergent Kill-Chain Fusion (Boolean Set Algebra, MITRE ATT&CK)"]
-    B2 --> FUSE
-    B3 --> FUSE
-    B4 --> FUSE
-
-    FUSE --> VER["Verdict Engine + Proof-Carrying Counterfactual Explainer"]
-    VER --> OUT["JSON | OASIS SARIF 2.1.0 | STIX 2.1 | Self-Contained HTML | Signed Evidence Bundle | MCP"]
+    EX --> CORR["Cross-Surface Graph + Z3 Datalog Correlator<br/>(multi-hop secret/host/cloud pivots + provenance chain)"]
+    PLAN --> CORR
+    CORR --> VER["Verdict Engine + Counterfactual Explainer + Z3 Formal Proofs"]
+    VER --> OUT["JSON | OASIS SARIF 2.1.0 | OCSF | HTML | Merkle/Ed25519 Bundle | 26-Tool MCP"]
 ```
 
+### Core Capabilities
+
+| Capability | What `tool-graph` Does |
+|---|---|
+| **Cross-Surface Exposure Graph (`cross-surface`)** | Links secrets (SHA-256 digests, never cleartext), API/GraphQL routes, Firebase/S3/GCS/Azure/K8s refs, and WebView/DOM sinks across Mobile + Web + Git history + Docker/`.asar` via Z3 Datalog multi-hop chains and RFC 6962 Merkle proofs. |
+| **Universal Deep Triage (`auto-deep`)** | Content-first routing and bounded fixpoint unpacking across PE/ELF/Mach-O, APK/IPA, OCI/Docker, `.whl`/`.crx`/`.asar`, PDF/OOXML/OLE2, `.eml`, `.sol`, ML models, IaC, URLs, domains/IPs, and forensic artifacts (`--profile balanced\|strict\|malware-only`). |
+| **Empirical Zero-Weight Planning** | Every `@REG.tool` starts unpriced (`TOOL_P90[name] = None`) and is priced strictly by `log2(1 + empirical_p90)` from `latency_ledger.jsonl` (**0 Kendall inversions**). |
+| **Formal & Proof-Carrying Output** | Z3/CaDiCaL verification of `72` convergent kill-chain rules (`verify-formal`), Z3 Datalog PoC generation (`gen-poc`), counterfactual verdict explanations, and deterministic cross-backend Merkle + Ed25519 signing. |
+| **Supply-Chain & Binary Diff** | Differential behavioral graphs (`v1` vs `v2`) and APK/binary trojanization diffing (`diff-binary`, `corpus-diff`). |
+| **Declarative Domain Packs** | Add domains/analyzers via `plugins/packs/<pack>/pack.toml` with lazy port registration, atomic 2-phase load/rollback, and non-hijacking `register_surface_enricher()` hooks. |
+| **Runtime, MCP & CI** | Rust Granian ASGI & loopback-only authenticated `warm_daemon`, 26-tool stdio MCP server (`mcp-install`), 5 capture/enforce adapters (`integrations/`), and 1-line GitHub Action (`action.yml`). |
+
 ### Design Invariants
-1. **Zero Hand-Tuned Weights & Zero Hardcoded `TOOL_P90` Floats**: Every `@REG.tool` initializes `TOOL_P90[name] = None`. The planner refuses unmeasured tools. For priced tools, `derive_cost(p90) = log2(1 + p90)` preserves latency order (**0 Kendall inversions**).
-2. **Authority Isolation**: Generic signature scans (`authority="signature"`) and enrichment signals (`authority="enrichment"`) can never forge a format-authoritative `allow` verdict. Convergent multi-branch nodes live in a disjoint `converged:*` lattice lane closing into `evaluate_converged_verdict`, keeping planner RPG truncations at **0/0**.
-3. **Zero-Copy & Anti-Bomb Safety**: Binary/container parsers read only required pages via read-only `mmap` (closed in `finally:`), SQLite opens in strict `?mode=ro&immutable=1` mode (never creating `-wal`/`-shm` sidecars), and every archive/overlay extractor enforces a hard `64 MiB` anti-decompression-bomb cap.
-4. **Scoped Format Authority & Atomic Domain Packs**: Auto-generated plugins under `plugins/auto/` may never claim `authority="format"`. Reviewed Domain Packs under `plugins/packs/<pack>/pack.toml` may claim `authority="format"` only for a concrete `in_domain` (`not in {"", "any", "artifact"}`), load Python modules lazily under `_LAZY_IMPORT_LOCK` only on execution, and roll back atomically if any domain or tool fails validation.
-5. **Deterministic Cross-Backend Merkle Canonical JSON**: `evidence_bundle.canonical_json_bytes()` uses pure deterministic normalization (`-0.0 -> 0.0`, sorted `set`/`frozenset`, strict finite floats, UTF-8 `json.dumps`) so RFC 6962 Merkle roots and Ed25519 signatures match byte-for-byte across `[native]` (`orjson`/`msgspec`) and pure-stdlib installs regardless of `PYTHONHASHSEED`.
+1. **Zero Hand-Tuned Weights**: Planner refuses unmeasured tools; `derive_cost(p90) = log2(1 + p90)` maintains **0 Kendall inversions**.
+2. **Authority Isolation**: Generic signature/enrichment signals can never forge a format-authoritative `allow` verdict.
+3. **Zero-Copy & Anti-Bomb Safety**: Read-only `mmap` binary parsing, strict `?mode=ro&immutable=1` SQLite inspection, `64 MiB` anti-decompression-bomb cap, zero `pickle` execution, and zero host-path PII (`models.strip_host_path()`).
+4. **Deterministic Canonical Merkle JSON**: `evidence_bundle.canonical_json_bytes()` produces byte-identical RFC 6962 roots across `[native]` and stdlib-only installs regardless of `PYTHONHASHSEED`.
 
 ---
 
-## Historical Hardware-Ceiling Performance
+## Quickstart
 
-Measured on a 12C/16T x86_64 Windows workstation (Python 3.12, isolated temp state/ledger) against the cold single-process CLI baseline and the physical OS `stat` + `mmap` + `xxh3_128` + loopback hardware floor:
-
-| Workload | Cold CLI Baseline | `tool-graph` (Warm / Daemon, historical run) | Speedup | Hardware Ceiling |
-|---|---:|---:|---:|---:|
-| **460.6 MB PE (`POST /scan`, Keep-Alive)** | `4,225.0 ms` | **`1.587 ms`** min (`2.004 ms` med) | **`2,662x`** (`2,108x` med) | **`63.0%`** of `1.00 ms` physical floor |
-| **9-File (`1.12 GB`) Multi-Modal Batch (8w)** | `40,866.0 ms` | **`36.95 ms`** (`4.11 ms/file`) | **`1,106x`** | Multi-core GIL-releasing pool |
-| **16-File (`1.22 GB`) Multi-Modal Batch (8w)** | — | **`62.53 ms`** (`3.91 ms/file`) | — | Multi-core pool |
-| **Keep-Alive Loopback `GET /health` RTT** | — | **`0.249 ms`** (`99.2%` socket reuse) | — | Beats non-KA `0.546 ms` floor |
-| **Z3 Formal Kill-Chain Proof (`verify-formal`)** | — | **`73.0 ms`** | — | 4 SMT theorems (`UNSAT`/`SAT`) |
-| **Cold Multi-Goal Steiner Hypergraph Plan** | `9.5–13.7 ms` | **`0.13–0.35 ms`** | **`35x–58x`** | 64-bit integer bitmask index |
-| **Zero-Copy `mmap` PE Sections (460.6 MB)** | `733.4 ms` (`rz-bin`) | **`0.071 ms`** | **`10,329x`** | Header-page `mmap` only |
-| **Zero-Copy `mmap` ELF64 Sections (96.4 MB)** | `820.5 ms` (`rz-bin`) | **`0.137 ms`** | **`5,989x`** | Header-page `mmap` only |
-| **Zero-Copy `mmap` Mach-O Sections & Codesign** | `62.2 ms` (`rz-bin`) | **`0.060–0.096 ms`** | **`646x–1,036x`** | Header + `CS_SuperBlob` `mmap` |
-| **APK DEX Bytecode Audit (4 DEX, 24.5 MB)** | `~57,000 ms` (`apktool`) | **`38.99 ms`** | **`1,460x`** | `mmap` CD + Rust `ahocorasick_rs` |
-| **OASIS SARIF 2.1.0 / STIX 2.1 (16-file export)** | — | **`0.145 ms` / `0.309 ms`** | — | `msgspec` / `orjson` serializer |
-
----
-
-## Quickstart (30 Seconds)
-
-### 1. Install or Run Immediately
-
-> **Packaging note (`8.0.0` → `8.0.3`):** The earlier `8.0.0` wheel omitted `latency_ledger.jsonl` and `rewb_config.toml`, and the `8.0.2` GHCR Docker image omitted `src/toolgraph_sec/` (PyPI wheel/sdist `8.0.2` were unaffected). `8.0.3` bundles `src/toolgraph_sec/`, `latency_ledger.jsonl`, `rewb_config.toml`, and `plugins/packs/*/*.{toml,py}` across both wheels and Docker images (verified by `scripts/check_wheel.py --installed` and `tool-graph doctor --json` inside the container build).
+### 1. Install
 
 ```bash
-# Option A — Docker (GHCR, zero local Python setup)
+# PyPI
+pip install toolgraph-sec
+
+# From source (with native Rust/C++/SIMD accelerators)
+pip install -e ".[all]"
+
+# Docker (GHCR, non-root)
 docker pull ghcr.io/tiennood/tool-graph:latest
 docker run --rm -v "$PWD:/samples:ro" ghcr.io/tiennood/tool-graph:latest \
   python entrypoint.py auto-deep /samples/target.apk
-
-# Option B — PyPI (or prebuilt wheel from GitHub Releases)
-pip install toolgraph-sec
-
-# Option C — From source (with native Rust/C++/SIMD accelerators)
-pip install -e ".[all]"
 ```
 
-### 2. Instant Real-World Usage (`auto-deep` & GitHub SARIF)
+> **Verify installation offline:** `tool-graph doctor --json`
+
+### 2. Core Commands
 
 ```bash
-# Universal auto-deep scan (APK, PE/ELF/Mach-O, PDF/OOXML, .zip/.deb, .sol, .eml, IaC, URL/IP, SQLite/regf)
-tool-graph auto-deep ./sample.apk
-tool-graph auto-deep ./sample.apk --profile malware-only   # Suppresses hardening advisories
-tool-graph gen-poc ./suspicious_bundle.zip --out-dir ./poc # Z3 Datalog multi-hop proof + runnable non-destructive PoC
-tool-graph mcp-install --client claude-code                # Auto-wire 26 MCP tools into Claude/Cursor/Windsurf/VS Code
-tool-graph granian-daemon --workers 4                      # Launch 12,000+ RPS Rust Granian ASGI decision server
+# Cross-Surface Exposure Graph across Mobile APK/IPA + Web JS/.js.map + Repo/Git/IaC/Docker
+tool-graph cross-surface ./app.apk ./web-dist ./repo --compact
 
-# Export OASIS SARIF 2.1.0 for GitHub Code Scanning (zero host-path PII)
+# Universal multi-domain deep triage
+tool-graph auto-deep ./target --profile balanced
+tool-graph auto-deep ./sample.apk --profile malware-only
+
+# Z3 Datalog multi-hop PoC proof & formal theorem check
+tool-graph gen-poc ./suspicious_bundle.zip --out-dir ./poc
+tool-graph verify-formal
+
+# Single-file scan & report export (JSON, OASIS SARIF 2.1.0, OCSF, HTML, Merkle bundle)
+tool-graph scan ./sample.exe --format sarif > results.sarif
+tool-graph scan ./sample.exe --format html  > triage.html
+
+# Export SARIF 2.1.0 from an auto-deep report for GitHub Code Scanning
 tool-graph auto-deep ./target --json > scan.json
 python -m toolgraph_sec.exporters.sarif_stix_exporter scan.json --sarif results.sarif
 
-# Cross-Surface Attack & Exposure Graph across Mobile APK/IPA + Web JS/.js.map + Git/IaC/Docker
-tool-graph cross-surface ./app.apk ./web-dist ./repo --compact
+# Diff binaries / releases & correlate multi-artifact campaigns
+tool-graph diff-binary ./orig.apk ./modded.apk
+tool-graph campaign-correlate ./reports.json --min-shared 2
+
+# Sign & verify deterministic Merkle evidence bundles (Ed25519)
+tool-graph keygen --out-dir ./keys
+tool-graph sign-bundle ./bundle.json --key ./keys/rewb_ed25519_private.pem --out ./signed_bundle.json
+tool-graph verify-signed-bundle ./signed_bundle.json --pub ./keys/rewb_ed25519_public.pem --target ./sample.exe
 ```
 
-Drop into any GitHub Actions workflow in one line to gate PRs and upload SARIF 2.1.0 to **Security → Code scanning**:
+### 3. Domain-Specific Analyzers
+
+```bash
+# Mobile, Web, IaC, Supply-Chain, Email, ML, EVM & Forensics
+tool-graph apk-core ./sample.apk          # Native .so, DEX, YARA-X
+tool-graph web-scan https://example.com   # Lexical + optional read-only HTTP/TLS
+tool-graph net-recon example.com          # DNS/DGA/fast-flux/C2 classification
+tool-graph iac-scan ./Dockerfile          # Dockerfile, K8s, Terraform, GitHub Actions
+tool-graph oci-scan ./image.tar           # Docker/OCI tar layers
+tool-graph pkg-scan ./extension.crx       # .whl, .nupkg, .vsix, .crx, .jar
+tool-graph email-scan ./phish.eml         # Phishing/auth/attachment forensics
+tool-graph ml-scan ./model.pt             # Zero-execution pickle/safetensors/GGUF audit
+tool-graph evm-scan ./Vault.sol           # Solidity/Vyper/EVM bytecode audit
+tool-graph forensic-scan ./NTUSER.DAT     # Registry, SQLite, minidump, PCAP
+```
+
+### 4. GitHub Actions (1-Line SARIF Gate)
 
 ```yaml
 - uses: tiennood/tool-graph@v8.0.3
@@ -129,240 +120,62 @@ Drop into any GitHub Actions workflow in one line to gate PRs and upload SARIF 2
     upload-sarif: "true"
 ```
 
-### Historical External Corpus Evaluation (`f6223ca`)
-
-A historical Windows run on 2026-12-18 evaluated 52 unique samples from the local cache across both profiles, with no cross-bucket SHA-256 duplicates or errors.
-
-| Profile | N | TP | FP | TN | FN | Precision | Recall | F1 | p50 | p90 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `balanced` | 52 | 26 | 0 | 26 | 0 | `1.000` | `1.000` | `1.000` | `46.4 ms` | `1.4431 s` |
-| `malware-only` | 52 | 26 | 0 | 26 | 0 | `1.000` | `1.000` | `1.000` | — | — |
-
-The baseline reports latency only for `balanced`. These results describe that commit and corpus, not the published wheel or the current checkout.
-
-### 3. Optional External Engines (`setup-tools`) & Portable Vendor Tools
-
-Install the 12 pinned, SHA-256-verified cross-OS external engines (`rg`, `fd`, `gitleaks`, `trivy`, `syft`, `httpx`, `nuclei`, `subfinder`, `dnsx`, `tlsx`, `katana`, `opengrep`, plus optional `--with-jadx`) into `%LOCALAPPDATA%\tool-graph\bin` (Windows) or `~/.local/share/tool-graph/bin` (Linux/macOS):
+### 5. MCP Server (26 Tools) & Local Daemon
 
 ```bash
-# Check installed vs missing optional engines (offline, zero network I/O)
-python entrypoint.py setup-tools --check
+# Wire 26 stdio MCP tools (JSON-RPC 2.0, 2024-11-05) into Claude/Cursor/Windsurf/VS Code
+tool-graph mcp-install --client claude
+tool-graph mcp-stdio
 
-# Install all 12 zero-Java engines with strict pre-extract SHA-256 verification (tool_manifest.json)
-python entrypoint.py setup-tools
+# Start loopback-only authenticated daemon (127.0.0.1, 256-bit Bearer token)
+tool-graph daemon start
+tool-graph granian-daemon --workers 4
 
-# Or install a subset / include Java-backed jadx
-python entrypoint.py setup-tools --only rg,fd,tlsx,katana
-python entrypoint.py setup-tools --with-jadx
-```
-
-Vendor binaries and large rulesets (DIE 4.0, YARA-Forge Core, Capa Rules) are intentionally excluded from git. Fetch and SHA-256 verify them on demand into `./vendor/`:
-
-```bash
+# Optional SHA-256-verified external engines (rg, fd, gitleaks, trivy, syft, nuclei, opengrep...)
+tool-graph setup-tools --check
+tool-graph setup-tools --only rg,fd,tlsx,katana
 python vendor_bootstrap.py
 ```
 
-### 4. CLI Usage
-
-```bash
-# Single-file verdict scan (JSON 4-key envelope: execution, findings, route, verdict)
-python entrypoint.py scan ./sample.exe --ask "is this file safe?"
-
-# Export OASIS SARIF 2.1.0, OCSF, Merkle bundle, or HTML report
-python entrypoint.py scan ./sample.exe --format sarif     > report.sarif.json
-python entrypoint.py scan ./sample.exe --format ocsf      > event.ocsf.json
-python entrypoint.py scan ./sample.exe --format html      > triage.html
-
-# Export Stage 1-3 clustered Graphviz DOT / Mermaid DAG & run fail-closed corpus regression diff
-python entrypoint.py export-dag --format dot --out ./tool_graph.dot
-python entrypoint.py corpus-diff ./baseline.ndjson ./candidate.ndjson
-
-# Export OpenAPI 3.1.0 schema
-python entrypoint.py openapi > openapi.json
-
-# Export MITRE ATT&CK v15 / Navigator v4.5 rule coverage (292 rules, 18 techniques)
-python entrypoint.py rule-coverage --format navigator --include-z3 --out ./attack_layer.json
-
-# Build & verify reproducible SHA-256 + BLAKE3 source/proof manifest (rewb.repro.v1)
-python entrypoint.py repro-manifest --out ./repro_manifest.json
-python entrypoint.py repro-manifest --verify ./repro_manifest.json
-
-# Multi-core batch scan with cross-file campaign correlation
-python entrypoint.py scan-batch ./samples/* --autonomous
-
-# Start authenticated 127.0.0.1 Keep-Alive daemon (exposes zero-CDN Explorer at http://127.0.0.1:<port>/ui)
-python entrypoint.py daemon start
-python entrypoint.py scan ./sample.exe --daemon
-python entrypoint.py scan-batch ./samples/* --daemon
-python entrypoint.py daemon status
-python entrypoint.py daemon stop
-
-# Zero-buffering NDJSON streaming triage (O(workers) RAM for 10,000+ paths)
-python entrypoint.py stream ./samples/*
-
-# Index & query persistent zero-weight Behavioral DNA (exact Jaccard & containment in < 2 ms)
-python entrypoint.py index-add ./sample.exe --label sample-v1
-python entrypoint.py index-query ./candidate.exe --top-k 10
-
-# Formally prove all Stage 1-3 kill-chain & verdict theorems in Z3 (~73 ms)
-python entrypoint.py verify-formal
-
-# Generate Ed25519 keypair & sign/verify Merkle evidence bundles
-python entrypoint.py keygen --out-dir ./keys
-python entrypoint.py sign-bundle ./bundle.json --key ./keys/rewb_ed25519_private.pem --out ./signed_bundle.json
-python entrypoint.py verify-signed-bundle ./signed_bundle.json --pub ./keys/rewb_ed25519_public.pem --target ./sample.exe
-
-# Synthesize compiled YARA-X & SigmaHQ v2.0 YAML detection rules, Shapley attribution & SARIF diff gate
-python entrypoint.py synth-yara  ./envelope.json --out ./synthesized.yar
-python entrypoint.py synth-sigma ./envelope.json --out ./synthesized.yml
-python entrypoint.py shapley-verdict ./envelope.json
-python entrypoint.py sarif-diff ./baseline.sarif ./candidate.sarif --out ./sarif_diff.json
-
-# v7.0.0 5-Primitive Universal Decomposition Engine (containers, declarative TOML text/markup/logs, live refs, forensic binaries, unknown blobs) + cross-OS setup-tools
-python entrypoint.py setup-tools --check
-python entrypoint.py auto-deep ./any_artifact_or_ref --budget-s 15 --sign-pack
-python entrypoint.py unpack-deep ./app.asar
-python entrypoint.py decl-scan ./capture.har
-python entrypoint.py resolve-ref pkg:pypi/reqeusts@2.31.0
-python entrypoint.py forensic-scan ./NTUSER.DAT
-python entrypoint.py iac-scan ./Dockerfile
-python entrypoint.py ml-scan ./model.pt
-python entrypoint.py evm-scan ./Vault.sol
-python entrypoint.py email-scan ./phish.eml
-python entrypoint.py web-scan https://example.com
-python entrypoint.py net-recon example.com
-python entrypoint.py pcv-prove ./deep_report.json --out ./verdict_pcv.json
-python entrypoint.py evasion-audit ./deep_report.json
-python entrypoint.py diff-binary ./orig.apk ./modded.apk
-python entrypoint.py health-audit
-
-# Deep budgeted multi-branch convergent scan (PE/ELF/Mach-O/Doc/APK/OCI/Packages/Workspaces + Magika + Trivy/Syft + APKiD)
-python entrypoint.py scan ./sample.apk --deep --budget-s 15
-python entrypoint.py apk-core ./sample.apk
-python entrypoint.py apk-arm64 ./sample.apk
-python entrypoint.py apk-jni ./sample.apk
-python entrypoint.py apk-cert-c2 ./sample.apk
-python entrypoint.py frida-probe ./sample.apk
-python entrypoint.py unpack-ram ./memdump.bin
-python entrypoint.py deobf-unicorn --self-check
-python entrypoint.py kernel-pcap ./capture.pcap
-python entrypoint.py vm-devirt ./sample.so
-python entrypoint.py concolic-c2 ./sample.bin
-python entrypoint.py cfg-fingerprint ./left.bin ./right.bin
-python entrypoint.py apkid-scan ./sample.apk
-python entrypoint.py magika-verify ./invoice.pdf
-python entrypoint.py sbom-scan ./sample.apk --budget-s 10
-python entrypoint.py oci-scan ./image.tar
-python entrypoint.py pkg-scan ./extension.crx
-python entrypoint.py sast-scan ./src
-python entrypoint.py secret-scan ./src
-python entrypoint.py apk-sast ./sample.apk
-python entrypoint.py cfg-scan ./sample.exe
-python entrypoint.py wasm-scan ./module.wasm
-python entrypoint.py fw-scan ./firmware.bin
-python entrypoint.py doc-deep ./invoice.docm
-python entrypoint.py campaign-correlate ./reports.json --min-shared 2
-python entrypoint.py explain-deep ./deep_report.json
-python entrypoint.py deep-pack ./deep_report.json --out ./signed_deep_pack.json
-python entrypoint.py scan-dir ./workspace --budget 30 --sast --secrets --sarif
-
-# DAG Steiner plan, critical path, SEPT triage scheduler & GitHub PR comment
-python entrypoint.py steiner-plan --domain pe
-python entrypoint.py critical-path --domain pe
-python entrypoint.py schedule-triage ./samples/* --policy sept --workers 4
-python entrypoint.py pr-comment ./envelope.json --diff ./corpus_diff.json --out ./pr_comment.md
-
-# Compute exact non-dominated Budget/Coverage Pareto frontier (< 5 ms, symbolic)
-python entrypoint.py pareto ./sample.exe
-
-# Export Bipartite Artifact <-> Behavioral-DNA <-> MITRE Threat Graph + Tarjan articulation pivots
-python entrypoint.py threat-graph --format mermaid
-
-# Run non-parametric KS + split-conformal latency drift monitor & surgical recalibration planner (read-only)
-python entrypoint.py drift-check
-python entrypoint.py recalibrate-drifted
-
-# Run all eight regression gates from a source checkout with CI dependencies
-python entrypoint.py bench-gate
-
-# Scaffold & AST-validate a community plugin
-python entrypoint.py plugin-init my_analyzer pe --out ./my_plugins
-python entrypoint.py plugin-validate ./my_plugins/my_analyzer.py
-
-# Real-time directory watcher with JSONL triage alerts + campaign clustering
-python -m toolgraph_sec.servers.watch_daemon --dir ./incoming --once
-```
-
-### 5. Algorithmic Breakthroughs (Python API)
+### 6. Python API
 
 ```python
 from pathlib import Path
 import entrypoint
-from counterfactual_explainer import explain_verdict_counterfactual
-from supply_chain_diff import diff_artifacts
-from evidence_bundle import export_evidence_bundle, verify_evidence_bundle
+from toolgraph_sec.fusion.cross_surface_graph import analyze_cross_surface
+from toolgraph_sec.core.evidence_bundle import export_evidence_bundle, verify_evidence_bundle
 
-# 1. Analyze + Proof-Carrying Counterfactual Explanation
+# 1. Cross-Surface Attack & Exposure Graph
+cs = analyze_cross_surface([Path("./app.apk"), Path("./web-dist"), Path("./repo")])
+print(cs["summary"], cs["cross_surface_chains"])
+
+# 2. Single-artifact verdict + deterministic Merkle bundle
 result = entrypoint.analyze(Path("./sample.exe"), ask="is this file safe?", autonomous=True)
-proof = explain_verdict_counterfactual(result)
-print(proof["counterfactuals"], proof["dag_proof"]["runner_up_deltas"])
-
-# 2. Supply-Chain Differential Behavioral Graph (v1 vs v2)
-delta = diff_artifacts(Path("./app_v1.exe"), Path("./app_v2.exe"))
-print(delta["verdict"], delta["findings"])
-
-# 3. Deterministic Offline Evidence Bundle (SHA-256 + BLAKE3 Merkle verification)
 bundle = export_evidence_bundle(result, Path("./sample.exe"))
 assert verify_evidence_bundle(bundle)["valid"] is True
 ```
 
-### 6. MCP Server Mode (`2024-11-05` JSON-RPC 2.0)
+---
 
-`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 26-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `scan_deep`, `apk_core_inspect`, `apkid_detect`, `magika_verify`, `scan_container_oci`, `scan_package_ecosystem`, `auto_deep_scan`, `prove_verdict_pcv`, `unpack_ram_blobs`, `deobf_unicorn_z3`, `analyze_kernel_pcap`, `devirt_vm_handlers`, `rewb_web_scan`, `rewb_net_recon`, `rewb_iac_scan`, `rewb_ml_scan`, `rewb_evm_scan`, `rewb_auto_deep`, `rewb_email_scan`, `rewb_datalog_poc`):
+## Verification & Quality Gates
 
-```bash
-python entrypoint.py mcp-stdio
-```
-
-### 7. Docker Quickstart (Non-Root, Loopback-Bound)
+From a source checkout:
 
 ```bash
-# Build & launch hardened non-root warm_daemon bound strictly to 127.0.0.1:8765
-docker compose up -d --build
-
-# Check container health (mounts read-only ./samples and persistent rewb_state volume)
-docker compose ps
+python -m ruff check . --no-cache      # Lint hygiene (0 errors)
+python ci_runner.py                    # 11 portable CI checks (FULL-ENV)
+python ci_runner.py --clean-env        # Same 11 checks with optional deps masked
+python benchmark_gate.py               # 8 regression gates (cost, Z3, PII, hotpath, parity, schema, arch)
+python -m toolgraph_sec.core.cost_model  # Empirical cost monotonicity audit (0 Kendall inversions)
+python scripts/quality.py check-docs   # Generated docs & release contract check
 ```
+
+See [docs/MAINTENANCE_PLAN.md](docs/MAINTENANCE_PLAN.md) and [docs/QUALITY_INVENTORY.md](docs/QUALITY_INVENTORY.md) for the release contract and wheel verification checklist.
 
 ---
 
-## Verification & Cost Audit
+## Security & License
 
-Run `tool-graph doctor --json` to inspect the installation offline. From a source checkout, `python scripts/quality.py report --samples 20` writes a standalone dashboard to `.quality/index.html`. A report is not authorization: `python scripts/quality.py guard --dist dist` fails closed on missing, partial or mismatched evidence. See the [operator guide](docs/MAINTENANCE_PLAN.md) and [generated registry](docs/QUALITY_INVENTORY.md).
-
-`bench-gate` checks repository files, not the contents of `site-packages`. Run it from a source checkout with the CI dependencies. A wheel installation supports `bench-gate --help` but rejects the source-only check with exit code 2. To verify a wheel instead, use the [artifact checklist](docs/MAINTENANCE_PLAN.md).
-
-**0 Kendall inversions** means the priced tools are in latency order. It says nothing about coverage: an empty ledger can yield zero inversions with no priced tools. Report both the priced and registered counts. The [maintenance plan](docs/MAINTENANCE_PLAN.md) separates local checks, hosted CI and installed-package verification. `--clean-env` masks optional imports; it is not a fresh install.
-
-```bash
-# Audit empirical cost model (must report price_vs_latency_inversions == 0)
-python -m toolgraph_sec.core.cost_model
-
-# Run the verification suite (LPT-scheduled + AST import-closure SHA-256 cached)
-python run_suite.py --workers 8
-
-# Run registered CI checks in parallel (GITHUB_STEP_SUMMARY)
-python ci_runner.py
-```
-
----
-
-## Security & Privacy
-
-- **Loopback-Only Daemon**: `warm_daemon.py` binds strictly to `127.0.0.1`, refuses non-loopback hosts, and enforces per-launch `secrets.token_hex(32)` Bearer authentication (`0o600` `daemon.json`, constant-time `secrets.compare_digest`).
-- **Safe Static Analysis**: Unpacking and emulation run under strict memory/instruction/decompression caps (10,000-instruction Unicorn cap with zero real OS syscalls, 64 MiB anti-bomb stream cap, DTD/XXE rejection in XML parsers, path-traversal guards on all archives).
-- See [SECURITY.md](SECURITY.md) for vulnerability reporting, [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines, and [CHANGELOG.md](CHANGELOG.md) for release history.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+- **Loopback-Only Daemon**: `warm_daemon` binds strictly to `127.0.0.1` with per-launch `secrets.token_hex(32)` Bearer authentication (`0o600` `daemon.json`, constant-time `secrets.compare_digest`).
+- **Safe Static Analysis**: Strict memory/instruction/decompression caps, DTD/XXE rejection, path-traversal guards, and zero execution of untrusted payloads.
+- See [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md), and [LICENSE](LICENSE) (MIT).
