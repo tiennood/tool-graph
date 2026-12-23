@@ -21,7 +21,6 @@ COPY --chown=rewb:rewb *.py ./
 COPY --chown=rewb:rewb plugins/ ./plugins/
 COPY --chown=rewb:rewb rules/ ./rules/
 COPY --chown=rewb:rewb integrations/ ./integrations/
-COPY --chown=rewb:rewb promote/ ./promote/
 COPY --chown=rewb:rewb ghidra_scripts/ ./ghidra_scripts/
 
 RUN pip install --no-cache-dir ".[native,crypto,office,fast]" && tool-graph doctor --json

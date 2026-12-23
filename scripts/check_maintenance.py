@@ -62,18 +62,14 @@ def check_cache(root: Path) -> None:
     assert required <= deps, f"Missing cache dependencies: {sorted(required - deps)}"
     assert "verify/verify_v80_architecture.py" not in deps, "Registry entries leaked into the cache key"
 
-    for wave in (57, 58, 61, 67):
-        (root / f"verify_wave{wave}.py").touch()
-    for dependency, waves in (("verify_cache_ttl.py", (57, 58, 61)), ("suite_xdist_plugin.py", (61,)),
-                              ("verify/verify_v80_architecture.py", (67,))):
-        for wave in waves:
-            name = f"verify_wave{wave}.py"
-            before = key()
-            dep_path = root / dependency
-            dep_path.parent.mkdir(parents=True, exist_ok=True)
-            dep_path.touch()
-            assert key() != before, f"{name} ignores {dependency}"
-            dep_path.unlink()
+    name = "verify_wave67.py"
+    (root / name).touch()
+    before = key()
+    dep_path = root / "verify/verify_v80_architecture.py"
+    dep_path.parent.mkdir(parents=True, exist_ok=True)
+    dep_path.touch()
+    assert key() != before, f"{name} ignores verify/verify_v80_architecture.py"
+    dep_path.unlink()
 
 
 def check_sample_cache(root: Path) -> None:

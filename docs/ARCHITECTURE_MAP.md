@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **236** canonical `.py` modules · **1079** local import edges · **11** registered CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **235** canonical `.py` modules · **1078** local import edges · **11** registered CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Conceptual Arrows, Measured Module Counts)
 
@@ -12,7 +12,7 @@ flowchart TD
     L2["L2: 5 Universal Primitives (4)<br/>unpacker, declarative_text, live_resolver, forensic_binary"]
     L3["L3: Vertical & Deep Analyzers (70)<br/>PE/ELF/Mach-O, APK/DEX, PDF/OOXML, Sol, Email, ML, IaC, Web"]
     L4["L4: Convergence & Z3 Proofs (27)<br/>convergent_apk_fusion, convergence_formal_verifier (72 rules)"]
-    L6["L6: Tooling, Gates & Eval (28)<br/>benchmark_gate, ci_runner, corpus_eval, setup_tools"]
+    L6["L6: Tooling, Gates & Eval (27)<br/>benchmark_gate, ci_runner, corpus_eval, setup_tools"]
     L0 --> L1
     L0 --> L5
     L5 --> L1
@@ -50,7 +50,7 @@ flowchart TD
 Any agent editing this repository MUST read these before refactoring:
 
 ### A. Syntax / Encoding Defects (0)
-Checked 260 Python files (canonical=236, integrations=1, package_inits=9, promote=5, root_shims=1, scripts=8).
+Checked 254 Python files (canonical=235, integrations=1, package_inits=9, root_shims=1, scripts=8).
 - None (`0` syntax or BOM defects).
 
 ### B. Circular Import SCCs (Static: 0, With Dynamic Literals: 2)

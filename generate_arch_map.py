@@ -76,7 +76,6 @@ KNOWN_CLIS = frozenset({
     "generate_arch_map",
     "install_git_hooks",
     "inproc_tools",
-    "suite_xdist_plugin",
 })
 
 
@@ -106,7 +105,7 @@ def classify_layer(mod: str, path: Path | None = None, root: Path = HERE) -> str
         return "L4_Fusion_Z3"
     if mod.endswith("_exporter") or mod in {"enforcement_adapters", "github_sarif_baseline_gate", "github_sarif_pr_comment", "ed25519_signer", "audit_pack", "slsa_provenance", "policy_bundle_exporter"}:
         return "L5_Exporters_Enforce"
-    if mod in {"ci_runner", "run_suite", "benchmark_gate", "corpus_eval", "setup", "setup_tools", "vendor_bootstrap", "generate_arch_map", "install_git_hooks", "suite_xdist_plugin"}:
+    if mod in {"ci_runner", "run_suite", "benchmark_gate", "corpus_eval", "setup", "setup_tools", "vendor_bootstrap", "generate_arch_map", "install_git_hooks"}:
         return "L6_Tooling_CI"
     if any(mod.endswith(s) for s in ("_analyzer", "_scanner", "_extractor", "_verifier", "_forensics", "_bridge", "_tracer", "_audit", "_unpacker", "_sandbox", "_adapter")) or mod.startswith(("yara_", "apk_", "pe_", "elf_", "macho_", "dex_", "native_", "inproc_")):
         return "L3_Analyzers"
@@ -262,7 +261,7 @@ def _audit_inventory(root: Path = HERE) -> _AuditDetails:
             shim_count += 1
         elif pkg in p.parents and p.stem == "__init__":
             py_breakdown["package_inits"] += 1
-        elif rel.parts[0] in {"scripts", "promote", "integrations"}:
+        elif rel.parts[0] in {"scripts", "integrations"}:
             py_breakdown[rel.parts[0]] += 1
         else:
             py_breakdown["other"] += 1

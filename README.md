@@ -391,7 +391,7 @@ Run `tool-graph doctor --json` to inspect the installation offline. From a sourc
 # Audit empirical cost model (must report price_vs_latency_inversions == 0)
 python -m toolgraph_sec.core.cost_model
 
-# Run the verification suite (LPT-scheduled + AST import-closure SHA-256 cached; or --xdist via suite_xdist_plugin.py)
+# Run the verification suite (LPT-scheduled + AST import-closure SHA-256 cached)
 python run_suite.py --workers 8
 
 # Run registered CI checks in parallel (GITHUB_STEP_SUMMARY)

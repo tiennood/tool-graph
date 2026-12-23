@@ -18,7 +18,6 @@ _EXCLUDE_NAMES = {
     "setup.py",
     "ci_runner.py",
     "run_suite.py",
-    "suite_xdist_plugin.py",
     "install_git_hooks.py",
     "corpus_eval.py",
 }

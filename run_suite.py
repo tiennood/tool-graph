@@ -37,10 +37,6 @@ _SKIP_DIRS = frozenset({
     "node_modules", "_twins", "build", "dist", ".ruff_cache", ".mypy_cache",
 })
 _EXTRA_DYNAMIC_DEPS: dict[str, tuple[str, ...]] = {
-    # These checks invoke the local runner by substring, not by filename.
-    "verify_wave57.py": ("verify_cache_ttl.py",),
-    "verify_wave58.py": ("verify_cache_ttl.py",),
-    "verify_wave61.py": ("verify_cache_ttl.py", "suite_xdist_plugin.py"),
     "src/toolgraph_sec/tools/plugin_loader.py": ("src/toolgraph_sec/tools/inproc_tools.py",),
     "src/toolgraph_sec/analyzers/workspace_sept_deep_scanner.py": (
         "src/toolgraph_sec/analyzers/magika_content_verifier.py",
@@ -611,7 +607,6 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     ap.add_argument("--all", dest="run_all", action="store_true", help="Alias for --no-cache.")
     ap.add_argument("--only", type=str, default=None, help="Run only checks whose filename contains this substring.")
     ap.add_argument("--clear-cache", action="store_true", help="Delete the suite cache file in TMP.")
-    ap.add_argument("--xdist", action="store_true", help="Run selected checks via pytest -p suite_xdist_plugin -n auto.")
     return ap.parse_args(argv)
 
 
@@ -619,7 +614,7 @@ def main(argv: list[str]) -> int:
     opts = _parse_args(argv)
     if opts.clear_cache:
         removed = clear_cache()
-        if not (opts.only or opts.full or opts.no_cache or opts.run_all or opts.xdist or opts.workers is not None):
+        if not (opts.only or opts.full or opts.no_cache or opts.run_all or opts.workers is not None):
             print(f"cache cleared ({'removed' if removed else 'absent'}): {_resolve_cache_path()}")
             return 0
 
@@ -630,17 +625,6 @@ def main(argv: list[str]) -> int:
         if not selected:
             print(f"No suite checks match --only {opts.only!r}")
             return 1
-
-    if opts.xdist:
-        n_workers = str(max(1, opts.workers)) if opts.workers is not None else "auto"
-        xdist_env = dict(os.environ)
-        xdist_env["PYTEST_DISABLE_PLUGIN_AUTOLOAD"] = "1"
-        cmd = [
-            PY, "-m", "pytest", "-p", "xdist", "-p", "suite_xdist_plugin",
-            "-n", n_workers,
-            *[str(HERE / n) for n, _ in selected],
-        ]
-        return subprocess.run(cmd, cwd=HERE, env=xdist_env).returncode
 
     use_cache = not (opts.no_cache or opts.run_all)
     cache_data = load_cache()
