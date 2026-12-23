@@ -19,11 +19,12 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Cross-Branch Reasoning** | Isolated flat list of findings | **v5.0.0 16-Branch / 15-Layer Live `--deep` Convergent DAG (`10.18 s` 160 MB APK)**: pure Boolean set-algebra MITRE ATT&CK corroboration across Static/Native/APK/OCI/Pkg/WASM/FW/ADB-Frida `/proc/maps`/RAM-Unpack/Unicorn-Z3/PCAP-strace/VM-Devirt/Concolic-C2/WL-2 CFG |
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
-| **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
+| **Cross-Surface Exposure Graph** | Siloed alerts per surface | **Unified Cross-Surface Graph (`cross-surface`)**: correlates Secrets (entropy + digest), API/GraphQL routes, Firebase/S3/GCS/K8s refs & DOM/WebView sinks across Mobile APK/IPA (Flutter/RN/DEX), Web JS/`.js.map`, and Git history/IaC/Docker via Z3 Datalog + Merkle proof |
+| **Auditability & Attestation** | Ephemeral logs | **Deterministic RFC 6962 Merkle Evidence Bundles** (`evidence_bundle`) + **Ed25519 Signatures** (`sign-bundle` / `verify-signed-bundle`) + **OASIS SARIF 2.1.0, OCSF & HTML Reports** |
 | **Formal Guarantees** | Manual spot-checks | **Z3/CaDiCaL Formal Proof (`verify-formal`, `72/72` rules in `16 ms`) + Z3 Datalog Multi-Hop PoC Reasoner (`gen-poc`) + Proof-Carrying Verdicts (`pcv-prove`)**: proves Soundness, Monotonicity, Non-Vacuity, Authority Isolation, exact root-cause dominator cuts, and runnable non-destructive PoCs |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **64-Bit Bitmask Fusion (`1.84 µs/eval`)** + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
 | **Extensibility (`v8.0.2`)** | Edit central `if/elif` routers for each new format | **Declarative Domain Packs (`plugins/packs/<pack>/pack.toml`)** with dynamic `DomainLattice.register_domain()`, lazy port manifests (`REG.register_lazy_tool`, `1,000` tools in `<10 ms`, `0` eager imports), atomic 2-phase load/rollback, and default `compiled_hypergraph` solver (`528/528` graph oracle parity) |
-| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Rust Granian ASGI (`12,000+ RPS`) & `warm_daemon` (`40` routes)** + **5 Inline Capture/Enforce Adapters (`integrations/`)** + **32-Tool MCP (`tool-graph mcp-install`)** + **1-Line GitHub Action (`action.yml`)** |
+| **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Rust Granian ASGI (`12,000+ RPS`) & `warm_daemon`** + **5 Inline Capture/Enforce Adapters (`integrations/`)** + **26-Tool MCP (`tool-graph mcp-install`)** + **1-Line GitHub Action (`action.yml`)** |
 
 ---
 
@@ -107,7 +108,7 @@ pip install -e ".[all]"
 tool-graph auto-deep ./sample.apk
 tool-graph auto-deep ./sample.apk --profile malware-only   # Suppresses hardening advisories
 tool-graph gen-poc ./suspicious_bundle.zip --out-dir ./poc # Z3 Datalog multi-hop proof + runnable non-destructive PoC
-tool-graph mcp-install --client claude-code                # Auto-wire 32 MCP tools into Claude/Cursor/Windsurf/VS Code
+tool-graph mcp-install --client claude-code                # Auto-wire 26 MCP tools into Claude/Cursor/Windsurf/VS Code
 tool-graph granian-daemon --workers 4                      # Launch 12,000+ RPS Rust Granian ASGI decision server
 
 # Export OASIS SARIF 2.1.0 for GitHub Code Scanning (zero host-path PII)
@@ -317,7 +318,7 @@ assert verify_evidence_bundle(bundle)["valid"] is True
 
 ### 6. MCP Server Mode (`2024-11-05` JSON-RPC 2.0)
 
-`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 32-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `coalition_core`, `policy_equiv`, `synth_policy`, `dag_mincut`, `dag_dominators`, `scan_deep`, `apk_core_inspect`, `apkid_detect`, `magika_verify`, `scan_container_oci`, `scan_package_ecosystem`, `auto_deep_scan`, `prove_verdict_pcv`, `unpack_ram_blobs`, `deobf_unicorn_z3`, `analyze_kernel_pcap`, `devirt_vm_handlers`, `rewb_web_scan`, `rewb_net_recon`, `rewb_iac_scan`, `rewb_ml_scan`, `rewb_evm_scan`, `rewb_auto_deep`, `rewb_email_scan`, `rewb_datalog_poc`):
+`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 26-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `scan_deep`, `apk_core_inspect`, `apkid_detect`, `magika_verify`, `scan_container_oci`, `scan_package_ecosystem`, `auto_deep_scan`, `prove_verdict_pcv`, `unpack_ram_blobs`, `deobf_unicorn_z3`, `analyze_kernel_pcap`, `devirt_vm_handlers`, `rewb_web_scan`, `rewb_net_recon`, `rewb_iac_scan`, `rewb_ml_scan`, `rewb_evm_scan`, `rewb_auto_deep`, `rewb_email_scan`, `rewb_datalog_poc`):
 
 ```bash
 python entrypoint.py mcp-stdio
