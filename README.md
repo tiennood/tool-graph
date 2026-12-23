@@ -57,7 +57,7 @@ pip install -e ".[all]"
 # Docker (GHCR, non-root)
 docker pull ghcr.io/tiennood/tool-graph:latest
 docker run --rm -v "$PWD:/samples:ro" ghcr.io/tiennood/tool-graph:latest \
-  python entrypoint.py auto-deep /samples/target.apk
+  tool-graph auto-deep /samples/target.apk
 ```
 
 > **Verify installation offline:** `tool-graph doctor --json`
@@ -124,15 +124,15 @@ tool-graph forensic-scan ./NTUSER.DAT     # Registry, SQLite, minidump, PCAP
 ### 5. MCP Server (16 Tools) & Local Daemon
 
 ```bash
-# Wire 16 stdio MCP tools (JSON-RPC 2.0, 2024-11-05) into Claude/Cursor/Windsurf/VS Code
-tool-graph mcp-install --client claude
+# Wire 16 stdio MCP tools (JSON-RPC 2.0, 2024-11-05) into Antigravity/Claude/Cursor/Generic
+tool-graph mcp-install --client antigravity   # or: claude | cursor | generic
 tool-graph mcp-stdio
 
-# Start loopback-only authenticated daemon (127.0.0.1, 256-bit Bearer token)
+# Optional loopback-only authenticated daemon (127.0.0.1, 256-bit Bearer token)
 tool-graph daemon start
 tool-graph granian-daemon --workers 4
 
-# Optional SHA-256-verified external engines (rg, fd, gitleaks, trivy, syft, nuclei, opengrep...)
+# Optional SHA-256-verified external engines (19 tools: rg, fd, gitleaks, trivy, syft, grype, opengrep, osv-scanner, zizmor, nuclei, httpx, katana, subfinder, dnsx, tlsx, capa, floss, qpdf, jadx)
 tool-graph setup-tools --check
 tool-graph setup-tools --only rg,fd,tlsx,katana
 python vendor_bootstrap.py
@@ -142,7 +142,7 @@ python vendor_bootstrap.py
 
 ```python
 from pathlib import Path
-import entrypoint
+from toolgraph_sec.servers import entrypoint
 from toolgraph_sec.fusion.cross_surface_graph import correlate_cross_surface
 from toolgraph_sec.core.evidence_bundle import export_evidence_bundle, verify_evidence_bundle
 
