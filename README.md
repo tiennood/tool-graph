@@ -82,7 +82,7 @@ Measured on a 12C/16T x86_64 Windows workstation (Python 3.12, isolated temp sta
 
 ### 1. Install or Run Immediately
 
-> **Packaging warning — `8.0.0`:** The wheel published on PyPI and GitHub Releases omits `latency_ledger.jsonl` and `rewb_config.toml`. Without the ledger, the planner cannot price tools. The [source fix](setup.py) includes both files in new builds; it does not change the published wheel.
+> **Packaging note (`8.0.0` → `8.0.1`):** The earlier `8.0.0` wheel omitted `latency_ledger.jsonl` and `rewb_config.toml`. `8.0.1` bundles both files cleanly (verified by `scripts/check_wheel.py --installed`).
 
 ```bash
 # Option A — Docker (GHCR, zero local Python setup)
@@ -115,7 +115,7 @@ python sarif_stix_exporter.py scan.json --sarif results.sarif
 Drop into any GitHub Actions workflow in one line to gate PRs and upload SARIF 2.1.0 to **Security → Code scanning**:
 
 ```yaml
-- uses: tiennood/tool-graph@v8.0.0
+- uses: tiennood/tool-graph@v8.0.1
   with:
     target: ./dist
     profile: malware-only

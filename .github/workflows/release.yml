@@ -58,8 +58,11 @@ jobs:
       - name: Run unified regression gate
         run: python scripts/quality.py benchmark
 
-      - name: Run CI verification suite
+      - name: Run CI verification suite (normal)
         run: python ci_runner.py --evidence .quality/evidence/${{ runner.os }}.ci.json
+
+      - name: Run CI verification suite (masked)
+        run: python ci_runner.py --clean-env --evidence .quality/evidence/${{ runner.os }}-masked.ci.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -100,14 +103,8 @@ jobs:
           path: .quality/evidence
           merge-multiple: true
 
-      - name: Require reviewed masked results and matching build evidence
-        env:
-          WINDOWS_MASKED: ${{ vars.TG_WINDOWS_MASKED_CI }}
-          LINUX_MASKED: ${{ vars.TG_LINUX_MASKED_CI }}
-        run: |
-          if [[ -n "$WINDOWS_MASKED" ]]; then printf '%s' "$WINDOWS_MASKED" > .quality/evidence/windows-masked.ci.json; fi
-          if [[ -n "$LINUX_MASKED" ]]; then printf '%s' "$LINUX_MASKED" > .quality/evidence/linux-masked.ci.json; fi
-          python scripts/quality.py guard --dist dist
+      - name: Require complete normal + masked CI and matching build evidence
+        run: python scripts/quality.py guard --dist dist
 
       - name: Preserve release decision separately from distributions
         if: always()

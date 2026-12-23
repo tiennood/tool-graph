@@ -5,7 +5,7 @@ All notable changes to `tool-graph` (`toolgraph-sec`) are documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] (`8.0.1.dev0`)
+## [8.0.1] - 2026-12-23
 
 ### Performance & Algorithms
 - **Default Compiled Bitmask Hypergraph Planner (`scan_driver.py`, `compiled_hypergraph.py`, `planner_runtime.py`)**: Switched `analyze()` default solver from `best_first` to `hypergraph` (retaining automatic fallback to `best_first` on policy/depth edge cases), slashing cold-domain archive scans (`data/smi.deb`) from `1,416.7 ms` to `19.2 ms` (`73.8x` faster) and cold PE scans from `2,891.5 ms` to `955.0 ms` with `0/35` cost parity deviations.

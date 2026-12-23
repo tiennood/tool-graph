@@ -103,7 +103,6 @@ CI_CHECKS: list[str] = [
     "verify_adversarial_bypasses.py",
     "verify_routing_pivots.py",
     "verify_advanced_planner.py",
-    "verify_determinism.py",
     "verify_online_adaptation.py",
     "verify_retrieval_scaling.py",
     "verify_runtime_healing.py",
@@ -137,6 +136,7 @@ LOCAL_HARDWARE_ONLY_CHECKS: list[str] = [
     "verify_cache_ttl.py",
     "verify_clean_samples.py",
     "verify_deep_graph.py",
+    "verify_determinism.py",
     "verify_entrypoint.py",
     "verify_expansion.py",
     "verify_fault_injection.py",
@@ -167,7 +167,7 @@ LOCAL_HARDWARE_ONLY_CHECKS: list[str] = [
     "verify_yara.py",
 ]
 
-OPTIONAL_CI_CHECKS = {"verify_determinism.py"}  # Requires a local APK fixture.
+OPTIONAL_CI_CHECKS: set[str] = set()
 CLEAN_ENV_MASKED_PACKAGES: tuple[str, ...] = ("magika", "androguard", "granian", "pysat")
 
 
@@ -367,7 +367,7 @@ def _self_check() -> dict[str, Any]:
         ok_script.write_text("print('PASS=True')\n", encoding="utf-8")
         bad_script = tdir / "verify_bad_fixture.py"
         bad_script.write_text("print('NOT_PASS=True\\nPASS=Trueish\\nlog: PASS=True')\n", encoding="utf-8")
-        skip_script = tdir / "verify_determinism.py"
+        skip_script = tdir / "verify_optional_fixture.py"
         skip_script.write_text("print('SKIP=True')\n", encoding="utf-8")
         required = tdir / next(name for name in CI_CHECKS if name not in OPTIONAL_CI_CHECKS)
         required.write_text("print('SKIP=True')\n", encoding="utf-8")
@@ -433,7 +433,7 @@ def _self_check() -> dict[str, Any]:
         "bad_fixture_rejected": r_bad["passed"] is False and r_bad["status"] == "FAIL" and r_bad["exit"] == 0,
         "skip_fixture_not_passed": r_skip["passed"] is False and r_skip["status"] == "SKIP",
         "required_skip_rejected": r_required["status"] == "FAIL" and r_required["exit"] == 0,
-        "optional_registered": {skip_script.name} == OPTIONAL_CI_CHECKS and skip_script.name in CI_CHECKS,
+        "optional_registered": set(CI_CHECKS) >= OPTIONAL_CI_CHECKS,
         "local_skip_preserved": classify_result(0, "SKIP=True") == "SKIP",
         "empty_git_no_checks": empty == [] and resolve_impacted_ci_checks(empty) == [],
         "untracked_detected": untracked == ["new file.py"],

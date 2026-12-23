@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **361** canonical `.py` modules · **1680** local import edges · **90** registered CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **361** canonical `.py` modules · **1680** local import edges · **89** registered CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Conceptual Arrows, Measured Module Counts)
 
@@ -65,8 +65,8 @@ Inspect lazy imports before moving them to module scope.
 - **Unexplained orphans**: None.
 
 ### D. Verification Registry (Not Execution Results)
-- **`ci_runner.CI_CHECKS`**: `90` registered portable checks.
-- **`ci_runner.LOCAL_HARDWARE_ONLY_CHECKS`**: `33` registered hardware/fixture checks.
+- **`ci_runner.CI_CHECKS`**: `89` registered portable checks.
+- **`ci_runner.LOCAL_HARDWARE_ONLY_CHECKS`**: `34` registered hardware/fixture checks.
 - **Unaccounted `verify_*.py`**: `0` (`[]`).
 
 ### E. Physical Subpackage Boundaries & Shim Audit (Shim Issues: 0, Upward Violations: 33)
