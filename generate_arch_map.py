@@ -95,7 +95,7 @@ def classify_layer(mod: str, path: Path | None = None, root: Path = HERE) -> str
     subpkg = _subpackage(path, root)
     if subpkg in SUBPACKAGE_LAYERS:
         return SUBPACKAGE_LAYERS[subpkg]
-    if mod in {"entrypoint", "warm_daemon", "watch_daemon", "mcp_server_stdio", "mcp_server", "streaming_pipeline"} or mod.startswith(("openapi_", "explorer_", "sdk_")):
+    if mod in {"entrypoint", "warm_daemon", "mcp_server_stdio", "mcp_server", "streaming_pipeline"} or mod.startswith(("openapi_", "explorer_", "sdk_")):
         return "L0_Entrypoints"
     if mod in {"universal_artifact_router", "router", "typed_graph", "planner_runtime", "planner_types", "scan_driver", "cost_model", "advanced_planner", "models", "config", "verdict", "consumers", "tools_re", "compiled_hypergraph", "hashing", "online_adaptation", "retrieval_scaling", "runtime_healing", "plugin_loader"}:
         return "L1_Core_Planner"

@@ -503,12 +503,6 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         route_path, _, query_str = self.path.partition("?")
-        if route_path in ("/ui", "/ui/"):
-            import live_explorer_ui  # noqa: PLC0415
-
-            html_bytes = live_explorer_ui.render_explorer_bytes()
-            self._send_bytes(200, html_bytes, live_explorer_ui.explorer_security_headers())
-            return
         if route_path == "/openapi.json":
             import openapi_spec  # noqa: PLC0415
 
@@ -544,46 +538,12 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
             self._handle_authenticated_get(route_path, query_str)
 
     def _handle_authenticated_get(self, route_path: str, query_str: str) -> None:
-        if route_path == "/topology":
-            import urllib.parse  # noqa: PLC0415
-
-            import live_explorer_ui  # noqa: PLC0415
-
-            qs = urllib.parse.parse_qs(query_str)
-            dom_vals = qs.get("domain")
-            dom = dom_vals[0].strip() if dom_vals and dom_vals[0].strip() else None
-            try:
-                topo = live_explorer_ui.build_topology_payload(domain=dom)
-                self._send_json(200, topo)
-            except Exception as exc:  # noqa: BLE001
-                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
-            return
         if route_path == "/formal":
             try:
                 import convergence_formal_verifier  # noqa: PLC0415
 
                 cert = convergence_formal_verifier.verify_all_theorems()
                 self._send_json(200, cert)
-            except Exception as exc:  # noqa: BLE001
-                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
-            return
-        if route_path == "/index/stats":
-            try:
-                import behavioral_index  # noqa: PLC0415
-
-                stats = behavioral_index.index_stats(state_dir=self.server.meta_path.parent)
-                self._send_json(200, stats)
-            except Exception as exc:  # noqa: BLE001
-                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
-            return
-        if route_path == "/threat-graph":
-            try:
-                import corpus_threat_graph  # noqa: PLC0415
-
-                graph = corpus_threat_graph.build_threat_graph(
-                    state_dir=self.server.meta_path.parent
-                )
-                self._send_json(200, graph)
             except Exception as exc:  # noqa: BLE001
                 self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
             return
@@ -778,35 +738,6 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
                     target_path=str(target_path) if isinstance(target_path, str) and target_path.strip() else None,
                 )
                 self._send_json(200, bundle)
-            except ValueError as exc:
-                self._send_json(400, {"error": str(exc)})
-            except Exception as exc:  # noqa: BLE001
-                self._send_json(500, {"error": f"{type(exc).__name__}: {exc}"})
-            return
-        if self.path == "/index/query":
-            try:
-                import behavioral_index  # noqa: PLC0415
-
-                tokens = body.get("tokens")
-                result = body.get("result")
-                if isinstance(tokens, list):
-                    query_obj: Any = tokens
-                elif isinstance(result, dict):
-                    query_obj = result
-                else:
-                    with self.server.scan_lock:
-                        query_obj = _dispatch_scan(body)
-                top_k = int(body.get("top_k", 10))
-                min_jaccard = float(body.get("min_jaccard", 0.0))
-                excl = body.get("exclude_sha256")
-                matches = behavioral_index.query_similar(
-                    query_obj,
-                    top_k=top_k,
-                    min_jaccard=min_jaccard,
-                    exclude_sha256=str(excl) if isinstance(excl, str) and excl.strip() else None,
-                    state_dir=self.server.meta_path.parent,
-                )
-                self._send_json(200, {"count": len(matches), "matches": matches})
             except ValueError as exc:
                 self._send_json(400, {"error": str(exc)})
             except Exception as exc:  # noqa: BLE001

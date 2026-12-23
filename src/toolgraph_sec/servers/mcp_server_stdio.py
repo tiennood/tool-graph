@@ -1,40 +1,28 @@
 """mcp_server_stdio.py -- Zero-dependency MCP (2024-11-05) JSON-RPC 2.0 stdio server.
 
 Implements the Model Context Protocol over newline-delimited JSON-RPC 2.0 on
-`stdin`/`stdout`, exposing 32 native `tool-graph` analysis, attribution,
-policy-SMT, formal-verification, topology, deep-core, PCV, Layers 10-15,
-Web/URL/Network reconnaissance, IaC/CI-CD, AI/ML model, Smart Contract/EVM,
-Email/Phishing Forensics, and Omni Auto-Deep tools:
-  1. `scan_artifact`          -- `entrypoint.analyze`
-  2. `shapley_verdict`        -- `shapley_rule_attribution.attribute_verdict_shapley`
-  3. `explain_verdict`        -- `counterfactual_explainer.explain_verdict_counterfactual`
-  4. `rule_coverage`          -- `rule_coverage_analyzer.analyze_rule_coverage`
-  5. `export_dag`             -- `dag_dot_exporter.build_dag_snapshot`
-  6. `verify_formal`          -- `convergence_formal_verifier.verify_all_theorems`
- 13. `scan_deep`              -- `deep_budget_orchestrator.run_deep_scan`
- 14. `apk_core_inspect`       -- `apk_native_so_analyzer.analyze_apk_deep_core`
- 15. `apkid_detect`           -- `apkid_layer_adapter.run_apkid_layer`
- 16. `magika_verify`          -- `magika_content_verifier.verify_content_magika`
- 17. `scan_container_oci`     -- `oci_container_layer_scanner.scan_oci_container`
- 18. `scan_package_ecosystem` -- `package_ecosystem_deep_scanner.scan_package`
- 19. `auto_deep_scan`         -- `universal_artifact_router.auto_deep_scan`
- 20. `prove_verdict_pcv`      -- `policy_proof_carrying_verdict.build_pcv`
- 21. `unpack_ram_blobs`       -- `runtime_memory_unpacker.carve_unpacked_blobs`
- 22. `deobf_unicorn_z3`       -- `native_unicorn_z3_deobf.analyze_deobf_stub`
- 23. `analyze_kernel_pcap`    -- `kernel_pcap_trace_analyzer.analyze_kernel_or_pcap`
- 24. `devirt_vm_handlers`     -- `vm_handler_devirt_analyzer.analyze_file_vm_devirt`
- 25. `rewb_web_scan`          -- `web_url_surface_analyzer.inspect_url`
- 26. `rewb_net_recon`         -- `ip_domain_recon_analyzer.analyze_network_target`
- 27. `rewb_iac_scan`          -- `iac_cicd_supplychain_analyzer.analyze_iac_artifact`
- 28. `rewb_ml_scan`           -- `ml_model_supplychain_analyzer.analyze_ml_model_artifact`
- 29. `rewb_evm_scan`          -- `smart_contract_evm_analyzer.analyze_evm_artifact`
- 30. `rewb_auto_deep`         -- `universal_artifact_router.auto_deep_scan`
- 31. `rewb_email_scan`        -- `email_phishing_forensics.analyze_email_artifact`
+`stdin`/`stdout`, exposing 16 focused `tool-graph` security analysis tools:
+  1. `rewb_cross_surface`     -- `cross_surface_graph.correlate_cross_surface`
+  2. `rewb_auto_deep`         -- `universal_artifact_router.auto_deep_scan`
+  3. `rewb_datalog_poc`       -- `datalog_poc_reasoner.reason_and_generate_poc`
+  4. `rewb_web_scan`          -- `web_url_surface_analyzer.inspect_url`
+  5. `rewb_net_recon`         -- `ip_domain_recon_analyzer.analyze_network_target`
+  6. `rewb_iac_scan`          -- `iac_cicd_supplychain_analyzer.analyze_iac_artifact`
+  7. `rewb_ml_scan`           -- `ml_model_supplychain_analyzer.analyze_ml_model_artifact`
+  8. `rewb_evm_scan`          -- `smart_contract_evm_analyzer.analyze_evm_artifact`
+  9. `rewb_email_scan`        -- `email_phishing_forensics.analyze_email_artifact`
+ 10. `apk_core_inspect`       -- `apk_native_so_analyzer.analyze_apk_deep_core`
+ 11. `scan_container_oci`     -- `oci_container_layer_scanner.scan_oci_container`
+ 12. `scan_package_ecosystem` -- `package_ecosystem_deep_scanner.scan_package`
+ 13. `unpack_ram_blobs`       -- `runtime_memory_unpacker.carve_unpacked_blobs`
+ 14. `deobf_unicorn_z3`       -- `native_unicorn_z3_deobf.analyze_deobf_stub`
+ 15. `analyze_kernel_pcap`    -- `kernel_pcap_trace_analyzer.analyze_kernel_or_pcap`
+ 16. `devirt_vm_handlers`     -- `vm_handler_devirt_analyzer.analyze_file_vm_devirt`
 
 Pure Python standard library + lazy repo module imports only. Zero PII,
 zero hardcoded TOOL_P90 floats, zero hand-tuned weights.
 
-    python mcp_server_stdio.py [--self-check]
+    python -m toolgraph_sec.servers.mcp_server_stdio [--self-check]
 """
 from __future__ import annotations
 
@@ -70,93 +58,24 @@ ERR_INTERNAL = -32603
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
-        "name": "scan_artifact",
-        "description": "Analyze a local file with tool-graph and return its typed verdict envelope.",
+        "name": "rewb_cross_surface",
+        "description": "Correlate secrets, API/GraphQL routes, cloud refs, and DOM/WebView sinks across Mobile APK/IPA, Web JS/.js.map, and Repo/Git/IaC/Docker using Z3 Datalog and Merkle evidence.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "Path to the artifact file to analyze."},
-                "ask": {"type": "string", "description": "Optional natural-language analysis goal."},
-                "budget_s": {"type": "number", "description": "Optional empirical p90 latency budget in seconds."},
-                "approve": {"type": "boolean", "description": "Approve heavy_static tools if required."},
-                "autonomous": {"type": "boolean", "description": "Enable autonomous bandit/macro mode."},
+                "targets": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "minItems": 1,
+                    "description": "List of file or directory paths (APK, web dist, git repo, Docker tar, etc.).",
+                },
+                "include_git_history": {
+                    "type": "boolean",
+                    "default": True,
+                    "description": "Walk bounded git history to catch deleted secrets in past commits.",
+                },
             },
-            "required": ["path"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "shapley_verdict",
-        "description": "Compute exact cooperative-game-theory Shapley value attribution for a verdict envelope.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "envelope": {"type": "object", "description": "Scan verdict envelope produced by scan_artifact."},
-                "path": {"type": "string", "description": "Optional artifact path to scan when envelope is omitted."},
-                "block_high": {"type": "integer", "minimum": 1},
-                "warn_medium": {"type": "integer", "minimum": 1},
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "explain_verdict",
-        "description": "Generate a proof-carrying counterfactual explanation for a scan verdict.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "result": {"type": "object", "description": "Scan verdict envelope."},
-                "envelope": {"type": "object", "description": "Alias for result."},
-                "path": {"type": "string", "description": "Optional artifact path to scan when result is omitted."},
-                "include_runner_ups": {"type": "boolean", "default": True},
-                "max_runner_ups": {"type": "integer", "minimum": 0, "default": 3},
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "rule_coverage",
-        "description": "Analyze static MITRE ATT&CK and kill-chain rule coverage across the repository.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "include_z3": {"type": "boolean", "default": False},
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "export_dag",
-        "description": "Build a deterministic JSON snapshot of the live 126-tool DAG topology and empirical costs.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "domain_filter": {"type": "string", "description": "Optional semantic domain filter (e.g. pe, elf)."},
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "verify_formal",
-        "description": "Run Z3 SMT formal verification over Stage 1-3 convergent kill-chain theorems.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "include_live_lattice": {"type": "boolean", "default": True},
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "scan_deep",
-        "description": "Run budget-bounded multi-layer deep recursive analysis on a local artifact.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "path": {"type": "string", "description": "Path to the artifact file to deep-scan."},
-                "budget_s": {"type": "number", "default": 10.0, "description": "Wall-clock budget in seconds."},
-            },
-            "required": ["path"],
+            "required": ["targets"],
             "additionalProperties": False,
         },
     },
@@ -168,30 +87,6 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "properties": {
                 "path": {"type": "string", "description": "Path to the .apk file."},
                 "use_yarax": {"type": "boolean", "default": True},
-            },
-            "required": ["path"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "apkid_detect",
-        "description": "Detect Android APK packers, compilers, obfuscators, and anti-VM/anti-debug via APKiD.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "path": {"type": "string", "description": "Path to the .apk file."},
-            },
-            "required": ["path"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "magika_verify",
-        "description": "Verify true content type vs file extension using Google Magika deep-learning classification.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "path": {"type": "string", "description": "Path to the file to verify."},
             },
             "required": ["path"],
             "additionalProperties": False,
@@ -218,33 +113,6 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "path": {"type": "string", "description": "Path to the package archive."},
             },
             "required": ["path"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "auto_deep_scan",
-        "description": "Auto-classify any artifact (file, archive, container, or directory) and run deep triage.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "path": {"type": "string", "description": "Path to the artifact or directory to deep-scan."},
-                "budget_s": {"type": "number", "default": 15.0, "description": "Wall-clock budget in seconds."},
-                "sign_pack": {"type": "boolean", "default": False, "description": "Emit signed evidence pack."},
-            },
-            "required": ["path"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "prove_verdict_pcv",
-        "description": "Build a Proof-Carrying Verdict (PCV) combining Z3 proof, Shapley/Banzhaf, and Merkle root.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "report": {"type": "object", "description": "Deep or standard scan report/envelope object."},
-                "artifact_path": {"type": "string", "description": "Optional artifact path for basename/hash."},
-            },
-            "required": ["report"],
             "additionalProperties": False,
         },
     },
@@ -444,90 +312,19 @@ def _err_response(req_id: Any, code: int, message: str, data: Any = None) -> dic
     return {"jsonrpc": "2.0", "id": req_id, "error": err}
 
 
-def _resolve_envelope(args: dict[str, Any], *, primary_key: str = "envelope") -> dict[str, Any]:
-    env = args.get(primary_key)
-    if env is None and primary_key != "envelope":
-        env = args.get("envelope")
-    if isinstance(env, dict):
-        return env
-    path = args.get("path")
-    if isinstance(path, str) and path.strip():
-        import scan_driver  # noqa: PLC0415
-
-        return scan_driver.analyze(path)
-    raise ValueError(f"missing required object '{primary_key}' or string 'path'")
-
-
 def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
-    if name == "scan_artifact":
-        path = args.get("path")
-        if not isinstance(path, str) or not path.strip():
-            raise ValueError("scan_artifact requires non-empty string 'path'")
-        import scan_driver  # noqa: PLC0415
+    if name == "rewb_cross_surface":
+        raw_targets = args.get("targets")
+        if not isinstance(raw_targets, list) or not raw_targets:
+            raise ValueError("rewb_cross_surface requires non-empty list 'targets'")
+        targets = [str(t).strip() for t in raw_targets if isinstance(t, str) and t.strip()]
+        if not targets:
+            raise ValueError("rewb_cross_surface requires at least one non-empty path string in 'targets'")
+        import cross_surface_graph  # noqa: PLC0415
 
-        budget = args.get("budget_s")
-        return scan_driver.analyze(
-            path,
-            ask=args.get("ask") if isinstance(args.get("ask"), str) else None,
-            budget_s=float(budget) if budget is not None else None,
-            approve=bool(args.get("approve", False)),
-            autonomous=bool(args.get("autonomous", False)),
-        )
-
-    if name == "shapley_verdict":
-        import shapley_rule_attribution  # noqa: PLC0415
-
-        env = _resolve_envelope(args, primary_key="envelope")
-        bh = args.get("block_high")
-        wm = args.get("warn_medium")
-        return shapley_rule_attribution.attribute_verdict_shapley(
-            env,
-            block_high=int(bh) if bh is not None else None,
-            warn_medium=int(wm) if wm is not None else None,
-        )
-
-    if name == "explain_verdict":
-        import counterfactual_explainer  # noqa: PLC0415
-
-        env = _resolve_envelope(args, primary_key="result")
-        return counterfactual_explainer.explain_verdict_counterfactual(
-            env,
-            include_runner_ups=bool(args.get("include_runner_ups", True)),
-            max_runner_ups=int(args.get("max_runner_ups", 3)),
-        )
-
-    if name == "rule_coverage":
-        import rule_coverage_analyzer  # noqa: PLC0415
-
-        return rule_coverage_analyzer.analyze_rule_coverage(
-            include_z3=bool(args.get("include_z3", False)),
-        )
-
-    if name == "export_dag":
-        import dag_dot_exporter  # noqa: PLC0415
-
-        dom = args.get("domain_filter")
-        if dom is not None and not isinstance(dom, str):
-            raise ValueError("domain_filter must be a string or null")
-        return dag_dot_exporter.build_dag_snapshot(domain_filter=dom.strip() if dom and dom.strip() else None)
-
-    if name == "verify_formal":
-        import convergence_formal_verifier  # noqa: PLC0415
-
-        return convergence_formal_verifier.verify_all_theorems(
-            include_live_lattice=bool(args.get("include_live_lattice", True)),
-        )
-
-    if name == "scan_deep":
-        path = args.get("path")
-        if not isinstance(path, str) or not path.strip():
-            raise ValueError("scan_deep requires non-empty string 'path'")
-        import deep_budget_orchestrator  # noqa: PLC0415
-
-        budget = args.get("budget_s")
-        return deep_budget_orchestrator.run_deep_scan(
-            path,
-            budget_s=float(budget) if budget is not None else 10.0,
+        return cross_surface_graph.correlate_cross_surface(
+            targets,
+            include_git_history=bool(args.get("include_git_history", True)),
         )
 
     if name == "apk_core_inspect":
@@ -538,22 +335,6 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
 
         use_yx = args.get("use_yarax", args.get("run_yarax", True))
         return apk_native_so_analyzer.analyze_apk_deep_core(path, run_yarax=bool(use_yx))
-
-    if name == "apkid_detect":
-        path = args.get("path")
-        if not isinstance(path, str) or not path.strip():
-            raise ValueError("apkid_detect requires non-empty string 'path'")
-        import apkid_layer_adapter  # noqa: PLC0415
-
-        return apkid_layer_adapter.run_apkid_layer(path)
-
-    if name == "magika_verify":
-        path = args.get("path")
-        if not isinstance(path, str) or not path.strip():
-            raise ValueError("magika_verify requires non-empty string 'path'")
-        import magika_content_verifier  # noqa: PLC0415
-
-        return magika_content_verifier.verify_content_magika(path)
 
     if name == "scan_container_oci":
         path = args.get("path")
@@ -570,31 +351,6 @@ def _dispatch_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
         import package_ecosystem_deep_scanner  # noqa: PLC0415
 
         return package_ecosystem_deep_scanner.scan_package(path)
-
-    if name == "auto_deep_scan":
-        path = args.get("path")
-        if not isinstance(path, str) or not path.strip():
-            raise ValueError("auto_deep_scan requires non-empty string 'path'")
-        import universal_artifact_router  # noqa: PLC0415
-
-        budget = args.get("budget_s")
-        return universal_artifact_router.auto_deep_scan(
-            path,
-            budget_s=float(budget) if budget is not None else 15.0,
-            sign_pack=bool(args.get("sign_pack", False)),
-        )
-
-    if name == "prove_verdict_pcv":
-        report = args.get("report")
-        if not isinstance(report, dict):
-            raise ValueError("prove_verdict_pcv requires object 'report'")
-        import policy_proof_carrying_verdict  # noqa: PLC0415
-
-        ap = args.get("artifact_path")
-        return policy_proof_carrying_verdict.build_pcv(
-            report,
-            artifact_path=str(ap) if isinstance(ap, str) and ap.strip() else None,
-        )
 
     if name == "unpack_ram_blobs":
         import runtime_memory_unpacker  # noqa: PLC0415
@@ -864,28 +620,27 @@ def _run_self_check() -> int:
     if not ping_resp or ping_resp.get("result") != {}:
         raise AssertionError(f"bad ping response: {ping_resp}")
     list_resp = handle_jsonrpc_message({"jsonrpc": "2.0", "id": 3, "method": "tools/list"})
-    if not list_resp or len(list_resp["result"]["tools"]) != 32:
-        raise AssertionError(f"expected 32 tools, got: {list_resp}")
+    if not list_resp or len(list_resp["result"]["tools"]) != len(TOOL_DEFINITIONS):
+        raise AssertionError(f"expected {len(TOOL_DEFINITIONS)} tools, got: {list_resp}")
 
-    sample_env = {
-        "verdict": {"decision": "block", "reasons": ["pe.injection"]},
-        "findings": [
-            {"rule": "pe.injection", "severity": "high", "message": "injection"},
-            {"rule": "pe.info", "severity": "info", "message": "info"},
-        ],
-        "execution": {"plan_status": "ok", "steps": ["mmap_pe_imports"], "predicted_p90_s": 0.001, "budget_s": 10.0},
-        "route": {"domain": "pe", "goals": ["(VerdictDoc, artifact)"]},
-    }
-    sh_resp = handle_jsonrpc_message(
-        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "shapley_verdict", "arguments": {"envelope": sample_env}}}
+    cs_resp = handle_jsonrpc_message(
+        {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "rewb_cross_surface",
+                "arguments": {"targets": [str(TOOLGRAPH_ROOT / "Dockerfile")], "include_git_history": False},
+            },
+        }
     )
-    if not sh_resp or sh_resp["result"]["isError"] is not False:
-        raise AssertionError(f"shapley_verdict failed: {sh_resp}")
-    bz_resp = handle_jsonrpc_message(
-        {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "banzhaf_verdict", "arguments": {"envelope": sample_env}}}
-    )
-    if not bz_resp or bz_resp["result"]["isError"] is not False:
-        raise AssertionError(f"banzhaf_verdict failed: {bz_resp}")
+    if (
+        not cs_resp
+        or "result" not in cs_resp
+        or cs_resp["result"]["isError"] is not False
+        or cs_resp["result"]["structuredContent"].get("schema") != "rewb.cross_surface.v1"
+    ):
+        raise AssertionError(f"rewb_cross_surface failed: {cs_resp}")
     ram_resp = handle_jsonrpc_message(
         {"jsonrpc": "2.0", "id": 50, "method": "tools/call", "params": {"name": "unpack_ram_blobs", "arguments": {"data_hex": "00010203"}}}
     )

@@ -5,10 +5,9 @@ invariants:
   (a) `cost_model.audit()`: `0` Kendall inversions across live priceable tools
   (b) `convergence_formal_verifier.verify_all_theorems()`: `>= 36` Z3-proved rules
   (c) `openapi_spec.build_openapi_spec()`: `>= 25` documented HTTP routes
-  (d) `mcp_server_stdio.TOOL_DEFINITIONS`: `>= 18` MCP stdio tools
-  (e) `live_explorer_ui`: `>= 9` pure-DOM tabs with `0` `innerHTML` occurrences
-  (f) `benchmark_gate.check_pii_hygiene_gate()`: `0` `*test*` files, `0` PII/secrets
-  (g) Required open-source governance files (`LICENSE`, `CHANGELOG.md`,
+  (d) `mcp_server_stdio.TOOL_DEFINITIONS`: `>= 16` MCP stdio tools
+  (e) `benchmark_gate.check_pii_hygiene_gate()`: `0` `*test*` files, `0` PII/secrets
+  (f) Required open-source governance files (`LICENSE`, `CHANGELOG.md`,
       `README.md`, `pyproject.toml`, `SECURITY.md`, `CONTRIBUTING.md`) present.
 
 Zero hand-tuned weights, zero repo mutations, zero local PII.
@@ -96,7 +95,7 @@ def _check_openapi(*, min_routes: int = 25) -> dict[str, Any]:
     }
 
 
-def _check_mcp_tools(*, min_tools: int = 18) -> dict[str, Any]:
+def _check_mcp_tools(*, min_tools: int = 16) -> dict[str, Any]:
     import mcp_server_stdio  # noqa: PLC0415
 
     defs = getattr(mcp_server_stdio, "TOOL_DEFINITIONS", [])
@@ -105,21 +104,6 @@ def _check_mcp_tools(*, min_tools: int = 18) -> dict[str, Any]:
         "passed": tool_count >= min_tools,
         "tool_count": tool_count,
         "min_required": min_tools,
-    }
-
-
-def _check_live_explorer_ui(*, min_tabs: int = 9) -> dict[str, Any]:
-    import live_explorer_ui  # noqa: PLC0415
-
-    tab_ids = getattr(live_explorer_ui, "TAB_IDS", ())
-    html = live_explorer_ui.render_explorer_html()
-    inner_html_hits = html.count("innerHTML")
-    tab_count = len(tab_ids) if tab_ids else html.count("data-tab=")
-    return {
-        "passed": tab_count >= min_tabs and inner_html_hits == 0,
-        "tab_count": tab_count,
-        "min_required": min_tabs,
-        "inner_html_hits": inner_html_hits,
     }
 
 
@@ -152,10 +136,9 @@ def run_community_health_audit(
     *,
     min_z3_rules: int = 36,
     min_openapi_routes: int = 25,
-    min_mcp_tools: int = 18,
-    min_ui_tabs: int = 9,
+    min_mcp_tools: int = 16,
 ) -> dict[str, Any]:
-    """Run all 7 read-only open-source community health & mathematical invariant checks."""
+    """Run all 6 read-only open-source community health & mathematical invariant checks."""
     started = time.perf_counter()
     root = Path(repo_root) if repo_root is not None else Path(__file__).resolve().parent
     checks = {
@@ -163,7 +146,6 @@ def run_community_health_audit(
         "z3_formal": _check_z3_formal(min_rules=min_z3_rules),
         "openapi": _check_openapi(min_routes=min_openapi_routes),
         "mcp_tools": _check_mcp_tools(min_tools=min_mcp_tools),
-        "live_explorer_ui": _check_live_explorer_ui(min_tabs=min_ui_tabs),
         "pii_and_hygiene": _check_hygiene(root),
         "governance_files": _check_governance_files(root),
     }

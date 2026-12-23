@@ -44,7 +44,6 @@ from scan_driver import (  # noqa: F401 -- re-exported for backwards compatibili
 )
 
 from .. import __version__
-from ..core._paths import TOOLGRAPH_ROOT
 
 # --------------------------------------------------------------------------- #
 # MCP (stdio, JSON-RPC 2.0) -- minimal but protocol-correct
@@ -239,11 +238,6 @@ def main(argv: list[str] | None = None) -> int:
     cmd = args[0]
     rest = args[1:]
 
-    if cmd == "watch":
-        import watch_daemon  # noqa: PLC0415
-
-        return int(watch_daemon.main(rest))
-
     if cmd == "setup-vendor":
         import vendor_bootstrap  # noqa: PLC0415
 
@@ -257,121 +251,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.flush()
         return 0 if cert.get("all_theorems_proved") else 1
 
-    if cmd == "plugin-init":
-        import plugin_sdk  # noqa: PLC0415
-
-        pos_args: list[str] = []
-        out_dir = str(TOOLGRAPH_ROOT / "plugins")
-        mode = "both"
-        p_idx = 0
-        while p_idx < len(rest):
-            tok = rest[p_idx]
-            if tok == "--out" and p_idx + 1 < len(rest):
-                out_dir = rest[p_idx + 1]
-                p_idx += 2
-            elif tok == "--mode" and p_idx + 1 < len(rest):
-                mode = rest[p_idx + 1]
-                p_idx += 2
-            elif not tok.startswith("-"):
-                pos_args.append(tok)
-                p_idx += 1
-            else:
-                p_idx += 1
-        if len(pos_args) < 2:
-            sys.stderr.write("plugin-init: usage: plugin-init <name> <domain> [--out DIR] [--mode py|toml|both]\n")
-            return 64
-        info = plugin_sdk.scaffold_plugin(pos_args[0], pos_args[1], out_dir, mode=mode)
-        sys.stdout.write(_fast_dumps(info) + "\n")
-        sys.stdout.flush()
-        return 0
-
-    if cmd == "plugin-validate":
-        import plugin_sdk  # noqa: PLC0415
-
-        target_files = [t for t in rest if not t.startswith("-")]
-        if not target_files:
-            sys.stderr.write("plugin-validate: missing <path>\n")
-            return 64
-        run_trunc = "--truncation-check" in rest
-        report = plugin_sdk.validate_plugin(target_files[0], run_truncation_check=run_trunc)
-        sys.stdout.write(_fast_dumps(report) + "\n")
-        sys.stdout.flush()
-        return 0 if report.get("valid") else 2
-
     if cmd == "stream":
         import streaming_pipeline  # noqa: PLC0415
 
         return int(streaming_pipeline.main(rest))
-
-    if cmd == "index-add":
-        import behavioral_index  # noqa: PLC0415
-        import evidence_bundle  # noqa: PLC0415
-
-        target_files = []
-        label_val: str | None = None
-        auto_flag = False
-        i_idx = 0
-        while i_idx < len(rest):
-            tok = rest[i_idx]
-            if tok == "--label" and i_idx + 1 < len(rest):
-                label_val = rest[i_idx + 1]
-                i_idx += 2
-            elif tok == "--autonomous":
-                auto_flag = True
-                i_idx += 1
-            elif not tok.startswith("-"):
-                target_files.append(tok)
-                i_idx += 1
-            else:
-                i_idx += 1
-        if not target_files:
-            sys.stderr.write("index-add: missing <file>\n")
-            return 64
-        tpath = Path(target_files[0])
-        env = analyze(tpath, autonomous=auto_flag)
-        art_meta = evidence_bundle.hash_artifact(tpath)
-        rec = behavioral_index.index_scan_result(
-            env,
-            artifact_sha256=art_meta["sha256"],
-            label=label_val or tpath.name,
-            domain=env.get("route", {}).get("domain"),
-        )
-        sys.stdout.write(_fast_dumps(rec) + "\n")
-        sys.stdout.flush()
-        return 0
-
-    if cmd == "index-query":
-        import behavioral_index  # noqa: PLC0415
-
-        target_files = []
-        top_k = 10
-        min_jaccard = 0.0
-        auto_flag = False
-        q_idx = 0
-        while q_idx < len(rest):
-            tok = rest[q_idx]
-            if tok == "--top-k" and q_idx + 1 < len(rest):
-                top_k = int(rest[q_idx + 1])
-                q_idx += 2
-            elif tok == "--min-jaccard" and q_idx + 1 < len(rest):
-                min_jaccard = float(rest[q_idx + 1])
-                q_idx += 2
-            elif tok == "--autonomous":
-                auto_flag = True
-                q_idx += 1
-            elif not tok.startswith("-"):
-                target_files.append(tok)
-                q_idx += 1
-            else:
-                q_idx += 1
-        if not target_files:
-            sys.stderr.write("index-query: missing <file>\n")
-            return 64
-        env = analyze(target_files[0], autonomous=auto_flag)
-        matches = behavioral_index.query_similar(env, top_k=top_k, min_jaccard=min_jaccard)
-        sys.stdout.write(_fast_dumps({"count": len(matches), "matches": matches}) + "\n")
-        sys.stdout.flush()
-        return 0
 
     if cmd == "bench-gate":
         import benchmark_gate  # noqa: PLC0415
@@ -387,11 +270,6 @@ def main(argv: list[str] | None = None) -> int:
         import pareto_frontier  # noqa: PLC0415
 
         return int(pareto_frontier._main(["pareto", *rest]))
-
-    if cmd == "threat-graph":
-        import corpus_threat_graph  # noqa: PLC0415
-
-        return int(corpus_threat_graph.main(rest))
 
     if cmd == "recalibrate-drifted":
         import ledger_recalibrator  # noqa: PLC0415
@@ -412,16 +290,6 @@ def main(argv: list[str] | None = None) -> int:
         import corpus_diff_report  # noqa: PLC0415
 
         return int(corpus_diff_report.main(rest))
-
-    if cmd == "synth-yara":
-        import yara_rule_synthesizer  # noqa: PLC0415
-
-        return int(yara_rule_synthesizer.main(rest))
-
-    if cmd == "synth-sigma":
-        import sigma_rule_synthesizer  # noqa: PLC0415
-
-        return int(sigma_rule_synthesizer.main(rest))
 
     if cmd == "schedule-triage":
         import triage_queue_scheduler  # noqa: PLC0415
@@ -1032,38 +900,6 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.write(_fast_dumps(ver) + "\n")
         sys.stdout.flush()
         return 0 if ver.get("valid") else 2
-
-    if cmd == "graph":
-        import graph_visualizer  # noqa: PLC0415
-
-        g_fmt = "mermaid"
-        g_domain: str | None = None
-        g_dir = "LR"
-        g_idx = 0
-        while g_idx < len(rest):
-            tok = rest[g_idx]
-            if tok == "--format" and g_idx + 1 < len(rest):
-                g_fmt = rest[g_idx + 1].strip().lower()
-                g_idx += 2
-            elif tok == "--domain" and g_idx + 1 < len(rest):
-                g_domain = rest[g_idx + 1].strip()
-                g_idx += 2
-            elif tok == "--direction" and g_idx + 1 < len(rest):
-                g_dir = rest[g_idx + 1].strip().upper()
-                g_idx += 2
-            else:
-                g_idx += 1
-        if g_fmt == "json":
-            sys.stdout.write(graph_visualizer.export_topology_json() + "\n")
-        elif g_fmt == "mermaid":
-            sys.stdout.write(
-                graph_visualizer.export_mermaid_dag(direction=g_dir, domain_filter=g_domain) + "\n"
-            )
-        else:
-            sys.stderr.write(f"graph: unsupported --format {g_fmt!r} (expected mermaid|json)\n")
-            return 64
-        sys.stdout.flush()
-        return 0
 
     if cmd == "cross-surface":
         import cross_surface_graph  # noqa: PLC0415

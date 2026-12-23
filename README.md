@@ -20,7 +20,7 @@ flowchart TD
     EX --> CORR["Cross-Surface Graph + Z3 Datalog Correlator<br/>(multi-hop secret/host/cloud pivots + provenance chain)"]
     PLAN --> CORR
     CORR --> VER["Verdict Engine + Counterfactual Explainer + Z3 Formal Proofs"]
-    VER --> OUT["JSON | OASIS SARIF 2.1.0 | OCSF | HTML | Merkle/Ed25519 Bundle | 26-Tool MCP"]
+    VER --> OUT["JSON | OASIS SARIF 2.1.0 | OCSF | HTML | Merkle/Ed25519 Bundle | 16-Tool MCP"]
 ```
 
 ### Core Capabilities
@@ -33,7 +33,7 @@ flowchart TD
 | **Formal & Proof-Carrying Output** | Z3/CaDiCaL verification of `72` convergent kill-chain rules (`verify-formal`), Z3 Datalog PoC generation (`gen-poc`), counterfactual verdict explanations, and deterministic cross-backend Merkle + Ed25519 signing. |
 | **Supply-Chain & Binary Diff** | Differential behavioral graphs (`v1` vs `v2`) and APK/binary trojanization diffing (`diff-binary`, `corpus-diff`). |
 | **Declarative Domain Packs** | Add domains/analyzers via `plugins/packs/<pack>/pack.toml` with lazy port registration, atomic 2-phase load/rollback, and non-hijacking `register_surface_enricher()` hooks. |
-| **Runtime, MCP & CI** | Rust Granian ASGI & loopback-only authenticated `warm_daemon`, 26-tool stdio MCP server (`mcp-install`), 5 capture/enforce adapters (`integrations/`), and 1-line GitHub Action (`action.yml`). |
+| **Runtime, MCP & CI** | 16-tool stdio MCP server (`mcp-install`, includes `rewb_cross_surface` & `rewb_auto_deep`), optional Rust Granian ASGI / `warm_daemon`, 5 capture/enforce adapters (`integrations/`), and 1-line GitHub Action (`action.yml`). |
 
 ### Design Invariants
 1. **Zero Hand-Tuned Weights**: Planner refuses unmeasured tools; `derive_cost(p90) = log2(1 + p90)` maintains **0 Kendall inversions**.
@@ -68,9 +68,10 @@ docker run --rm -v "$PWD:/samples:ro" ghcr.io/tiennood/tool-graph:latest \
 # Cross-Surface Exposure Graph across Mobile APK/IPA + Web JS/.js.map + Repo/Git/IaC/Docker
 tool-graph cross-surface ./app.apk ./web-dist ./repo --compact
 
-# Universal multi-domain deep triage
+# Universal multi-domain deep triage (add --live for httpx/katana/nuclei/dnsx/tlsx/subfinder on web/domains)
 tool-graph auto-deep ./target --profile balanced
 tool-graph auto-deep ./sample.apk --profile malware-only
+tool-graph auto-deep https://example.com --live
 
 # Z3 Datalog multi-hop PoC proof & formal theorem check
 tool-graph gen-poc ./suspicious_bundle.zip --out-dir ./poc
@@ -120,10 +121,10 @@ tool-graph forensic-scan ./NTUSER.DAT     # Registry, SQLite, minidump, PCAP
     upload-sarif: "true"
 ```
 
-### 5. MCP Server (26 Tools) & Local Daemon
+### 5. MCP Server (16 Tools) & Local Daemon
 
 ```bash
-# Wire 26 stdio MCP tools (JSON-RPC 2.0, 2024-11-05) into Claude/Cursor/Windsurf/VS Code
+# Wire 16 stdio MCP tools (JSON-RPC 2.0, 2024-11-05) into Claude/Cursor/Windsurf/VS Code
 tool-graph mcp-install --client claude
 tool-graph mcp-stdio
 
@@ -142,12 +143,12 @@ python vendor_bootstrap.py
 ```python
 from pathlib import Path
 import entrypoint
-from toolgraph_sec.fusion.cross_surface_graph import analyze_cross_surface
+from toolgraph_sec.fusion.cross_surface_graph import correlate_cross_surface
 from toolgraph_sec.core.evidence_bundle import export_evidence_bundle, verify_evidence_bundle
 
 # 1. Cross-Surface Attack & Exposure Graph
-cs = analyze_cross_surface([Path("./app.apk"), Path("./web-dist"), Path("./repo")])
-print(cs["summary"], cs["cross_surface_chains"])
+cs = correlate_cross_surface([Path("./app.apk"), Path("./web-dist"), Path("./repo")])
+print(cs["summary"], cs["cross_surface_links"])
 
 # 2. Single-artifact verdict + deterministic Merkle bundle
 result = entrypoint.analyze(Path("./sample.exe"), ask="is this file safe?", autonomous=True)

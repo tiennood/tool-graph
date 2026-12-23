@@ -149,10 +149,6 @@ def _health_payload() -> dict[str, Any]:
 
 def _dispatch_get(path: str, query_str: str) -> _GetResult:
     try:
-        if path in ("/ui", "/ui/"):
-            import live_explorer_ui  # noqa: PLC0415
-
-            return 200, live_explorer_ui.render_explorer_bytes(), live_explorer_ui.explorer_security_headers()
         if path == "/openapi.json":
             import openapi_spec  # noqa: PLC0415
 
@@ -168,23 +164,10 @@ def _dispatch_get(path: str, query_str: str) -> _GetResult:
         if path == "/status":
             return 200, {**_health_payload(), "running": True, "routes": len(SUPPORTED_ROUTES)}
         qs = urllib.parse.parse_qs(query_str) if query_str else {}
-        if path == "/topology":
-            import live_explorer_ui  # noqa: PLC0415
-
-            dom = _opt_str((qs.get("domain") or [None])[0])
-            return 200, live_explorer_ui.build_topology_payload(domain=dom)
         if path == "/formal":
             import convergence_formal_verifier  # noqa: PLC0415
 
             return 200, convergence_formal_verifier.verify_all_theorems()
-        if path == "/index/stats":
-            import behavioral_index  # noqa: PLC0415
-
-            return 200, behavioral_index.index_stats(state_dir=warm_daemon.resolve_state_dir())
-        if path == "/threat-graph":
-            import corpus_threat_graph  # noqa: PLC0415
-
-            return 200, corpus_threat_graph.build_threat_graph(state_dir=warm_daemon.resolve_state_dir())
         if path == "/drift":
             import conformal_monitor  # noqa: PLC0415
 
@@ -412,24 +395,19 @@ def _post_pareto(body: dict[str, Any]) -> dict[str, Any]:
     )
 
 
-def _post_index_query(body: dict[str, Any]) -> dict[str, Any]:
-    import behavioral_index  # noqa: PLC0415
+def _post_cross_surface(body: dict[str, Any]) -> dict[str, Any]:
+    import cross_surface_graph  # noqa: PLC0415
 
-    tokens, result = body.get("tokens"), body.get("result")
-    if isinstance(tokens, list):
-        query_obj: Any = tokens
-    elif isinstance(result, dict):
-        query_obj = result
-    else:
-        query_obj = warm_daemon._dispatch_scan(body)
-    matches = behavioral_index.query_similar(
-        query_obj,
-        top_k=int(body.get("top_k", 10)),
-        min_jaccard=float(body.get("min_jaccard", 0.0)),
-        exclude_sha256=_opt_str(body.get("exclude_sha256")),
-        state_dir=warm_daemon.resolve_state_dir(),
+    raw_targets = body.get("targets")
+    if not isinstance(raw_targets, list) or not raw_targets:
+        raise ValueError("missing required non-empty list field 'targets'")
+    targets = [str(t) for t in raw_targets if str(t).strip()]
+    for t in targets:
+        warm_daemon._enforce_allowed_root(t)
+    return cross_surface_graph.correlate_cross_surface(
+        targets,
+        include_git_history=bool(body.get("include_git_history", True)),
     )
-    return {"count": len(matches), "matches": matches}
 
 
 def _post_email_scan(body: dict[str, Any]) -> dict[str, Any]:
@@ -505,7 +483,7 @@ _POST_HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
     "/shapley": _post_shapley,
     "/evasion-audit": _post_evasion_audit,
     "/pareto": _post_pareto,
-    "/index/query": _post_index_query,
+    "/cross-surface": _post_cross_surface,
     "/email-scan": _post_email_scan,
     "/evm-scan": _post_evm_scan,
     "/iac-scan": _post_iac_scan,
@@ -517,12 +495,8 @@ _POST_HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
 _GET_PATHS: frozenset[str] = frozenset({
     "/health",
     "/status",
-    "/ui",
     "/openapi.json",
-    "/topology",
     "/formal",
-    "/index/stats",
-    "/threat-graph",
     "/drift",
     "/coverage/navigator",
     "/dag",

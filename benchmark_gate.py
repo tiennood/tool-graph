@@ -168,7 +168,7 @@ def check_formal_gate() -> dict[str, Any]:
     }
 
 
-_P90_SKIP_FILES = frozenset({"cost_model.py", "bench_tools.py", "benchmark_gate.py", "plugin_sdk.py"})
+_P90_SKIP_FILES = frozenset({"cost_model.py", "bench_tools.py", "benchmark_gate.py"})
 
 
 def _find_hardcoded_tool_p90(path: Path, text: str) -> list[int]:

@@ -117,6 +117,6 @@ For each tool with $N \ge 4$ chronological cold observations split into baseline
 
 ## 8. Security & Runtime Boundaries
 
-- **Loopback-Only Daemon (`warm_daemon.py`)**: Refuses non-`127.0.0.1` bindings; generates per-launch `secrets.token_hex(32)` stored atomically (`0o600` `daemon.json`), verified with `secrets.compare_digest` on every API route (`/health`, `/scan`, `/scan_batch`, `/scan_stream`, `/topology`, `/explain`, `/diff`, `/bundle`, `/formal`, `/index/stats`, `/index/query`, `/metrics`, `/shutdown`).
-- **Zero-CDN Local Explorer (`live_explorer_ui.py`)**: Static HTML5/CSS/JS shell on `GET /ui` with strict `Content-Security-Policy` (`default-src 'none'; connect-src 'self'; frame-ancestors 'none'`), `X-Frame-Options: DENY`, pure DOM `textContent` rendering (0 `innerHTML`), and session-memory-only Bearer tokens.
+- **Loopback-Only Daemon (`warm_daemon.py` / `granian_server.py`)**: Refuses non-`127.0.0.1` bindings; generates per-launch `secrets.token_hex(32)` stored atomically (`0o600` `daemon.json`), verified with `secrets.compare_digest` on every API route (`/health`, `/scan`, `/auto-deep`, `/cross-surface`, `/diff`, `/bundle`, `/formal`, `/shutdown`).
+- **Cross-Surface Exposure Graph (`cross_surface_graph.py`)**: Correlates secrets (SHA-256 digests, zero cleartext), API/GraphQL routes, cloud refs, and DOM/WebView sinks across Mobile APK/IPA, Web JS/`.js.map`, Git history, and Docker/`.asar` via Z3 Datalog and RFC 6962 Merkle evidence.
 - **Anti-Bomb & Isolation Caps**: `64 MiB` cumulative decompression/carve cap across all archives/overlays, `10,000`-instruction Unicorn CPU emulation cap with zero real OS syscalls, read-only SQLite `?mode=ro&immutable=1` URI mode, and `finally:` cleanup of all `mmap`/file handles.

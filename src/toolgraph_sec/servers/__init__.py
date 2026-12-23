@@ -10,7 +10,6 @@ __all__: tuple[str, ...] = (
     "warm_daemon",
     "granian_server",
     "mcp_server_stdio",
-    "watch_daemon",
 )
 
 _MODULES: frozenset[str] = frozenset(__all__)
