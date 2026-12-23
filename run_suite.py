@@ -63,6 +63,8 @@ _SHARED_CONFIG_FILES: tuple[str, ...] = (
 )
 _SHARED_CONFIG_GLOBS: tuple[tuple[str, str], ...] = (
     ("plugins", "*.toml"),
+    ("plugins/packs", "*/*.toml"),
+    ("plugins/packs", "*/*.py"),
     ("rules/yara", "*.yar"),
     ("integrations", "*"),
 )

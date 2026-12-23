@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **361** canonical `.py` modules · **1680** local import edges · **89** registered CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **361** canonical `.py` modules · **1687** local import edges · **89** registered CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Conceptual Arrows, Measured Module Counts)
 
@@ -33,15 +33,15 @@ flowchart TD
 | `models.py` | 141 | `L1_Core_Planner` | Pydantic schemas, `normalize_finding()`, `strip_host_path()`, 4-key envelope |
 | `tools_re.py` | 120 | `L1_Core_Planner` | Tool registry (`@REG.tool`, `TOOL_P90` empirical pricing) |
 | `consumers.py` | 77 | `L1_Core_Planner` | Downstream verdict & consumer contracts |
-| `planner_runtime.py` | 65 | `L1_Core_Planner` | 64-bit Steiner/RPG hypergraph planner (`plan`, `_rpg`) |
+| `planner_runtime.py` | 66 | `L1_Core_Planner` | 64-bit Steiner/RPG hypergraph planner (`plan`, `_rpg`) |
 | `cost_model.py` | 52 | `L1_Core_Planner` | Zero-weight `log2(1 + empirical_p90)` costing + Kendall audit |
 | `convergence_formal_verifier.py` | 34 | `L4_Fusion_Z3` | Z3 SMT formal verification of 72 kill-chain rules |
 | `config.py` | 30 | `L1_Core_Planner` | TOML runtime configuration & policy thresholds |
 | `convergent_apk_fusion.py` | 29 | `L4_Fusion_Z3` | Multi-branch Boolean MITRE ATT&CK kill-chain fusion |
-| `verdict.py` | 28 | `L4_Fusion_Z3` | Deterministic count-based verdict engine (`high>=1 -> block`, `med>=2 -> warn`) |
+| `verdict.py` | 29 | `L4_Fusion_Z3` | Deterministic count-based verdict engine (`high>=1 -> block`, `med>=2 -> warn`) |
+| `universal_artifact_router.py` | 28 | `L1_Core_Planner` | Core subsystem |
 | `_paths.py` | 27 | `L1_Core_Planner` | Core subsystem |
-| `universal_artifact_router.py` | 27 | `L1_Core_Planner` | Core subsystem |
-| `router.py` | 23 | `L1_Core_Planner` | Core hypergraph routing & guard checks |
+| `router.py` | 24 | `L1_Core_Planner` | Core hypergraph routing & guard checks |
 | `warm_daemon.py` | 21 | `L0_Entrypoints` | Core subsystem |
 | `hashing.py` | 20 | `L1_Core_Planner` | Core subsystem |
 
@@ -57,7 +57,7 @@ Checked 585 Python files (canonical=361, integrations=1, package_inits=9, promot
 Inspect lazy imports before moving them to module scope.
 1. **Dynamic-Import Cycle (8 modules)**: `advanced_planner`, `cold_probe`, `compiled_hypergraph`, `cost_model`, `online_adaptation`, `planner_runtime`, `plugin_loader`, `runtime_healing`
 2. **Dynamic-Import Cycle (3 modules)**: `deep_budget_orchestrator`, `scan_driver`, `universal_artifact_router`
-- Dynamic import coverage: `6` internal static-literal edges across `5` modules; `6` modules with variable `import_module`/`__import__`.
+- Dynamic import coverage: `6` internal static-literal edges across `5` modules; `7` modules with variable `import_module`/`__import__`.
 
 ### C. Zero-Indegree & Orphan Audit (Unexplained Orphans: 0)
 - **Zero-indegree total**: `135` (`122` verify, `9` known CLI, `4` text-ref-only, `0` unexplained).

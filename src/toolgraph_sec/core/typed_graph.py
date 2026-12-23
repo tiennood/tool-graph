@@ -23,8 +23,12 @@ Design rules encoded here (each one fixes a real failure mode):
     pred_p90_latency on every event. Coverage comes from the rank
     ceil((n+1)(1-alpha)), so there is nothing to adapt and no step size to pick.
 """
+import importlib
+import importlib.util
 import json
 import math
+import sys
+import threading
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from collections.abc import Sequence as ABCSequence
@@ -423,14 +427,76 @@ class DomainLattice:
     _product_cache: dict[tuple[PortSpec, PortSpec], bool] = field(default_factory=dict, init=False, repr=False, compare=False)
     _parent_targets: frozenset[str] = field(default_factory=frozenset, init=False, repr=False, compare=False)
     _parent_len: int = field(default=-1, init=False, repr=False, compare=False)
+    _version: int = field(default=0, init=False, repr=False, compare=False)
+    _synced_version: int = field(default=-1, init=False, repr=False, compare=False)
 
     def _sync_cache(self) -> None:
         plen = len(self.parent)
-        if plen != self._parent_len:
+        if plen != self._parent_len or self._version != self._synced_version:
             self._subtype_cache.clear()
             self._product_cache.clear()
             self._parent_targets = frozenset(self.parent.values())
             self._parent_len = plen
+            self._synced_version = self._version
+
+    def register_domain(
+        self,
+        name: str,
+        *,
+        parent: str | None = "artifact",
+        exts: Sequence[str] = (),
+        magic: Sequence[bytes] = (),
+    ) -> None:
+        """Register or extend a domain node dynamically without editing core tables."""
+        dom = name.strip()
+        if not dom:
+            raise ValueError("domain name must be non-empty")
+        if parent is not None:
+            par = parent.strip()
+            if par == dom:
+                raise ValueError(f"domain cycle: {dom!r} cannot parent itself")
+            cur: str | None = par
+            seen: set[str] = set()
+            while cur and cur not in seen:
+                if cur == dom:
+                    raise ValueError(f"domain cycle: {dom!r} -> {par!r}")
+                seen.add(cur)
+                cur = self._parent_of(cur)
+            if par:
+                self.parent[dom] = par
+        norm_exts = tuple(dict.fromkeys((*self.exts.get(dom, ()), *(e.lower().lstrip(".") for e in exts if e))))
+        if norm_exts:
+            self.exts[dom] = norm_exts
+        norm_magic = tuple(dict.fromkeys((*self.magic.get(dom, ()), *(bytes(m) for m in magic if m))))
+        if norm_magic:
+            self.magic[dom] = norm_magic
+        self._version += 1
+        self._sync_cache()
+
+    def detect(self, head: bytes, suffix: str = "") -> str | None:
+        """Content-first lookup over registered domain magic bytes and extensions."""
+        best_dom: str | None = None
+        best_len = 0
+        if head:
+            for dom in sorted(self.magic):
+                for pat in self.magic[dom]:
+                    if len(pat) > best_len and head.startswith(pat):
+                        best_dom = dom
+                        best_len = len(pat)
+        if best_dom is not None:
+            return best_dom
+        ext = suffix.lower().lstrip(".")
+        if ext:
+            self._sync_cache()
+            fallback_dom: str | None = None
+            for dom in sorted(self.exts):
+                if ext in self.exts[dom]:
+                    if dom not in self._parent_targets:
+                        return dom
+                    if fallback_dom is None:
+                        fallback_dom = dom
+            return fallback_dom
+        return None
 
     def is_subtype(self, a: str, b: str) -> bool:
         if a == b:
@@ -676,6 +742,73 @@ def post_assert(node: Node, value: Any) -> Any:
     return value
 
 
+_LAZY_IMPORT_LOCK = threading.RLock()
+
+
+class _LazyToolCallable:
+    """Deferred callable proxy: zero Python module import until the node actually runs."""
+
+    def __init__(
+        self,
+        name: str,
+        entrypoint: str,
+        *,
+        module_dir: Path | None = None,
+        post_wrap: Callable[[Any], Any] | None = None,
+    ) -> None:
+        self.__name__ = name
+        self.entrypoint = entrypoint
+        self.module_dir = module_dir
+        self.post_wrap = post_wrap
+        self._resolved: Callable[..., Any] | None = None
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._resolved is not None
+
+    def _load(self) -> Callable[..., Any]:
+        if self._resolved is not None:
+            return self._resolved
+        with _LAZY_IMPORT_LOCK:
+            if self._resolved is not None:
+                return self._resolved
+            mod_part, sep, attr_part = self.entrypoint.partition(":")
+            if not mod_part or not sep or not attr_part:
+                raise ValueError(f"invalid lazy entrypoint {self.entrypoint!r} (expected 'module:func')")
+            if self.module_dir is not None:
+                root_resolved = self.module_dir.resolve()
+                candidate = (root_resolved / f"{mod_part.replace('.', '/')}.py").resolve()
+                if candidate != root_resolved and root_resolved not in candidate.parents:
+                    raise PermissionError(f"lazy entrypoint escapes pack directory: {mod_part!r}")
+                if candidate.is_file():
+                    mod_alias = f"rewb_pack_{root_resolved.name}_{mod_part.replace('.', '_')}"
+                    mod = sys.modules.get(mod_alias)
+                    if mod is None:
+                        spec = importlib.util.spec_from_file_location(mod_alias, candidate)
+                        if spec is None or spec.loader is None:
+                            raise ImportError(f"cannot load pack module {candidate}")
+                        mod = importlib.util.module_from_spec(spec)
+                        sys.modules[mod_alias] = mod
+                        try:
+                            spec.loader.exec_module(mod)
+                        except BaseException:
+                            sys.modules.pop(mod_alias, None)
+                            raise
+                else:
+                    mod = importlib.import_module(mod_part)
+            else:
+                mod = importlib.import_module(mod_part)
+            fn = getattr(mod, attr_part, None)
+            if not callable(fn):
+                raise TypeError(f"entrypoint {self.entrypoint!r} is not callable")
+            self._resolved = fn
+            return fn
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        result = self._load()(*args, **kwargs)
+        return self.post_wrap(result) if self.post_wrap is not None else result
+
+
 class Registry:
     def __init__(self) -> None:
         self.nodes: dict[str, Node] = {}
@@ -717,6 +850,44 @@ class Registry:
             return f
 
         return register if fn is None else register(fn)
+
+    def register_lazy_tool(
+        self,
+        name: str,
+        *,
+        ins: Sequence[Any],
+        out: Any,
+        entrypoint: str,
+        module_dir: Path | None = None,
+        post_wrap: Callable[[Any], Any] | None = None,
+        commutative: bool = False,
+        tier: str = "fast_static",
+        cache_probe: Callable[..., bool] | None = None,
+        p90_estimate: Callable[..., float] | None = None,
+    ) -> Node:
+        """Register a tool node from port metadata without importing its execution module."""
+        if name in self.nodes:
+            raise ValueError(f"duplicate node name {name!r}")
+        _, _, markers = normalize(out)
+        card = 1 if any(isinstance(m, NonEmpty) for m in markers) else 0
+        rule = next((m for m in markers if isinstance(m, OutDomain)), None)
+        proxy = _LazyToolCallable(name, entrypoint, module_dir=module_dir, post_wrap=post_wrap)
+        node = Node(
+            name,
+            "tool",
+            tuple(ins),
+            out,
+            card,
+            proxy,
+            _try_schema(out),
+            commutative=commutative,
+            execution_tier=tier,
+            cache_probe=cache_probe,
+            p90_estimate=p90_estimate,
+            out_dom_rule=rule,
+        )
+        self.nodes[name] = node
+        return node
 
     def adapter(self, fn: Callable | None = None, *, dom: Any = "preserve") -> Any:
         """@REG.adapter, @REG.adapter(dom="unknown"), @REG.adapter(dom=("zip","pe32"))."""

@@ -166,6 +166,8 @@ LAT.parent.setdefault("converged", "artifact")
 LAT.parent.setdefault("converged_stage", "artifact")
 LAT.parent["converged:pe"] = "converged_stage"
 LAT.parent["converged:pe_full"] = "converged_stage"
+if hasattr(plugin_loader, "flush_domains"):
+    plugin_loader.flush_domains(LAT.register_domain)
 from ..core._paths import TOOLGRAPH_ROOT
 
 LOG = TOOLGRAPH_ROOT / "runlog.jsonl"
@@ -173,11 +175,11 @@ log = logging.getLogger("planner")
 
 
 _OUTDOM_WARNED: set[tuple[str, str]] = set()
-_OUTPORT_CACHE: dict[tuple[str, tuple[PortSpec, ...], int, int], tuple[Any, PortSpec, str]] = {}
+_OUTPORT_CACHE: dict[tuple[str, tuple[PortSpec, ...], int, int, int], tuple[Any, PortSpec, str]] = {}
 
 
 def _output_port_with_key(node: Any, in_ports: tuple[PortSpec, ...]) -> tuple[PortSpec, str]:
-    key = (node.name, in_ports, len(LAT.parent), len(REG.adapters))
+    key = (node.name, in_ports, len(LAT.parent), LAT._version, len(REG.adapters))
     hit = _OUTPORT_CACHE.get(key)
     if hit is not None and hit[0] is node:
         return hit[1], hit[2]
@@ -567,11 +569,11 @@ def _tool_price(name: str, cost_fn: Any = None) -> float | None:
 
 
 _RPG_WANT_SETS: dict[tuple[frozenset[str], frozenset[str]], frozenset[PortSpec]] = {}
-_RPG_WANTS_CACHE: dict[tuple[PortSpec, frozenset[PortSpec], int], tuple[PortSpec, ...]] = {}
+_RPG_WANTS_CACHE: dict[tuple[PortSpec, frozenset[PortSpec], int, int], tuple[PortSpec, ...]] = {}
 
 
 def _matching_wants(port: PortSpec, all_wants: frozenset[PortSpec]) -> tuple[PortSpec, ...]:
-    key = (port, all_wants, len(LAT.parent))
+    key = (port, all_wants, len(LAT.parent), LAT._version)
     hit = _RPG_WANTS_CACHE.get(key)
     if hit is not None:
         return hit

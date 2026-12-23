@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 import platform
 import re
 import subprocess
@@ -155,7 +156,30 @@ def main():
     commit = ci_runner.evidence_commit()
     identity = dict(version=VERSION, commit=commit)
     if args.action == "benchmark":
-        result = benchmark_gate.run_regression_gate()
+        import shutil
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="tg_qbench_") as td:
+            tdir = Path(td)
+            tmp_ledger = tdir / "latency_ledger.jsonl"
+            src_ledger = ROOT / "latency_ledger.jsonl"
+            if src_ledger.is_file():
+                shutil.copy2(src_ledger, tmp_ledger)
+            prev_ledger = os.environ.get("REWB_LATENCY_LEDGER")
+            prev_state = os.environ.get("REWB_STATE_DIR")
+            os.environ["REWB_LATENCY_LEDGER"] = str(tmp_ledger)
+            os.environ["REWB_STATE_DIR"] = str(tdir / "state")
+            try:
+                result = benchmark_gate.run_regression_gate()
+            finally:
+                if prev_ledger is None:
+                    os.environ.pop("REWB_LATENCY_LEDGER", None)
+                else:
+                    os.environ["REWB_LATENCY_LEDGER"] = prev_ledger
+                if prev_state is None:
+                    os.environ.pop("REWB_STATE_DIR", None)
+                else:
+                    os.environ["REWB_STATE_DIR"] = prev_state
         scores = {name: gate["passed"] for name, gate in result["gates"].items()}
         if not commit or ci_runner.evidence_commit() != commit:
             identity["commit"] = ""

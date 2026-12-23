@@ -49,6 +49,8 @@ _RUNTIME_GLOBS = (
     "rules/yara/*.yar",
     "integrations/*",
     "plugins/*.toml",
+    "plugins/packs/*/*.toml",
+    "plugins/packs/*/*.py",
 )
 
 

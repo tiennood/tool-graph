@@ -5,6 +5,16 @@ All notable changes to `tool-graph` (`toolgraph-sec`) are documented in this fil
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.2] - 2026-12-23
+
+### Architecture & Extensibility
+- **Declarative Domain Packs & Zero-`if/else` Router (`plugin_loader.py`, `typed_graph.py`, `router.py`, `universal_artifact_router.py`, `planner_runtime.py`, `compiled_hypergraph.py`)**:
+  - Added atomic `plugins/packs/<pack>/pack.toml` loading (`load_pack()`), onboarding `[[domains]]` (`DomainLattice.register_domain()` + `DomainLattice.detect()`), `[[tools]]` (`Registry.register_lazy_tool()` with `_LazyToolCallable` and `_LAZY_IMPORT_LOCK` thread-safe deferred module loading), and `[[deep_routes]]` (`register_deep_route()`) with zero core router `if/else` edits and lattice-versioned planner/router cache invalidation (`LAT._version`).
+  - Added scoped `authority = "format"` enforcement: forbidden in `plugins/auto/`, permitted in reviewed `plugins/packs/<pack>/pack.toml` only when `in_domain` is a concrete format (`in_domain not in {"", "any", "artifact"}`), plus two-phase atomic pack validation so any rejected tool or cyclic domain rolls back the entire pack cleanly.
+  - Wired `plugins/packs/*/*.{toml,py}` into `setup.py` wheel assets and `run_suite.py` shared cache hashing, and expanded `plugin_loader._protected_core_names()` to dynamically cover all repository Python modules.
+- **Backend- & Hash-Seed-Invariant Merkle Canonical JSON (`evidence_bundle.py`)**: Replaced optional C-backend dispatch in `canonical_json_bytes()` with deterministic `_canonical_normalize()` (`-0.0 -> 0.0`, sorted `set`/`frozenset`, strict finite floats, UTF-8 `json.dumps`), guaranteeing identical RFC 6962 Merkle roots and Ed25519 signatures across `[native]` (`orjson`/`msgspec`) and pure-stdlib (`--clean-env`) environments while cutting the `core/evidence_bundle -> tools/fast_serializer` coupling (`+0` new layer violations, `33` unchanged).
+- **Release Evidence Clean-Checkout Isolation (`.github/workflows/release.yml`, `.github/workflows/ci.yml`, `scripts/quality.py`)**: Isolated `REWB_LATENCY_LEDGER` and `REWB_STATE_DIR` during `scripts/quality.py benchmark` and restored CRLF checkout cleanliness after `generate_arch_map.py --write` on Windows runners so `ci_runner.evidence_commit()` stays bound during release verification.
+
 ## [8.0.1] - 2026-12-23
 
 ### Performance & Algorithms

@@ -114,6 +114,75 @@ _MACHO_MAGICS = (
     b"\xca\xfe\xba\xbe",
 )
 
+_DEEP_ROUTE_PACKS: dict[str, dict[str, Any]] = {}
+
+
+def register_deep_route(
+    family: str,
+    *,
+    magic: tuple[bytes, ...] | list[bytes] = (),
+    extensions: tuple[str, ...] | list[str] = (),
+    detector: Any = None,
+    handler: Any = None,
+    scanner_name: str = "",
+    skip_fixpoint_reentry: bool = False,
+) -> None:
+    """Register a Domain Pack deep-scan route without adding core `if/elif` branches."""
+    fam = family.strip()
+    if not fam:
+        raise ValueError("deep route family must be non-empty")
+    norm_exts = frozenset(
+        e.lower() if e.startswith(".") else f".{e.lower()}"
+        for e in extensions if str(e).strip()
+    )
+    norm_magic = tuple(bytes(m) for m in magic if m)
+    _DEEP_ROUTE_PACKS[fam] = {
+        "family": fam,
+        "magic": norm_magic,
+        "extensions": norm_exts,
+        "detector": detector,
+        "handler": handler,
+        "scanner_name": scanner_name or fam,
+        "skip_fixpoint_reentry": bool(skip_fixpoint_reentry),
+    }
+
+
+def unregister_deep_route(family: str) -> None:
+    _DEEP_ROUTE_PACKS.pop(family.strip(), None)
+
+
+def _sync_deep_routes() -> None:
+    try:
+        import plugin_loader as _uar_plugins
+
+        if hasattr(_uar_plugins, "flush_deep_routes"):
+            _uar_plugins.flush_deep_routes(register_deep_route)
+    except (ImportError, AttributeError):
+        pass
+
+
+def _match_deep_route_magic(head: bytes) -> tuple[str, str] | None:
+    best_fam: str | None = None
+    best_len = 0
+    for fam, spec in _DEEP_ROUTE_PACKS.items():
+        for pat in spec["magic"]:
+            if len(pat) > best_len and head.startswith(pat):
+                best_fam = fam
+                best_len = len(pat)
+    return (best_fam, best_fam) if best_fam is not None else None
+
+
+def _match_deep_route_fallback(target: Path, head: bytes, ext: str) -> tuple[str, str] | None:
+    for fam, spec in _DEEP_ROUTE_PACKS.items():
+        det = spec.get("detector")
+        if callable(det):
+            tag = det(target, head)
+            if tag:
+                return fam, str(tag)
+        if ext and ext in spec["extensions"]:
+            return fam, fam
+    return None
+
 
 def _read_magic_header(path: Path, max_bytes: int = 1024) -> bytes:
     try:
@@ -583,9 +652,13 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
 
     magic_tag = "unknown"
     route_family = "generic"
+    _sync_deep_routes()
+    pack_magic_hit = _match_deep_route_magic(head)
 
     # Stage 1: Strong binary/content magic FIRST (prevents extension-spoofing bypasses).
-    if is_pe or is_elf or is_macho:
+    if pack_magic_hit is not None:
+        route_family, magic_tag = pack_magic_hit
+    elif is_pe or is_elf or is_macho:
         route_family = "native_binary"
         magic_tag = "pe" if is_pe else ("elf" if is_elf else "macho")
     elif is_forensic_magic:
@@ -741,18 +814,22 @@ def classify_artifact(target_path: str | Path) -> tuple[str, dict[str, Any], lis
         route_family = "native_binary"
         magic_tag = "executable"
     else:
-        iac_kind = _classify_iac_target(target)
-        if iac_kind != "not_iac":
-            route_family = "iac_cicd"
-            magic_tag = iac_kind
+        pack_fb_hit = _match_deep_route_fallback(target, head, ext)
+        if pack_fb_hit is not None:
+            route_family, magic_tag = pack_fb_hit
         else:
-            decl_kind = _classify_declarative_target(target)
-            if decl_kind != "not_declarative":
-                route_family = "declarative_text"
-                magic_tag = decl_kind
-            elif ext in _SOURCE_EXTS or magika_group in {"code", "text"}:
-                route_family = "source_code"
-                magic_tag = "source_text"
+            iac_kind = _classify_iac_target(target)
+            if iac_kind != "not_iac":
+                route_family = "iac_cicd"
+                magic_tag = iac_kind
+            else:
+                decl_kind = _classify_declarative_target(target)
+                if decl_kind != "not_declarative":
+                    route_family = "declarative_text"
+                    magic_tag = decl_kind
+                elif ext in _SOURCE_EXTS or magika_group in {"code", "text"}:
+                    route_family = "source_code"
+                    magic_tag = "source_text"
 
     meta = {
         "target_kind": "file",
@@ -1573,8 +1650,33 @@ def auto_deep_scan(
     all_findings.extend(magika_findings)
     fallback_summary: dict[str, Any] | None = None
 
-    # Dispatch to specialized deep stack
-    if route_family == "apk":
+    # Dispatch to specialized deep stack (open Domain Pack table first, then built-in families)
+    _sync_deep_routes()
+    if route_family in _DEEP_ROUTE_PACKS:
+        pack_spec = _DEEP_ROUTE_PACKS[route_family]
+        pack_scanner = str(pack_spec.get("scanner_name") or route_family)
+        pack_handler = pack_spec.get("handler")
+        scanners_invoked.append(pack_scanner)
+        if callable(pack_handler):
+            _, f_pack = _run_branch(
+                pack_scanner,
+                lambda: pack_handler(target, float(budget_s)),
+                target,
+                telemetry,
+            )
+            all_findings.extend(f_pack)
+        else:
+            import scan_driver as _sd_pack
+
+            _, f_pack = _run_branch(
+                pack_scanner,
+                lambda: _sd_pack.analyze(target, budget_s=budget_s),
+                target,
+                telemetry,
+            )
+            all_findings.extend(f_pack)
+
+    elif route_family == "apk":
         import deep_budget_orchestrator
 
         scanners_invoked.append("deep_budget_orchestrator")
@@ -1866,15 +1968,19 @@ def auto_deep_scan(
 
     # Universal Bounded Fixpoint Worklist: self-decompose nested files, keyless obfuscation, and live refs.
     provenance_dag: dict[str, Any] | None = None
-    if _reentry_depth == 0 and route_family not in {
-        "apk",
-        "package",
-        "oci_container",
-        "native_binary",
-        "wasm",
-        "firmware",
-        "forensic_binary",
-    }:
+    if (
+        _reentry_depth == 0
+        and route_family not in {
+            "apk",
+            "package",
+            "oci_container",
+            "native_binary",
+            "wasm",
+            "firmware",
+            "forensic_binary",
+        }
+        and not (_DEEP_ROUTE_PACKS.get(route_family) or {}).get("skip_fixpoint_reentry")
+    ):
         import fixpoint_decomposer
 
         t_fxp = time.perf_counter()

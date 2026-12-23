@@ -429,14 +429,14 @@ class CompiledHypergraph:
 
 _CACHE_LOCK = threading.Lock()
 _COMPILED_CACHE: dict[tuple[Any, ...], CompiledHypergraph] = {}
-_COMPILED_BY_FP: dict[tuple[int, int, int, str], CompiledHypergraph] = {}
+_COMPILED_BY_FP: dict[tuple[int, int, int, int, str], CompiledHypergraph] = {}
 _MAX_COMPILED_GRAPHS = 16
 
 
 def _structural_key(registry: Registry, lattice: DomainLattice) -> tuple[Any, ...]:
     nodes_sig = tuple((name, id(node)) for name, node in registry.nodes.items())
     adapters_sig = tuple((name, id(ad)) for name, ad in registry.adapters.items())
-    lat_sig = (id(lattice), len(lattice.parent), tuple(lattice.parent.items()))
+    lat_sig = (id(lattice), len(lattice.parent), getattr(lattice, "_version", 0), tuple(lattice.parent.items()))
     return (id(registry), nodes_sig, adapters_sig, lat_sig)
 
 
@@ -455,8 +455,9 @@ def get_compiled_hypergraph(
     graph_fp: str | None = None,
 ) -> CompiledHypergraph:
     """Return a cached `CompiledHypergraph` for `(registry, lattice)`."""
+    lat_ver = getattr(lattice, "_version", 0)
     if graph_fp is not None:
-        fp_key = (id(registry), id(lattice), len(lattice.parent), graph_fp)
+        fp_key = (id(registry), id(lattice), len(lattice.parent), lat_ver, graph_fp)
         cached_fp = _COMPILED_BY_FP.get(fp_key)
         if cached_fp is not None:
             return cached_fp
@@ -469,7 +470,7 @@ def get_compiled_hypergraph(
             with _CACHE_LOCK:
                 if len(_COMPILED_BY_FP) >= _MAX_COMPILED_GRAPHS * 4:
                     _COMPILED_BY_FP.clear()
-                _COMPILED_BY_FP[(id(registry), id(lattice), len(lattice.parent), graph_fp)] = cached
+                _COMPILED_BY_FP[(id(registry), id(lattice), len(lattice.parent), lat_ver, graph_fp)] = cached
         if cost_fn is None:
             cached.default_pricing()
         return cached
@@ -479,7 +480,7 @@ def get_compiled_hypergraph(
         if cached is not None:
             if graph_fp is not None:
                 cached.graph_fp = graph_fp
-                _COMPILED_BY_FP[(id(registry), id(lattice), len(lattice.parent), graph_fp)] = cached
+                _COMPILED_BY_FP[(id(registry), id(lattice), len(lattice.parent), lat_ver, graph_fp)] = cached
             if cost_fn is None:
                 cached.default_pricing()
             return cached
@@ -499,7 +500,7 @@ def get_compiled_hypergraph(
         if graph_fp is not None:
             if len(_COMPILED_BY_FP) >= _MAX_COMPILED_GRAPHS * 4:
                 _COMPILED_BY_FP.clear()
-            _COMPILED_BY_FP[(id(registry), id(lattice), len(lattice.parent), graph_fp)] = compiled
+            _COMPILED_BY_FP[(id(registry), id(lattice), len(lattice.parent), lat_ver, graph_fp)] = compiled
         return compiled
 
 

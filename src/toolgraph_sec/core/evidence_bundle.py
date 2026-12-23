@@ -9,6 +9,7 @@ Exports a self-contained, portable, PII-free JSON evidence bundle for any
     internal node) over SHA-256 and BLAKE3 so any third party can verify
     byte-for-byte offline and pinpoint any tampered section.
 """
+import dataclasses
 import hashlib
 import json
 import math
@@ -23,11 +24,6 @@ try:
     import blake3 as _blake3  # type: ignore[import-not-found]
 except ImportError:
     _blake3 = None
-
-try:
-    import fast_serializer as _fast_ser
-except ImportError:
-    _fast_ser = None
 
 __all__ = [
     "SCHEMA_VERSION",
@@ -48,16 +44,43 @@ _NODE_PREFIX = b"\x01"
 _LEAF_ORDER = ("artifact", "execution", "findings", "proof", "route", "verdict")
 
 
+def _canonical_normalize(obj: Any) -> Any:
+    """Normalize Python values so canonical JSON bytes never depend on optional C backends or hash seed."""
+    if obj is None or isinstance(obj, (bool, int, str)):
+        return obj
+    if isinstance(obj, float):
+        if not math.isfinite(obj):
+            raise ValueError(f"non-finite float in canonical JSON: {obj!r}")
+        return 0.0 if obj == 0.0 else obj
+    if isinstance(obj, dict):
+        return {str(k): _canonical_normalize(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_canonical_normalize(x) for x in obj]
+    if isinstance(obj, (set, frozenset)):
+        items = [_canonical_normalize(x) for x in obj]
+        return sorted(
+            items,
+            key=lambda x: json.dumps(x, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False),
+        )
+    if hasattr(obj, "model_dump"):
+        return _canonical_normalize(obj.model_dump())
+    if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        return _canonical_normalize(dataclasses.asdict(obj))
+    if isinstance(obj, (bytes, bytearray, memoryview)):
+        return bytes(obj).decode("utf-8", errors="replace")
+    if isinstance(obj, os.PathLike):
+        return os.fspath(obj)
+    return str(obj)
+
+
 def canonical_json_bytes(obj: Any) -> bytes:
-    """Serialize `obj` to deterministic canonical UTF-8 JSON bytes (sorted keys, compact)."""
-    if _fast_ser is not None:
-        return _fast_ser.fast_dumps_bytes(obj, sort_keys=True)
+    """Serialize `obj` to deterministic canonical UTF-8 JSON bytes across all environments."""
     return json.dumps(
-        obj,
+        _canonical_normalize(obj),
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
-        default=str,
+        allow_nan=False,
     ).encode("utf-8")
 
 
@@ -125,13 +148,10 @@ def _sanitize_execution(execution: Any) -> dict[str, Any]:
 def _normalize_findings(findings: Any) -> list[dict[str, Any]]:
     if not findings:
         return []
-    if _fast_ser is not None:
-        rows = _fast_ser.fast_dump_findings(findings)
-    else:
-        rows = [
-            f.model_dump() if hasattr(f, "model_dump") else dict(f)
-            for f in (getattr(findings, "findings", findings) or [])
-        ]
+    rows = [
+        f.model_dump() if hasattr(f, "model_dump") else dict(f)
+        for f in (getattr(findings, "findings", findings) or [])
+    ]
     rows.sort(key=lambda r: (str(r.get("rule", "")), str(r.get("severity", "")), str(r.get("message", ""))))
     return rows
 
@@ -139,8 +159,6 @@ def _normalize_findings(findings: Any) -> list[dict[str, Any]]:
 def _normalize_verdict(verdict: Any) -> dict[str, Any]:
     if not verdict:
         return {}
-    if _fast_ser is not None:
-        return _fast_ser.fast_dump_model(verdict)
     if hasattr(verdict, "model_dump"):
         return dict(verdict.model_dump())
     return dict(verdict) if isinstance(verdict, dict) else {}
@@ -383,7 +401,7 @@ def save_evidence_bundle(bundle: dict[str, Any], out_path: str | Path) -> Path:
 def load_evidence_bundle(bundle_path: str | Path) -> dict[str, Any]:
     """Load an evidence bundle JSON file from disk."""
     raw = Path(bundle_path).read_bytes()
-    data = _fast_ser.fast_loads(raw) if _fast_ser is not None else json.loads(raw.decode("utf-8"))
+    data = json.loads(raw.decode("utf-8"))
     if not isinstance(data, dict):
         raise ValueError("evidence bundle root must be a JSON object")
     return data

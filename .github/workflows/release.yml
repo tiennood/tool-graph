@@ -54,6 +54,7 @@ jobs:
           python scripts/quality.py check-docs
           python generate_arch_map.py --write
           git diff --exit-code --ignore-cr-at-eol -- docs/ARCHITECTURE_MAP.md
+          git checkout -- docs/ARCHITECTURE_MAP.md
 
       - name: Run unified regression gate
         run: python scripts/quality.py benchmark

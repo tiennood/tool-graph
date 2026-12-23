@@ -352,6 +352,27 @@ def register_intent(name: str, port: PortSpec, keywords: tuple[str, ...], domain
         _WORD_OWNER[word] = name
 
 
+def unregister_intent(name: str) -> None:
+    """Remove a dynamically registered plugin intent and release its keywords."""
+    TARGETS.pop(name, None)
+    INTENTS.pop(name, None)
+    DOMAIN_SCOPE.pop(name, None)
+    for word in [w for w, owner in _WORD_OWNER.items() if owner == name]:
+        _WORD_OWNER.pop(word, None)
+
+
+def enable_safe_domain(domain: str) -> None:
+    """Allow an authoritative Domain Pack format to route `safe`/`verdict` queries."""
+    dom = domain.strip()
+    if dom and dom not in ("any", "artifact"):
+        DOMAIN_SCOPE.setdefault("safe", set()).add(dom)
+
+
+def disable_safe_domain(domain: str) -> None:
+    if "safe" in DOMAIN_SCOPE:
+        DOMAIN_SCOPE["safe"].discard(domain.strip())
+
+
 _MACHO_MAGICS = (
     b"\xfe\xed\xfa\xce",
     b"\xce\xfa\xed\xfe",
@@ -372,18 +393,41 @@ _PCAP_MAGICS = (
 )
 _DOMAIN_CACHE_LOCK = threading.Lock()
 _DOMAIN_CACHE: dict[tuple[str, int, int], str] = {}
+_DOMAIN_CACHE_LAT_VER: int = -1
+_DOMAIN_DETECTORS: dict[str, Any] = {}
 _SCALED_CACHE_LOCK = threading.Lock()
 _SCALED_CACHE: dict[tuple[Any, ...], tuple[Any, Any, Any, Any]] = {}
 
 
+def register_domain_detector(domain: str, probe: Any) -> None:
+    """Register an open content/structure detector without editing `detect_domain`."""
+    dom = domain.strip()
+    if not dom or not callable(probe):
+        raise ValueError(f"invalid domain detector for {domain!r}")
+    with _DOMAIN_CACHE_LOCK:
+        _DOMAIN_DETECTORS[dom] = probe
+        _DOMAIN_CACHE.clear()
+
+
+def unregister_domain_detector(domain: str) -> None:
+    with _DOMAIN_CACHE_LOCK:
+        _DOMAIN_DETECTORS.pop(domain.strip(), None)
+        _DOMAIN_CACHE.clear()
+
+
 def detect_domain(path: str | Path) -> str:
     """Cheap local detection. Not magika: the router must answer in milliseconds."""
+    global _DOMAIN_CACHE_LAT_VER
     file = Path(path)
+    lat_ver = getattr(P.LAT, "_version", 0)
     cache_key: tuple[str, int, int] | None = None
     try:
         st = file.stat()
         cache_key = (str(file), st.st_size, st.st_mtime_ns)
         with _DOMAIN_CACHE_LOCK:
+            if lat_ver != _DOMAIN_CACHE_LAT_VER:
+                _DOMAIN_CACHE.clear()
+                _DOMAIN_CACHE_LAT_VER = lat_ver
             hit = _DOMAIN_CACHE.get(cache_key)
         if hit is not None:
             return hit
@@ -391,7 +435,16 @@ def detect_domain(path: str | Path) -> str:
         pass
     with file.open("rb") as handle:
         head = handle.read(8192)
-    if head.startswith(b"MZ"):
+    custom_dom: str | None = None
+    for cand_dom, probe in list(_DOMAIN_DETECTORS.items()):
+        if probe(file, head):
+            custom_dom = cand_dom
+            break
+    if custom_dom is None and hasattr(P.LAT, "detect"):
+        custom_dom = P.LAT.detect(head, "")
+    if custom_dom is not None:
+        dom = custom_dom
+    elif head.startswith(b"MZ"):
         dom = "pe"
     elif head.startswith(b"\x7fELF"):
         dom = "elf"
@@ -477,7 +530,8 @@ def detect_domain(path: str | Path) -> str:
     elif file.suffix.lower() == ".eml" or head.startswith((b"From:", b"Return-Path:", b"Received:", b"MIME-Version:")):
         dom = "eml"
     else:
-        dom = "artifact"
+        lat_ext_dom = P.LAT.detect(b"", file.suffix) if hasattr(P.LAT, "detect") else None
+        dom = lat_ext_dom or "artifact"
     if cache_key is not None:
         with _DOMAIN_CACHE_LOCK:
             if len(_DOMAIN_CACHE) >= 2048:
@@ -504,7 +558,11 @@ def _pick_targets(query: str, domain: str) -> tuple[list[PortSpec], list[str]]:
         if not any(word in lowered for word in words):
             continue
         scope = DOMAIN_SCOPE.get(key)
-        if scope is not None and domain not in scope:
+        if (
+            scope is not None
+            and domain not in scope
+            and not any(s != "artifact" and P.LAT.is_subtype(domain, s) for s in scope)
+        ):
             notes.append(f"{key}: not applicable to domain {domain}")
             continue
         chosen = target
@@ -890,5 +948,7 @@ try:
     import plugin_loader as _plugins
 
     _plugins.flush_intents(register_intent)
+    if hasattr(_plugins, "flush_safe_domains"):
+        _plugins.flush_safe_domains(enable_safe_domain)
 except (ImportError, AttributeError):
     pass
