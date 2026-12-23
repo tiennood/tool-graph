@@ -7,16 +7,17 @@
 - **Static-first, zero OS execution**: Native parsers use read-only zero-copy `mmap` (`ACCESS_READ`) or bounded reads. CPU micro-emulation (`micro_emulator.py` via Unicorn) runs in an isolated in-memory address space with a hard 10,000-instruction cap and **zero host OS syscalls**.
 - **Anti-bomb & resource caps**: Archive/stream/decompression/emulation/SMT analyzers enforce strict bounds (`<= 64 MiB` scan/extract caps, bounded xref/table/section counts, per-query Z3 SMT timeouts, and XML DTD `<!ENTITY` blocking against Billion Laughs).
 - **Path-traversal containment**: Every selective extractor rejects absolute paths, drive prefixes, NUL bytes, symlinks, and `..` traversal components before writing to isolated cache directories.
-- **Authenticated local daemon**: `warm_daemon.py` binds **strictly to `127.0.0.1`** (refusing non-loopback addresses), generates a per-launch `secrets.token_hex(32)` Bearer token stored atomically with `0o600` permissions in `<state_dir>/daemon.json`, and verifies every request with `secrets.compare_digest`.
-- **No unsafe deserialization**: Disk-backed CAS (`content_cas.py`) uses LZ4/Zstd + `msgspec`/`orjson` with cryptographic checksum verification and allowlisted Pydantic models — **never `pickle`**.
-- **Deterministic handle cleanup**: All `mmap` views, file descriptors, `olefile` handles, and `pymupdf` documents are closed in `finally:` blocks.
+- **Authenticated local daemons & sandboxing**: Both `warm_daemon.py` and `granian_server.py` bind **strictly to `127.0.0.1`** (refusing non-loopback addresses), enforce per-launch `secrets.token_hex(32)` Bearer tokens stored atomically with `0o600` permissions in `<state_dir>/daemon.json` (`secrets.compare_digest`), default live outbound network scans to off (`REWB_ALLOW_LIVE_NETWORK=0`), and support host-path containment via `REWB_ALLOWED_ROOT`.
+- **Plugin & Domain Pack authority isolation**: Auto-generated plugins under `plugins/auto/` are strictly forbidden from claiming `authority="format"` and blocked from overwriting any repository Python module. Reviewed Domain Packs under `plugins/packs/<pack>/pack.toml` may claim `authority="format"` only for concrete domains (`in_domain not in {"", "any", "artifact"}`), load lazily under `_LAZY_IMPORT_LOCK`, and roll back atomically on any validation error.
+- **No unsafe deserialization**: Disk-backed CAS (`content_cas.py`) uses LZ4/Zstd + `msgspec`/`orjson` with cryptographic checksum verification and allowlisted Pydantic models — **never `pickle`**. ML model scanning uses pure static `pickletools.genops()` with zero execution.
+- **Deterministic canonical hashing & handle cleanup**: `evidence_bundle.canonical_json_bytes()` uses pure deterministic normalization (independent of optional C/Rust serializers and `PYTHONHASHSEED`) for RFC 6962 Merkle roots and Ed25519 signatures. All `mmap` views, file descriptors, `olefile` handles, and `pymupdf` documents are closed in `finally:` blocks.
 
 ## Supported Versions
 
 | Version | Supported |
 | ------- | --------- |
-| `0.15.x` (`main`) | Yes |
-| `< 0.15` | No |
+| `8.0.x` (`main`) | Yes |
+| `< 8.0` | No |
 
 ## Reporting a Vulnerability
 

@@ -22,13 +22,14 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 | **Auditability & Attestation** | Ephemeral logs | **10-File Signed Audit Pack (`audit-pack`, `1.59 ms` verify)** + **SLSA v1.0 + DSSE Ed25519** + **6-Standard Exchange (`export-all`)** + **Atomic Rego/Cedar/CEL Bundle** |
 | **Formal Guarantees** | Manual spot-checks | **Z3/CaDiCaL Formal Proof (`verify-formal`, `72/72` rules in `16 ms`) + Z3 Datalog Multi-Hop PoC Reasoner (`gen-poc`) + Proof-Carrying Verdicts (`pcv-prove`)**: proves Soundness, Monotonicity, Non-Vacuity, Authority Isolation, exact root-cause dominator cuts, and runnable non-destructive PoCs |
 | **Streaming & Threat Graph** | Full-batch RAM buffering / opaque ML vectors | **NDJSON Stream (`stream` / `/scan_stream`)** in `O(workers)` RAM + **64-Bit Bitmask Fusion (`1.84 µs/eval`)** + **Behavioral DNA Index (`index-query`, Jaccard `< 2 ms`)** + **Bipartite Threat Graph & Tarjan Pivots (`threat-graph`)** |
+| **Extensibility (`v8.0.2`)** | Edit central `if/elif` routers for each new format | **Declarative Domain Packs (`plugins/packs/<pack>/pack.toml`)** with dynamic `DomainLattice.register_domain()`, lazy port manifests (`REG.register_lazy_tool`, `1,000` tools in `<10 ms`, `0` eager imports), atomic 2-phase load/rollback, and default `compiled_hypergraph` solver (`528/528` graph oracle parity) |
 | **Observability & Ecosystem** | Heavy web stacks / manual integrations | **Rust Granian ASGI (`12,000+ RPS`) & `warm_daemon` (`40` routes)** + **5 Inline Capture/Enforce Adapters (`integrations/`)** + **32-Tool MCP (`tool-graph mcp-install`)** + **1-Line GitHub Action (`action.yml`)** |
 
 ---
 
 ## Architecture
 
-> For the `v7.0.0` 5-Primitive Universal Decomposition Engine see [docs/V7_FIVE_PRIMITIVES.md](docs/V7_FIVE_PRIMITIVES.md), for formal proofs see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), for `v6.0.0` Omni-Artifact Architecture see [docs/V6_OMNI_ARCHITECTURE.md](docs/V6_OMNI_ARCHITECTURE.md), for `v4.0.0` see [docs/V4_ARCHITECTURE_GUIDE.md](docs/V4_ARCHITECTURE_GUIDE.md), for the `v2.0.0` operator reference see [docs/V2_PLATFORM_GUIDE.md](docs/V2_PLATFORM_GUIDE.md), for obfuscated Unity/Android API work see [docs/UNITY_OBFUSCATED_API_EXTRACTION.md](docs/UNITY_OBFUSCATED_API_EXTRACTION.md), and for runtime-gate/API-exploit lessons see [docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md](docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md).
+> For the AST-generated module/layer map see [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md), for quality & release controls see [docs/MAINTENANCE_PLAN.md](docs/MAINTENANCE_PLAN.md) and [docs/QUALITY_INVENTORY.md](docs/QUALITY_INVENTORY.md), for the cross-surface exposure graph design & code-verified falsification audit see [docs/CROSS_SURFACE_ARCHITECTURE.md](docs/CROSS_SURFACE_ARCHITECTURE.md), for the `v7.0.0` 5-Primitive Universal Decomposition Engine see [docs/V7_FIVE_PRIMITIVES.md](docs/V7_FIVE_PRIMITIVES.md), for formal proofs see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), for `v6.0.0` Omni-Artifact Architecture see [docs/V6_OMNI_ARCHITECTURE.md](docs/V6_OMNI_ARCHITECTURE.md), for `v4.0.0` see [docs/V4_ARCHITECTURE_GUIDE.md](docs/V4_ARCHITECTURE_GUIDE.md), for the `v2.0.0` operator reference see [docs/V2_PLATFORM_GUIDE.md](docs/V2_PLATFORM_GUIDE.md), for obfuscated Unity/Android API work see [docs/UNITY_OBFUSCATED_API_EXTRACTION.md](docs/UNITY_OBFUSCATED_API_EXTRACTION.md), and for runtime-gate/API-exploit lessons see [docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md](docs/RUNTIME_GATE_AND_API_EXPLOIT_LESSONS.md).
 
 ```mermaid
 flowchart TD
@@ -55,6 +56,8 @@ flowchart TD
 1. **Zero Hand-Tuned Weights & Zero Hardcoded `TOOL_P90` Floats**: Every `@REG.tool` initializes `TOOL_P90[name] = None`. The planner refuses unmeasured tools. For priced tools, `derive_cost(p90) = log2(1 + p90)` preserves latency order (**0 Kendall inversions**).
 2. **Authority Isolation**: Generic signature scans (`authority="signature"`) and enrichment signals (`authority="enrichment"`) can never forge a format-authoritative `allow` verdict. Convergent multi-branch nodes live in a disjoint `converged:*` lattice lane closing into `evaluate_converged_verdict`, keeping planner RPG truncations at **0/0**.
 3. **Zero-Copy & Anti-Bomb Safety**: Binary/container parsers read only required pages via read-only `mmap` (closed in `finally:`), SQLite opens in strict `?mode=ro&immutable=1` mode (never creating `-wal`/`-shm` sidecars), and every archive/overlay extractor enforces a hard `64 MiB` anti-decompression-bomb cap.
+4. **Scoped Format Authority & Atomic Domain Packs**: Auto-generated plugins under `plugins/auto/` may never claim `authority="format"`. Reviewed Domain Packs under `plugins/packs/<pack>/pack.toml` may claim `authority="format"` only for a concrete `in_domain` (`not in {"", "any", "artifact"}`), load Python modules lazily under `_LAZY_IMPORT_LOCK` only on execution, and roll back atomically if any domain or tool fails validation.
+5. **Deterministic Cross-Backend Merkle Canonical JSON**: `evidence_bundle.canonical_json_bytes()` uses pure deterministic normalization (`-0.0 -> 0.0`, sorted `set`/`frozenset`, strict finite floats, UTF-8 `json.dumps`) so RFC 6962 Merkle roots and Ed25519 signatures match byte-for-byte across `[native]` (`orjson`/`msgspec`) and pure-stdlib installs regardless of `PYTHONHASHSEED`.
 
 ---
 
@@ -82,7 +85,7 @@ Measured on a 12C/16T x86_64 Windows workstation (Python 3.12, isolated temp sta
 
 ### 1. Install or Run Immediately
 
-> **Packaging note (`8.0.0` → `8.0.1`):** The earlier `8.0.0` wheel omitted `latency_ledger.jsonl` and `rewb_config.toml`. `8.0.1` bundles both files cleanly (verified by `scripts/check_wheel.py --installed`).
+> **Packaging note (`8.0.0` → `8.0.2`):** The earlier `8.0.0` wheel omitted `latency_ledger.jsonl` and `rewb_config.toml`. `8.0.2` bundles `latency_ledger.jsonl`, `rewb_config.toml`, and `plugins/packs/*/*.{toml,py}` cleanly (verified by `scripts/check_wheel.py --installed` and published with matching SHA-256 digests on PyPI and GitHub Releases).
 
 ```bash
 # Option A — Docker (GHCR, zero local Python setup)
@@ -115,7 +118,7 @@ python sarif_stix_exporter.py scan.json --sarif results.sarif
 Drop into any GitHub Actions workflow in one line to gate PRs and upload SARIF 2.1.0 to **Security → Code scanning**:
 
 ```yaml
-- uses: tiennood/tool-graph@v8.0.1
+- uses: tiennood/tool-graph@v8.0.2
   with:
     target: ./dist
     profile: malware-only
@@ -155,7 +158,7 @@ Vendor binaries and large rulesets (DIE 4.0, YARA-Forge Core, Capa Rules) are in
 python vendor_bootstrap.py
 ```
 
-### 3. CLI Usage
+### 4. CLI Usage
 
 ```bash
 # Single-file verdict scan (JSON 4-key envelope: execution, findings, route, verdict)
@@ -330,7 +333,7 @@ python entrypoint.py plugin-validate ./my_plugins/my_analyzer.py
 python watch_daemon.py --dir ./incoming --once
 ```
 
-### 4. Algorithmic Breakthroughs (Python API)
+### 5. Algorithmic Breakthroughs (Python API)
 
 ```python
 from pathlib import Path
@@ -353,15 +356,15 @@ bundle = export_evidence_bundle(result, Path("./sample.exe"))
 assert verify_evidence_bundle(bundle)["valid"] is True
 ```
 
-### 5. MCP Server Mode (`2024-11-05` JSON-RPC 2.0)
+### 6. MCP Server Mode (`2024-11-05` JSON-RPC 2.0)
 
-`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 31-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `coalition_core`, `policy_equiv`, `synth_policy`, `dag_mincut`, `dag_dominators`, `scan_deep`, `apk_core_inspect`, `apkid_detect`, `magika_verify`, `scan_container_oci`, `scan_package_ecosystem`, `auto_deep_scan`, `prove_verdict_pcv`, `unpack_ram_blobs`, `deobf_unicorn_z3`, `analyze_kernel_pcap`, `devirt_vm_handlers`, `rewb_web_scan`, `rewb_net_recon`, `rewb_iac_scan`, `rewb_ml_scan`, `rewb_evm_scan`, `rewb_auto_deep`, `rewb_email_scan`):
+`tool-graph` exposes both a minimal single-tool MCP server (`tools/list == ["scan"]`) and a full 32-tool zero-dependency MCP `2024-11-05` stdio server (`scan_artifact`, `shapley_verdict`, `banzhaf_verdict`, `explain_verdict`, `rule_coverage`, `export_dag`, `verify_formal`, `coalition_core`, `policy_equiv`, `synth_policy`, `dag_mincut`, `dag_dominators`, `scan_deep`, `apk_core_inspect`, `apkid_detect`, `magika_verify`, `scan_container_oci`, `scan_package_ecosystem`, `auto_deep_scan`, `prove_verdict_pcv`, `unpack_ram_blobs`, `deobf_unicorn_z3`, `analyze_kernel_pcap`, `devirt_vm_handlers`, `rewb_web_scan`, `rewb_net_recon`, `rewb_iac_scan`, `rewb_ml_scan`, `rewb_evm_scan`, `rewb_auto_deep`, `rewb_email_scan`, `rewb_datalog_poc`):
 
 ```bash
 python entrypoint.py mcp-stdio
 ```
 
-### 6. Docker Quickstart (Non-Root, Loopback-Bound)
+### 7. Docker Quickstart (Non-Root, Loopback-Bound)
 
 ```bash
 # Build & launch hardened non-root warm_daemon bound strictly to 127.0.0.1:8765

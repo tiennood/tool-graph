@@ -10,9 +10,11 @@ Thank you for contributing to `tool-graph`! This project is built around a small
 2. **Zero hardcoded `TOOL_P90` floats**:
    - Every `@REG.tool` MUST initialize `tools_re.TOOL_P90[name] = None`.
    - Cold latency measurements are recorded empirically into `latency_ledger.jsonl` via `bench_tools.py --record` (`REWB_CAS_ENABLED=0`). `python cost_model.py` must always report **`price_vs_latency_inversions == 0`**.
-3. **Verdict authority isolation**:
-   - Enrichment scanners emit `FindingsDoc@enrich:findings:<lane>` (`authority="enrichment"`).
-   - Only format-authoritative analyzers (`authority="format"`, `Domain("findings:*")`) or multi-branch convergent nodes (`Domain("converged:*")`) may ground verdicts.
+3. **Verdict authority isolation & Domain Packs**:
+   - Edit canonical production modules under `src/toolgraph_sec/` (never add logic to root compatibility shims).
+   - New exclusive formats should be declared as atomic Domain Packs under `plugins/packs/<pack>/pack.toml` (`DomainLattice.register_domain`, `REG.register_lazy_tool`) rather than adding `if/elif` branches to core routers.
+   - Auto-generated plugins under `plugins/auto/` may never claim `authority="format"`; reviewed packs under `plugins/packs/` may claim `authority="format"` only for a concrete `in_domain` (`not in {"", "any", "artifact"}`).
+   - Enrichment scanners emit `FindingsDoc@enrich:findings:<lane>` (`authority="enrichment"`). Only format-authoritative analyzers (`authority="format"`, `Domain("findings:*")`) or multi-branch convergent nodes (`Domain("converged:*")`) may ground verdicts.
    - All new tools must preserve **`verify_truncation.py` = `0/0` RPG truncations**.
 4. **Untrusted-input & cross-platform safety**:
    - Enforce `<= 64 MiB` anti-bomb caps on `mmap`/decompression/carving.
@@ -38,20 +40,27 @@ pip install -e ".[all,dev]"
 python vendor_bootstrap.py
 
 # 3. Lint & format check
-ruff check .
+ruff check . --no-cache
 
 # 4. Run cost-model monotonicity audit (must be 0 inversions)
 python cost_model.py
 
-# 5. Check maintenance contracts and run the local selection
+# 5. Check maintenance/quality contracts, generated docs, and 8-gate benchmark
 python scripts/check_maintenance.py
-python run_suite.py
+python scripts/check_quality.py
+python scripts/quality.py check-docs
+python benchmark_gate.py
+
+# 6. Run portable CI checks (FULL-ENV and masked CLEAN-ENV)
+python ci_runner.py
+python ci_runner.py --clean-env
 ```
 
 ## Pull Request Checklist
 
-- [ ] `ruff check .` passes cleanly
+- [ ] `ruff check . --no-cache` passes cleanly
 - [ ] `python cost_model.py` reports `price_vs_latency_inversions == 0`
 - [ ] `python verify_truncation.py` reports `0/0` RPG truncations
-- [ ] Record PASS, FAIL and SKIP separately for each environment; verify that the committed ledger and local state were not changed.
+- [ ] `python scripts/check_maintenance.py`, `python scripts/check_quality.py`, `python scripts/quality.py check-docs`, and `python benchmark_gate.py` all pass
+- [ ] Record PASS, FAIL and SKIP separately for each environment; verify that the committed `latency_ledger.jsonl` and local state were not changed.
 - [ ] Zero local paths, personal filenames, secrets, or binary samples committed

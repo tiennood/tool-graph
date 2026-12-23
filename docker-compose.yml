@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: tool-graph:1.0.0
+    image: ghcr.io/tiennood/tool-graph:latest
     container_name: tool-graph-daemon
     restart: unless-stopped
     security_opt:

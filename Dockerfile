@@ -16,6 +16,7 @@ RUN useradd --create-home --shell /usr/sbin/nologin --uid 10001 rewb \
 
 # Copy project metadata & source, then install native/crypto/office/fast extras
 COPY --chown=rewb:rewb pyproject.toml setup.py tool_manifest.json README.md LICENSE rewb_config.toml latency_ledger.jsonl ./
+COPY --chown=rewb:rewb src/ ./src/
 COPY --chown=rewb:rewb *.py ./
 COPY --chown=rewb:rewb plugins/ ./plugins/
 COPY --chown=rewb:rewb rules/ ./rules/
@@ -23,7 +24,7 @@ COPY --chown=rewb:rewb integrations/ ./integrations/
 COPY --chown=rewb:rewb promote/ ./promote/
 COPY --chown=rewb:rewb ghidra_scripts/ ./ghidra_scripts/
 
-RUN pip install --no-cache-dir ".[native,crypto,office,fast]"
+RUN pip install --no-cache-dir ".[native,crypto,office,fast]" && tool-graph doctor --json
 
 USER rewb
 
