@@ -8,14 +8,14 @@
 2. static guard: that helper must never come back. It is banned by name, because
    the call looks correct at a glance -- it takes (tag, attr) and returns a str.
 
-    python verify_determinism.py <sample.apk>
+    python verify_determinism.py [sample.apk]
 """
 import json
 import sys
 from pathlib import Path
 
 BANNED = "get_attribute_value("
-TOOLS = Path(__file__).with_name("tools_re.py")
+TOOLS = Path(__file__).resolve().parent / "src/toolgraph_sec/core/tools_re.py"
 
 
 def static_guard() -> dict:
@@ -49,12 +49,20 @@ def repeat_run(apk: Path, rounds: int = 5) -> dict:
 def main() -> None:
     report = {"static_guard": static_guard()}
     apk = Path(sys.argv[1]) if len(sys.argv) > 1 else None
-    if apk and apk.exists():
+    ok = report["static_guard"]["pass"]
+    if ok and apk is not None and not apk.is_file():
+        report["repeat_run"] = {"error": "specified APK fixture is not a file", "pass": False}
+        ok = False
+    elif ok and apk is not None:
         report["repeat_run"] = repeat_run(apk)
-    else:
+        ok = report["repeat_run"]["pass"]
+    elif ok:
         report["repeat_run"] = {"skipped": "no APK fixture"}
     print(json.dumps(report, indent=2, ensure_ascii=False))
-    print(f"\nPASS={all(section.get('pass', True) for section in report.values())}")
+    if not ok:
+        print("\nPASS=False")
+        raise SystemExit(1)
+    print("\nSKIP=True" if "skipped" in report["repeat_run"] else "\nPASS=True")
 
 
 if __name__ == "__main__":

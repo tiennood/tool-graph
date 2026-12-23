@@ -2,9 +2,8 @@
 
 Locks every Wave 15+16 invariant (zero PII, zero hardcoded local paths):
   1. All 19 Wave 15+16 `@REG.tool` nodes are registered and measured in
-     latency_ledger.jsonl; router._registry_is_consistent() == [];
-     cost_model.audit() reports >= 126 tools, 0 Kendall inversions, only
-     binwalk_extract unpriceable.
+     latency_ledger.jsonl; no unexpected router or registered pricing gaps;
+     cost_model.audit() reports >= 95 tools, 0 Kendall inversions.
   2. Multi-branch Stage 1 -> Stage 2 -> Stage 3 Supreme 9-Branch PE Convergence
      (`converge_pe_threat`, `converge_pe_attribution`, `converge_pe_supreme` ->
      `evaluate_converged_verdict`) plus Unix/Doc/Dynamic convergent fusion and
@@ -37,8 +36,10 @@ import oletools_macro_deobf
 import planner_runtime as P
 import router
 import signify_authenticode_verifier
+import tools_re
 import yarax_forge_scanner
 from models import ExecutionContext, Finding, FindingsDoc
+from pricing_contract import unexpected_router_issues, unexpected_unpriceable
 from typed_graph import REG
 
 WAVE15_16_NODES = (
@@ -69,32 +70,15 @@ def case_all_126_measured_zero_inversions() -> dict:
     samples = latency_ledger.load_samples(committed)
     missing_reg = [n for n in WAVE15_16_NODES if n not in REG.nodes]
     missing_samples = [n for n in WAVE15_16_NODES if not samples.get(n)]
-    inconsistencies = router._registry_is_consistent()
-    # Optional external CLI binaries (diec, ghidra, apktool, radare2, etc.) may be absent on clean CI runners.
-    optional_cli_targets = (
-        "packing:",
-        "functions:",
-        "apk_manifest:",
-        "apk_code:",
-        "pe_disasm:",
-        "elf_disasm:",
-        "disasm:",
-        "symbols:",
-        "decomp:",
-        "strings:",
-        "yara:",
-    )
-    inconsistencies = [msg for msg in inconsistencies if not msg.startswith(optional_cli_targets)]
+    inconsistencies = unexpected_router_issues(router._registry_is_consistent(), REG.nodes, tools_re)
     audit = cost_model.audit()
-    registered = set(REG.nodes)
-    unexpected_unpriceable = [t for t in audit["unpriceable"] if t in registered and t != "binwalk_extract"]
     ok = (
         not missing_reg
         and not missing_samples
         and inconsistencies == []
         and audit["tools"] >= 95
         and audit["inversions"] == 0
-        and not unexpected_unpriceable
+        and not unexpected_unpriceable(audit["unpriceable"], REG.nodes)
     )
     return {
         "missing_reg": missing_reg,

@@ -8,12 +8,14 @@
 
 ## Why `tool-graph` Is Different
 
+> Timings, speedups and throughput figures throughout this README are historical measurements, not guarantees for the current release.
+
 Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at running static lists of scanners, but leave three fundamental problems unsolved:
 
 | Capability | Traditional Scanners | `tool-graph` |
 |---|---|---|
 | **Routing & Soundness** | Hand-written format dispatch & ad-hoc heuristics | **Typed product lattice** (`Type × Domain`) + strict verdict authority isolation (`format` vs `enrichment` vs `signature`) |
-| **Planner Pricing** | Static priority numbers that drift from real latency | **Zero hand-tuned weights**: every tool is priced strictly as `log2(1 + empirical_p90)` from `latency_ledger.jsonl` (**0 Kendall inversions**) |
+| **Planner Pricing** | Static priority numbers that drift from real latency | **Zero hand-tuned weights**: `log2(1 + empirical_p90)` from `latency_ledger.jsonl` for measured tools only |
 | **Cross-Branch Reasoning** | Isolated flat list of findings | **v5.0.0 16-Branch / 15-Layer Live `--deep` Convergent DAG (`10.18 s` 160 MB APK)**: pure Boolean set-algebra MITRE ATT&CK corroboration across Static/Native/APK/OCI/Pkg/WASM/FW/ADB-Frida `/proc/maps`/RAM-Unpack/Unicorn-Z3/PCAP-strace/VM-Devirt/Concolic-C2/WL-2 CFG |
 | **Verdict Explainability** | Opaque risk score | **Proof-Carrying Counterfactual Verdicts**: minimal winning DAG trace, empirical cost delta vs runner-up plans, and minimal finding-flip set (`block → warn → allow`) |
 | **Supply-Chain Detection** | Single-file scan | **Differential Behavioral Graph (`v1` vs `v2`)**: detects stripped X.509 signatures, newly added injection APIs, C2 IOCs, entropy caves, and YARA-Forge hits in `< 10 ms` |
@@ -31,8 +33,8 @@ Existing open-source triage engines (Strelka, Assemblyline, YARA, Capa) excel at
 ```mermaid
 flowchart TD
     IN["Input Artifact / Directory / v1 vs v2"] --> DET["Content-First Magic & Domain Router"]
-    DET --> PLAN["64-Bit Bitmask Steiner Hypergraph Planner (<0.35 ms)"]
-    LEDGER["Empirical Latency Ledger (log2(1+p90), 0 Inversions)"] --> PLAN
+    DET --> PLAN["64-Bit Bitmask Steiner Hypergraph Planner"]
+    LEDGER["Empirical Latency Ledger (log2(1+p90))"] --> PLAN
     PLAN --> WAVE["Wave-Parallel DAG Executor + SIMD Content CAS (xxh3_128 + LZ4)"]
 
     WAVE --> B1["Binary & Structural Branches (mmap PE/ELF/Mach-O, LIEF, CLR, Toolchain)"]
@@ -50,15 +52,15 @@ flowchart TD
 ```
 
 ### Design Invariants
-1. **Zero Hand-Tuned Weights & Zero Hardcoded `TOOL_P90` Floats**: Every `@REG.tool` initializes `TOOL_P90[name] = None`. Unmeasured tools are refused by the planner until empirically recorded in `latency_ledger.jsonl`; routing cost is strictly monotone `derive_cost(p90) = log2(1 + p90)`, guaranteeing **0 Kendall price-vs-latency inversions**.
+1. **Zero Hand-Tuned Weights & Zero Hardcoded `TOOL_P90` Floats**: Every `@REG.tool` initializes `TOOL_P90[name] = None`. The planner refuses unmeasured tools. For priced tools, `derive_cost(p90) = log2(1 + p90)` preserves latency order (**0 Kendall inversions**).
 2. **Authority Isolation**: Generic signature scans (`authority="signature"`) and enrichment signals (`authority="enrichment"`) can never forge a format-authoritative `allow` verdict. Convergent multi-branch nodes live in a disjoint `converged:*` lattice lane closing into `evaluate_converged_verdict`, keeping planner RPG truncations at **0/0**.
 3. **Zero-Copy & Anti-Bomb Safety**: Binary/container parsers read only required pages via read-only `mmap` (closed in `finally:`), SQLite opens in strict `?mode=ro&immutable=1` mode (never creating `-wal`/`-shm` sidecars), and every archive/overlay extractor enforces a hard `64 MiB` anti-decompression-bomb cap.
 
 ---
 
-## Measured Hardware-Ceiling Performance
+## Historical Hardware-Ceiling Performance
 
-Measured on a 12C/16T x86_64 Windows workstation (Python 3.12, isolated temp state/ledger, 0 Kendall inversions) against the cold single-process CLI baseline and the physical OS `stat` + `mmap` + `xxh3_128` + loopback hardware floor:
+Measured on a 12C/16T x86_64 Windows workstation (Python 3.12, isolated temp state/ledger) against the cold single-process CLI baseline and the physical OS `stat` + `mmap` + `xxh3_128` + loopback hardware floor:
 
 | Workload | Cold CLI Baseline | `tool-graph` (Warm / Daemon, historical run) | Speedup | Hardware Ceiling |
 |---|---:|---:|---:|---:|
@@ -80,6 +82,8 @@ Measured on a 12C/16T x86_64 Windows workstation (Python 3.12, isolated temp sta
 
 ### 1. Install or Run Immediately
 
+> **Packaging warning — `8.0.0`:** The wheel published on PyPI and GitHub Releases omits `latency_ledger.jsonl` and `rewb_config.toml`. Without the ledger, the planner cannot price tools. The [source fix](setup.py) includes both files in new builds; it does not change the published wheel.
+
 ```bash
 # Option A — Docker (GHCR, zero local Python setup)
 docker pull ghcr.io/tiennood/tool-graph:latest
@@ -98,7 +102,7 @@ pip install -e ".[all]"
 ```bash
 # Universal auto-deep scan (APK, PE/ELF/Mach-O, PDF/OOXML, .zip/.deb, .sol, .eml, IaC, URL/IP, SQLite/regf)
 tool-graph auto-deep ./sample.apk
-tool-graph auto-deep ./sample.apk --profile malware-only   # 1.000 Precision (suppresses hardening advisories)
+tool-graph auto-deep ./sample.apk --profile malware-only   # Suppresses hardening advisories
 tool-graph gen-poc ./suspicious_bundle.zip --out-dir ./poc # Z3 Datalog multi-hop proof + runnable non-destructive PoC
 tool-graph mcp-install --client claude-code                # Auto-wire 32 MCP tools into Claude/Cursor/Windsurf/VS Code
 tool-graph granian-daemon --workers 4                      # Launch 12,000+ RPS Rust Granian ASGI decision server
@@ -118,20 +122,16 @@ Drop into any GitHub Actions workflow in one line to gate PRs and upload SARIF 2
     upload-sarif: "true"
 ```
 
-### Real-World External Corpus Evaluation (`v8.0.0`, 52 SHA-256-Unique Samples)
+### Historical External Corpus Evaluation (`f6223ca`)
 
-Measured offline via `python corpus_eval.py` against 52 non-duplicate public samples (`0` cross-bucket SHA-256 duplicates, `0` errors) from PyPI, Debian, F-Droid, OpenZeppelin, SmartBugs/SWC-Registry, Apache SpamAssassin, HuggingFace, W3C/Mozilla, Google Plaso, Corkami, Snyk ZipSlip/TarSlip, and PayloadsAllTheThings:
+The [v8 baseline](docs/V8_BASELINE.md) records a Windows run on 2026-12-18. Both profiles used the same 52 unique samples from the local cache, with no cross-bucket SHA-256 duplicates or errors.
 
-| Primitive / Surface | N | TP | FP | TN | FN | Precision | Recall | F1 | p50 | p90 |
+| Profile | N | TP | FP | TN | FN | Precision | Recall | F1 | p50 | p90 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| P1 Recursive Unpacker | 12 | 6 | 1 | 5 | 0 | `0.857` | `1.000` | `0.923` | `15 ms` | `209 ms` |
-| P2 Declarative / IaC | 14 | 7 | 0 | 7 | 0 | `1.000` | `1.000` | `1.000` | `9 ms` | `24 ms` |
-| P3 Solidity / Email / ML | 14 | 7 | 0 | 7 | 0 | `1.000` | `1.000` | `1.000` | `9 ms` | `12 ms` |
-| P4/P5 Binary / PDF / Regf | 12 | 6 | 0 | 6 | 0 | `1.000` | `1.000` | `1.000` | `21 ms` | `1.45 s` |
-| **OVERALL (`balanced`, `v8.0.0`)** | **52** | **26** | **0** | **26** | **0** | **`1.000`** | **`1.000`** | **`1.000`** | **`43 ms`** | **`1.22 s`** |
-| **MALWARE-ONLY (`--profile malware-only`)** | **52** | **26** | **0** | **26** | **0** | **`1.000`** | **`1.000`** | **`1.000`** | **`12 ms`** | **`459 ms`** |
+| `balanced` | 52 | 26 | 0 | 26 | 0 | `1.000` | `1.000` | `1.000` | `46.4 ms` | `1.4431 s` |
+| `malware-only` | 52 | 26 | 0 | 26 | 0 | `1.000` | `1.000` | `1.000` | — | — |
 
-*Historical table for v7.5.3: the `balanced` FP is a `warn`-only Android hardening advisory; no benign file is blocked. Do not infer current latency from that run. Current counts come from the [v8 baseline](docs/V8_BASELINE.md): use the live registry and [ledger](latency_ledger.jsonl). Gate and CI evidence are recorded separately from model metrics; a local `--clean-env` run masks optional imports, not a fresh installer or a hosted cross-OS run.*
+The baseline reports latency only for `balanced`. These results describe that commit and corpus, not the published wheel or the current checkout.
 
 ### 3. Optional External Engines (`setup-tools`) & Portable Vendor Tools
 
@@ -319,7 +319,7 @@ python entrypoint.py threat-graph --format mermaid
 python entrypoint.py drift-check
 python entrypoint.py recalibrate-drifted
 
-# Run unified CI/PR zero-drift regression gate (ruff + cost_model + Z3 + PII + hot-path + fusion_parity)
+# Run all eight regression gates from a source checkout with CI dependencies
 python entrypoint.py bench-gate
 
 # Scaffold & AST-validate a community plugin
@@ -375,16 +375,20 @@ docker compose ps
 
 ## Verification & Cost Audit
 
-Every change is gated on **0 Kendall price/latency inversions** and full isolated verification (using temporary `REWB_LATENCY_LEDGER` and `REWB_STATE_DIR` so repository state is never mutated):
+Run `tool-graph doctor --json` to inspect the installation offline. From a source checkout, `python scripts/quality.py report --samples 20` writes a standalone dashboard to `.quality/index.html`. A report is not authorization: `python scripts/quality.py guard --dist dist` fails closed on missing, partial or mismatched evidence. See the [operator guide](docs/MAINTENANCE_PLAN.md) and [generated registry](docs/QUALITY_INVENTORY.md).
+
+`bench-gate` checks repository files, not the contents of `site-packages`. Run it from a source checkout with the CI dependencies. A wheel installation supports `bench-gate --help` but rejects the source-only check with exit code 2. To verify a wheel instead, use the [artifact checklist](docs/MAINTENANCE_PLAN.md).
+
+**0 Kendall inversions** means the priced tools are in latency order. It says nothing about coverage: an empty ledger can yield zero inversions with no priced tools. Report both the priced and registered counts. The [maintenance plan](docs/MAINTENANCE_PLAN.md) separates local checks, hosted CI and installed-package verification. `--clean-env` masks optional imports; it is not a fresh install.
 
 ```bash
 # Audit empirical cost model (must report price_vs_latency_inversions == 0)
 python cost_model.py
 
-# Run full verification suite (94/94 checks, LPT-scheduled + AST import-closure SHA-256 cached; or --xdist via suite_xdist_plugin.py)
+# Run the verification suite (LPT-scheduled + AST import-closure SHA-256 cached; or --xdist via suite_xdist_plugin.py)
 python run_suite.py --workers 8
 
-# Run standalone parallel CI runner (57 isolated checks + GITHUB_STEP_SUMMARY)
+# Run registered CI checks in parallel (GITHUB_STEP_SUMMARY)
 python ci_runner.py
 ```
 

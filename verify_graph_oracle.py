@@ -8,14 +8,17 @@ test asserts the PLANNER agrees with that fixpoint.
 Add a tool and the oracle updates itself. What it verifies never does: the
 planner and the static analysis must not disagree about what is reachable.
 
-    python verify_graph_oracle.py
+    python verify_graph_oracle.py [--solver best_first]
 """
+import argparse
 import json
 
 import consumers  # noqa: F401 -- registers the vertical nodes
+import cost_model
 import planner_runtime as P
 import router
 import tools_re
+from pricing_contract import unexpected_unpriceable
 from typed_graph import PortSpec, parse_port, product_is_subtype
 
 # Seed domains the router can actually produce from real bytes.
@@ -23,21 +26,26 @@ SEED_DOMAINS = ["pe", "elf", "apk", "pdf", "zip", "artifact"]
 
 
 def reachable_ports(domain: str) -> list[PortSpec]:
-    """Static fixpoint: which output ports are producible from this seed domain."""
+    """Static fixpoint over measured tools, the same candidates allowed by plan()."""
     available = [PortSpec(tools_re.ArtifactPath, domain)]
     changed = True
     while changed:
         changed = False
-        for node in P.REG.nodes.values():
-            if node.kind != "tool":
+        for name, node in P.REG.nodes.items():
+            if node.kind not in ("tool", "adapter") or not cost_model.is_priceable(name):
                 continue
             wants = [parse_port(annotation) for annotation in node.ins]
             matched: list[PortSpec] = []
+            used_idx: set[int] = set()
             for want in wants:
-                hit = next((p for p in available if product_is_subtype(p, want, P.LAT)), None)
+                hit = next(
+                    ((i, p) for i, p in enumerate(available) if i not in used_idx and product_is_subtype(p, want, P.LAT)),
+                    None,
+                )
                 if hit is None:
                     break
-                matched.append(hit)
+                used_idx.add(hit[0])
+                matched.append(hit[1])
             else:
                 produced = P.output_port(node, tuple(matched))
                 if not any(str(p) == str(produced) for p in available):
@@ -46,7 +54,7 @@ def reachable_ports(domain: str) -> list[PortSpec]:
     return available
 
 
-def probe(goal: PortSpec, domain: str, expected: bool) -> tuple[bool | None, list[str] | None]:
+def probe(goal: PortSpec, domain: str, expected: bool, solver: str = "hypergraph") -> tuple[bool | None, list[str] | None]:
     """Ask the planner. Returns (found | None if inconclusive, plan).
 
     Infeasible goals are the expensive ones: the search must exhaust before it
@@ -55,19 +63,22 @@ def probe(goal: PortSpec, domain: str, expected: bool) -> tuple[bool | None, lis
     """
     seed = {"s": P.Sym("s", PortSpec(tools_re.ArtifactPath, domain))}
     stats: dict = {}
-    # Reachable goals are cheap to confirm. Infeasible ones must exhaust the whole
-    # space before answering None -- that is the expensive direction, and 72 of
-    # them hung this test for minutes. A small cap keeps it seconds; "exhausted"
-    # is then reported as weak agreement, never as proof.
+    # The hypergraph solver falls back to best-first when it lacks a witness.
+    # Keep the same search budgets and never count exhaustion as agreement.
     budget = 20000 if expected else 400
     found = P.plan(goal, dict(seed), lambda _t, _s: True, heuristic="hadd",
-                   max_depth=8, max_nodes=budget, stats=stats)
+                   max_depth=8, max_nodes=budget, stats=stats, solver=solver)
     if found is None:
-        return ("unknown" if stats.get("exhausted") else False), None
+        return (None if stats.get("exhausted") else False), None
     return True, [step[0] for step in found[0]]
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Compare symbolic reachability with the chosen planner.")
+    parser.add_argument("--solver", choices=("hypergraph", "best_first"), default="hypergraph")
+    solver = parser.parse_args().solver
+    unpriced = sorted(name for name, node in P.REG.nodes.items()
+                      if node.kind == "tool" and not cost_model.is_priceable(name))
     rows = []
     disagreements = []
     weak = []
@@ -75,8 +86,8 @@ def main() -> None:
         available = reachable_ports(domain)
         for name, goal in router.TARGETS.items():
             expected = any(product_is_subtype(port, goal, P.LAT) for port in available)
-            got, plan = probe(goal, domain, expected)
-            if got == "unknown":
+            got, plan = probe(goal, domain, expected, solver)
+            if got is None:
                 weak.append({"domain": domain, "target": name})
                 continue
             rows.append({"domain": domain, "target": name, "oracle": expected, "planner": got})
@@ -87,14 +98,20 @@ def main() -> None:
                 })
 
     summary = {
+        "solver": solver,
+        "unpriced": unpriced,
         "compared": len(rows),
         "reachable": sum(1 for row in rows if row["oracle"]),
         "infeasible": sum(1 for row in rows if not row["oracle"]),
         "budget_inconclusive": len(weak),
+        "unresolved": weak,
         "disagreements": disagreements,
     }
     print(json.dumps(summary, indent=2, ensure_ascii=False))
-    print(f"\nPASS={'True' if not disagreements else 'False'}")
+    if not rows or disagreements or unexpected_unpriceable(unpriced, P.REG.nodes):
+        print("\nPASS=False")
+        raise SystemExit(1)
+    print("\nSKIP=True" if weak else "\nPASS=True")
 
 
 if __name__ == "__main__":

@@ -4,9 +4,8 @@ Locks every Wave 12 invariant:
   1. All 5 Wave 12 `@REG.tool` nodes (`audit_pe_authenticode`,
      `audit_dotnet_il_opcodes`, `audit_macho_codesign`,
      `extract_network_iocs`, `audit_lnk_shortcut`) are registered and measured
-     in latency_ledger.jsonl; router._registry_is_consistent() == [];
-     cost_model.audit() reports >= 99 tools, 0 Kendall inversions, only
-     binwalk_extract unpriceable.
+     in latency_ledger.jsonl; no unexpected router or registered pricing gaps;
+     cost_model.audit() reports >= 99 tools, 0 Kendall inversions.
   2. Real-file & synthetic verification of all 5 new engines:
      - `audit_pe_authenticode` on real PE (`orig.exe` / local PE)
      - `audit_dotnet_il_opcodes` non-CLR PE fast short-circuit (`orig.exe`)
@@ -43,9 +42,11 @@ import pe_authenticode_audit
 import planner_runtime as P
 import router
 import sarif_stix_exporter
+import tools_re
 import warm_daemon
 import windows_lnk_pe_resource
 from models import FindingsDoc
+from pricing_contract import unexpected_router_issues, unexpected_unpriceable
 from typed_graph import REG
 
 PY = sys.executable
@@ -71,7 +72,7 @@ def case_all_99_measured_zero_inversions() -> dict:
     samples = latency_ledger.load_samples(committed)
     missing_reg = [n for n in WAVE12_NODES if n not in REG.nodes]
     missing_samples = [n for n in WAVE12_NODES if not samples.get(n)]
-    inconsistencies = router._registry_is_consistent()
+    inconsistencies = unexpected_router_issues(router._registry_is_consistent(), REG.nodes, tools_re)
     audit = cost_model.audit()
     ok = (
         not missing_reg
@@ -79,7 +80,7 @@ def case_all_99_measured_zero_inversions() -> dict:
         and inconsistencies == []
         and audit["tools"] >= 99
         and audit["inversions"] == 0
-        and audit["unpriceable"] == ["binwalk_extract"]
+        and not unexpected_unpriceable(audit["unpriceable"], REG.nodes)
     )
     return {
         "missing_reg": missing_reg,

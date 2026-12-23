@@ -68,7 +68,7 @@ def case_ml_cli_and_router(tmp_dir: Path, cli_env: dict[str, str]) -> dict:
     ml_mod = _run_cmd([PY, str(HERE / "ml_model_supplychain_analyzer.py"), "--self-check"], cli_env).returncode == 0
     ml_cli = _run_cmd([PY, str(HERE / "entrypoint.py"), "ml-scan", "--self-check"], cli_env).returncode == 0
     core_ok = "ml_model_supplychain_analyzer.py" in set(plugin_loader.CORE_NAMES)
-    no_pickle_import = not _imports_pickle(HERE / "ml_model_supplychain_analyzer.py")
+    no_pickle_import = not _imports_pickle(HERE / "src/toolgraph_sec/analyzers/ml_model_supplychain_analyzer.py")
 
     # Raw protocol-2 pickle opcode bytes calling os.system("id") -- never imports or executes pickle
     syn_pkl = tmp_dir / "payload.pkl"

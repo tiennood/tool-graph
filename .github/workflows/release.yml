@@ -26,25 +26,53 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      - name: Check release tag against project version
+        shell: python
+        run: |
+          import os, tomllib
+          with open("pyproject.toml", "rb") as project:
+              expected = "v" + tomllib.load(project)["project"]["version"]
+          if ".dev" in expected:
+              raise SystemExit("Do not publish a development build")
+          if os.environ["GITHUB_REF_NAME"] != expected:
+              raise SystemExit(f"Release tag must be {expected}")
+
       - name: Install dependencies (pinned CI toolchain)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[native,crypto,office,dev]" "ruff==0.17.7" "pydantic>=2.10,<3.0" "pydantic-settings>=2.6,<3.0" "z3-solver==4.13.0.0" "pyyaml>=6.0,<7.0"
+          python -m pip install -e ".[native,crypto,office,dev]" "setuptools>=68" "ruff==0.17.7" "pydantic>=2.10,<3.0" "pydantic-settings>=2.6,<3.0" "z3-solver==4.13.0.0" "pyyaml>=6.0,<7.0"
 
       - name: Lint with Ruff
         run: ruff check . --no-cache
 
-      - name: Run unified regression gate (8/8 gates)
-        run: python benchmark_gate.py
+      - name: Check runner, maintenance contracts and architecture drift
+        shell: bash
+        run: |
+          python ci_runner.py --self-check
+          python scripts/check_maintenance.py
+          python scripts/check_quality.py
+          python scripts/quality.py check-docs
+          python generate_arch_map.py --write
+          git diff --exit-code --ignore-cr-at-eol -- docs/ARCHITECTURE_MAP.md
 
-      - name: Run CI verification suite (68/68 checks)
-        run: python ci_runner.py
+      - name: Run unified regression gate
+        run: python scripts/quality.py benchmark
 
-  release-pypi-artifacts:
+      - name: Run CI verification suite
+        run: python ci_runner.py --evidence .quality/evidence/${{ runner.os }}.ci.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-evidence-${{ runner.os }}
+          path: .quality/evidence/*.json
+          include-hidden-files: true
+          if-no-files-found: error
+
+  build-python:
     needs: verify
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    outputs:
+      checksums: ${{ steps.hashes.outputs.checksums }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -54,13 +82,79 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build sdist and wheel
+      - name: Build sdist and wheel from sdist
         run: |
           python -m pip install --upgrade pip build twine
+          export SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)
           python -m build
 
       - name: Check distribution artifacts
-        run: twine check dist/*
+        run: |
+          python -m venv "$RUNNER_TEMP/wheel-check"
+          "$RUNNER_TEMP/wheel-check/bin/python" -m pip install dist/*.whl
+          python scripts/quality.py package --dist dist --installed-python "$RUNNER_TEMP/wheel-check/bin/python"
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: source-evidence-*
+          path: .quality/evidence
+          merge-multiple: true
+
+      - name: Require reviewed masked results and matching build evidence
+        env:
+          WINDOWS_MASKED: ${{ vars.TG_WINDOWS_MASKED_CI }}
+          LINUX_MASKED: ${{ vars.TG_LINUX_MASKED_CI }}
+        run: |
+          if [[ -n "$WINDOWS_MASKED" ]]; then printf '%s' "$WINDOWS_MASKED" > .quality/evidence/windows-masked.ci.json; fi
+          if [[ -n "$LINUX_MASKED" ]]; then printf '%s' "$LINUX_MASKED" > .quality/evidence/linux-masked.ci.json; fi
+          python scripts/quality.py guard --dist dist
+
+      - name: Preserve release decision separately from distributions
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-decision
+          include-hidden-files: true
+          path: |
+            .quality/report.json
+            .quality/index.html
+          if-no-files-found: warn
+
+      - name: Record distribution SHA-256 digests
+        id: hashes
+        shell: bash
+        run: |
+          echo 'checksums<<EOF' >> "$GITHUB_OUTPUT"
+          sha256sum dist/*.whl dist/*.tar.gz | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+          echo 'EOF' >> "$GITHUB_OUTPUT"
+
+      - name: Upload checked distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
+
+  release-pypi-artifacts:
+    needs: build-python
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-dist
+          path: dist
+
+      - name: Verify distribution SHA-256 digests
+        env:
+          CHECKSUMS: ${{ needs.build-python.outputs.checksums }}
+        run: |
+          files=(dist/*)
+          test "${#files[@]}" -eq 2
+          printf '%s\n' "$CHECKSUMS" | sha256sum --check --strict
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -71,7 +165,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   release-ghcr:
-    needs: verify
+    needs: build-python
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -102,28 +196,26 @@ jobs:
           cache-to: type=gha,mode=max
 
   release-pypi:
-    needs: verify
+    needs: build-python
     runs-on: ubuntu-latest
     environment:
       name: pypi
       url: https://pypi.org/p/toolgraph-sec
     permissions:
       id-token: write
-      contents: read
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - uses: actions/download-artifact@v4
         with:
-          python-version: "3.12"
+          name: python-dist
+          path: dist
 
-      - name: Build sdist and wheel
+      - name: Verify distribution SHA-256 digests
+        env:
+          CHECKSUMS: ${{ needs.build-python.outputs.checksums }}
         run: |
-          python -m pip install --upgrade pip build twine
-          python -m build
-          twine check dist/*
+          files=(dist/*)
+          test "${#files[@]}" -eq 2
+          printf '%s\n' "$CHECKSUMS" | sha256sum --check --strict
 
       - name: Publish to PyPI (OIDC Trusted Publisher)
         uses: pypa/gh-action-pypi-publish@release/v1

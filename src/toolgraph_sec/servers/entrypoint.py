@@ -43,6 +43,7 @@ from scan_driver import (  # noqa: F401 -- re-exported for backwards compatibili
     state_dir,
 )
 
+from .. import __version__
 from ..core._paths import TOOLGRAPH_ROOT
 
 # --------------------------------------------------------------------------- #
@@ -99,7 +100,7 @@ def serve_mcp() -> None:
                 "result": {
                     "protocolVersion": message.get("params", {}).get("protocolVersion", "2024-11-05"),
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": "re-workbench", "version": "0.1"},
+                    "serverInfo": {"name": "re-workbench", "version": __version__},
                 },
             }
         elif method == "tools/list":
@@ -181,33 +182,15 @@ _COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "corpus-diff",
     )),
     ("audit & gates", (
-        "bench-gate", "verify-formal", "health-audit", "drift-check",
+        "doctor", "bench-gate", "verify-formal", "health-audit", "drift-check",
         "recalibrate-drifted",
     )),
 )
 
 
 def _cli_version() -> str:
-    """Version string from installed metadata, else the source pyproject."""
-    try:
-        from importlib.metadata import PackageNotFoundError, version  # noqa: PLC0415
-
-        try:
-            return f"tool-graph {version('toolgraph-sec')}"
-        except PackageNotFoundError:
-            pass
-    except Exception:  # noqa: BLE001 -- metadata is best-effort
-        pass
-    try:
-        import re  # noqa: PLC0415
-
-        text = (TOOLGRAPH_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        match = re.search(r'(?m)^version\s*=\s*"([^"]+)"', text)
-        if match:
-            return f"tool-graph {match.group(1)}"
-    except OSError:
-        pass
-    return "tool-graph"
+    """Use the same source or distribution version as the public API."""
+    return f"tool-graph {__version__}"
 
 
 def _usage_text() -> str:
@@ -232,8 +215,12 @@ def _usage_text() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    _silence_libraries()
     args = list(sys.argv[1:] if argv is None else argv)
+    if args and args[0] == "doctor":
+        from .doctor import main as doctor_main
+
+        return doctor_main(args[1:])
+    _silence_libraries()
     if args and args[0] in ("--help", "-h", "help"):
         sys.stdout.write(_usage_text())
         sys.stdout.flush()

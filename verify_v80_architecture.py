@@ -6,6 +6,8 @@ Pure stdlib, offline, zero PII. Verifies:
      `core`, `primitives`, `analyzers`, `fusion`, `exporters`, `servers`.
   3. `import entrypoint` cold start completes in < 1500 ms.
   4. `planner_runtime` registers >= 125 `@REG.tool` nodes with 0 Kendall inversions in `cost_model.audit()`.
+   5. Relative imports from the canonical source tree drive impact analysis and CI selection.
+   6. Auxiliary Python files are audited without adding duplicate import graph nodes.
 """
 from __future__ import annotations
 
@@ -13,6 +15,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -48,6 +51,65 @@ def check_arch_acyclic() -> dict[str, object]:
         "syntax_issue_count": len(syntax_issues),
         "total_modules": scan.get("total_modules"),
     }
+
+
+def check_source_impact() -> dict[str, object]:
+    import ci_runner  # noqa: PLC0415
+    import generate_arch_map as gam  # noqa: PLC0415
+
+    # A literal module name here would select this verifier via a direct text match.
+    module = "_" + "paths"
+    inventory = gam.source_inventory(HERE)
+    impact = gam.impact_analysis(f"toolgraph_sec.core.{module}", HERE, inventory=inventory)
+    importers = {Path(path).name for path in impact["ast_importers"]}
+    package = HERE / "src" / "toolgraph_sec"
+    expected = (package / "routing/planner_runtime.py", package / "core/config.py")
+    missing = [p.name for p in expected if inventory.modules.get(p.stem) != p or p.name not in importers]
+    target = package / "core" / f"{module}.py"
+    canonical_target = inventory.modules.get(module) == target
+    checks = ci_runner.resolve_impacted_ci_checks([target.relative_to(HERE).as_posix()])
+    selected = Path(__file__).name in checks
+    return {
+        "passed": canonical_target and not missing and impact["safe_to_delete"] is False and selected,
+        "canonical_target": canonical_target,
+        "missing_importers": sorted(missing),
+        "safe_to_delete": impact["safe_to_delete"],
+        "verifier_selected": selected,
+    }
+
+
+def check_auxiliary_sources() -> dict[str, object]:
+    import generate_arch_map as gam  # noqa: PLC0415
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        files = {
+            "src/toolgraph_sec/core/primary.py": "from . import support",
+            "src/toolgraph_sec/core/support.py": "",
+            "scripts/caller.py": "import primary",
+            ".gitignore": "_probe.py\n",
+            "scripts/_probe.py": "ignored =",
+        }
+        broken = ("primary.py", "src/toolgraph_sec/__init__.py", "src/toolgraph_sec/core/__init__.py", "scripts/broken.py")
+        files.update(dict.fromkeys(broken, "\ufeffbroken ="))
+        for name, text in files.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        scan = gam.scan_repo(root)
+        inventory = gam.source_inventory(root)
+        impact = gam.impact_analysis("primary", root, inventory=inventory)
+    issues = {issue.split(": ", 1)[0] for issue in scan["syntax_issues"] if "SyntaxError" in issue}
+    boms = {issue.split(": ", 1)[0] for issue in scan["syntax_issues"] if "UTF-8 BOM" in issue}
+    checks = {
+        "syntax_and_bom": issues == boms == set(broken),
+        "canonical_graph": inventory.graph == {"primary": {"support"}, "support": set()},
+        "script_reference": (
+            not scan["orphans"] and not impact["safe_to_delete"]
+            and {ref["file"] for ref in impact["text_and_workflow_refs"]} == {"scripts/caller.py"}
+        ),
+    }
+    return {"passed": all(checks.values()), **checks}
 
 
 def check_pkg_lazy_import() -> dict[str, object]:
@@ -139,6 +201,8 @@ def check_planner_and_cost_model() -> dict[str, object]:
 def main() -> int:
     results = {
         "arch_acyclic": check_arch_acyclic(),
+        "source_impact": check_source_impact(),
+        "auxiliary_sources": check_auxiliary_sources(),
         "pkg_lazy_import": check_pkg_lazy_import(),
         "entrypoint_cold_start": check_entrypoint_cold_start(),
         "planner_and_cost_model": check_planner_and_cost_model(),

@@ -36,7 +36,18 @@ jobs:
       - name: Install package and pinned CI dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[native,crypto,office,dev]" "ruff==0.17.7" "pydantic>=2.10,<3.0" "pydantic-settings>=2.6,<3.0" "z3-solver==4.13.0.0" "pyyaml>=6.0,<7.0"
+          python -m pip install -e ".[native,crypto,office,dev]" "setuptools>=68" "ruff==0.17.7" "pydantic>=2.10,<3.0" "pydantic-settings>=2.6,<3.0" "z3-solver==4.13.0.0" "pyyaml>=6.0,<7.0"
+
+      - name: Check verification runner and generated architecture map
+        shell: bash
+        run: |
+          python ci_runner.py --self-check | tee "$RUNNER_TEMP/ci-self-check.log"
+          tr -d '\r' < "$RUNNER_TEMP/ci-self-check.log" | grep -Fx 'PASS=True'
+          python scripts/check_maintenance.py
+          python scripts/check_quality.py
+          python scripts/quality.py check-docs
+          python generate_arch_map.py --write
+          git diff --exit-code --ignore-cr-at-eol -- docs/ARCHITECTURE_MAP.md
 
       - name: Cache external tool binaries
         uses: actions/cache@v4
@@ -68,10 +79,10 @@ jobs:
       - name: Run unified zero-drift regression gate
         run: python benchmark_gate.py
 
-      - name: Verify non-editable wheel install and CLI smoke
+      - name: Verify non-editable wheel install, pricing and CLI smoke
+        shell: python
         run: |
-          python -c "
-          import os, subprocess, sys, tempfile, venv
+          import os, subprocess, tempfile, venv
           from pathlib import Path
 
           repo = Path.cwd()
@@ -82,6 +93,10 @@ jobs:
               vpy = bindir / ('python.exe' if os.name == 'nt' else 'python')
               cli = bindir / ('tool-graph.exe' if os.name == 'nt' else 'tool-graph')
               subprocess.run([str(vpy), '-m', 'pip', 'install', '-q', str(repo)], check=True)
+              env = {k: v for k, v in os.environ.items() if not k.startswith('REWB_')}
+              env['REWB_STATE_DIR'] = str(Path(tmp) / 'state')
+              subprocess.run([str(vpy), '-I', str(repo / 'scripts/check_wheel.py'), '--installed'],
+                             cwd=tmp, env=env, check=True)
               for cmd in (
                   ['email-scan', '--self-check', '--compact'],
                   ['ml-scan', '--self-check', '--compact'],
@@ -92,7 +107,39 @@ jobs:
                   ['auto-deep', 'https://xn--pple-43d.com/login', '--compact'],
               ):
                   subprocess.run([str(cli), *cmd], cwd=tmp, check=True)
-          "
 
       - name: Run isolated verification checks
-        run: python ci_runner.py
+        run: python ci_runner.py --evidence .quality/evidence/${{ runner.os }}.ci.json
+
+      - name: Keep machine-readable CI results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-${{ runner.os }}
+          path: .quality/evidence/*.ci.json
+          include-hidden-files: true
+          if-no-files-found: warn
+
+  compatibility:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Check base installation outside the source tree
+        shell: python
+        run: |
+          import os, pathlib, subprocess, sys, tempfile
+          with tempfile.TemporaryDirectory() as tmp:
+              subprocess.run([sys.executable, '-m', 'venv', tmp], check=True)
+              bindir = pathlib.Path(tmp) / ('Scripts' if os.name == 'nt' else 'bin')
+              py = bindir / ('python.exe' if os.name == 'nt' else 'python')
+              subprocess.run([py, '-m', 'pip', 'install', '.'], check=True)
+              subprocess.run([py, '-m', 'pip', 'check'], cwd=tmp, check=True)
+              subprocess.run([py, '-I', '-m', 'entrypoint', 'doctor', '--json'], cwd=tmp, check=True)

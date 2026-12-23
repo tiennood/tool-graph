@@ -68,20 +68,24 @@ class OutDomain:
     callable gets the full input tuple.
     """
 
-    __slots__ = ("template", "allowed")
+    __slots__ = ("template", "allowed", "_tpl_repr", "_hash")
 
     def __init__(self, template: Any, allowed: frozenset[str] | None = None) -> None:
         self.template = template
         self.allowed = allowed
+        self._tpl_repr = repr(template)
+        self._hash = hash((OutDomain, self._tpl_repr))
 
     def __repr__(self) -> str:
         return f"OutDomain({self.template!r}, allowed={sorted(self.allowed) if self.allowed else None})"
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, OutDomain) and repr(other.template) == repr(self.template)
+        if self is other:
+            return True
+        return isinstance(other, OutDomain) and self._tpl_repr == other._tpl_repr
 
     def __hash__(self) -> int:
-        return hash((OutDomain, repr(self.template)))
+        return self._hash
 
     def resolve(self, in_ports: tuple["PortSpec", ...]) -> str:
         if callable(self.template):
@@ -355,6 +359,20 @@ class Domain:
 class PortSpec:
     py: Any
     dom: str = TOP_DOMAIN
+    _hash: int = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "_hash", hash((self.py, self.dom)))
+
+    def __hash__(self) -> int:
+        return self._hash
+
+    def __eq__(self, other: object) -> bool:
+        if self is other:
+            return True
+        if not isinstance(other, PortSpec):
+            return False
+        return self._hash == other._hash and self.dom == other.dom and self.py == other.py
 
     def __str__(self) -> str:
         return f"({type_name(self.py)}, {self.dom})"
@@ -402,7 +420,17 @@ class DomainLattice:
     exts: dict[str, tuple[str, ...]]
     magic: dict[str, tuple[bytes, ...]]
     _subtype_cache: dict[tuple[str, str], bool] = field(default_factory=dict, init=False, repr=False, compare=False)
+    _product_cache: dict[tuple[PortSpec, PortSpec], bool] = field(default_factory=dict, init=False, repr=False, compare=False)
+    _parent_targets: frozenset[str] = field(default_factory=frozenset, init=False, repr=False, compare=False)
     _parent_len: int = field(default=-1, init=False, repr=False, compare=False)
+
+    def _sync_cache(self) -> None:
+        plen = len(self.parent)
+        if plen != self._parent_len:
+            self._subtype_cache.clear()
+            self._product_cache.clear()
+            self._parent_targets = frozenset(self.parent.values())
+            self._parent_len = plen
 
     def is_subtype(self, a: str, b: str) -> bool:
         if a == b:
@@ -412,10 +440,7 @@ class DomainLattice:
         # No special case for a == TOP_DOMAIN: top is simply the element with no
         # parent. Hard-coding "top matches nothing" made it impossible to place
         # a vocabulary root ABOVE top, so every unannotated port fell off the graph.
-        plen = len(self.parent)
-        if plen != self._parent_len:
-            self._subtype_cache.clear()
-            self._parent_len = plen
+        self._sync_cache()
         key = (a, b)
         hit = self._subtype_cache.get(key)
         if hit is not None:
@@ -457,7 +482,11 @@ def known_domain(
     """Read-only check whether `dom` or any `:` ancestor exists in `lattice`."""
     if dom == TOP_DOMAIN:
         return True
-    targets = set(lattice.parent.values()) if known_targets is None else known_targets
+    if known_targets is None:
+        lattice._sync_cache()
+        targets: frozenset[str] | set[str] = lattice._parent_targets
+    else:
+        targets = known_targets
     cur: str | None = dom
     seen: set[str] = set()
     while cur and cur not in seen:
@@ -557,7 +586,16 @@ class AdapterSpec:
 
 
 def product_is_subtype(src: PortSpec, dst: PortSpec, lattice: DomainLattice) -> bool:
-    return is_subtype(src.py, dst.py) and lattice.is_subtype(src.dom, dst.dom)
+    if src is dst:
+        return True
+    lattice._sync_cache()
+    key = (src, dst)
+    hit = lattice._product_cache.get(key)
+    if hit is not None:
+        return hit
+    res = is_subtype(src.py, dst.py) and lattice.is_subtype(src.dom, dst.dom)
+    lattice._product_cache[key] = res
+    return res
 
 
 def _parse_dom(dom: Any) -> tuple[str | None, str]:

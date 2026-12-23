@@ -17,7 +17,6 @@ from setuptools.command.build_py import build_py as _build_py
 
 _HERE = Path(__file__).resolve().parent
 _EXCLUDE_PREFIXES = ("verify_", "bench_", "elite_", "_")
-_EXCLUDE_SUFFIXES = ("_probe.py",)
 _EXCLUDE_NAMES = {
     "setup.py",
     "gen_domains.py",
@@ -35,7 +34,8 @@ py_modules = sorted(
     p.stem
     for p in _HERE.glob("*.py")
     if not p.name.startswith(_EXCLUDE_PREFIXES)
-    and not p.name.endswith(_EXCLUDE_SUFFIXES)
+    # cold_probe has a packaged implementation and is imported by the plugin loader.
+    and (not p.name.endswith("_probe.py") or p.name == "cold_probe.py")
     and p.name not in _EXCLUDE_NAMES
 )
 

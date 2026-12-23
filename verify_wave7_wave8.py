@@ -2,7 +2,7 @@
 
 Locks every Wave 7 & Wave 8 invariant:
   1. All 7 new Wave 7 tools registered & measured in latency_ledger.jsonl;
-     cost_model.audit() reports >= 80 tools, 0 Kendall inversions, only binwalk_extract unpriceable.
+     cost_model.audit() reports >= 80 tools, 0 Kendall inversions, no unexpected unpriceable registered nodes.
   2. compiled_hypergraph_plan (<20ms) matches advanced_planner.hypergraph_plan cost;
      zero-weight IG-Bandit tracks findings_yield, exact information_gain formula,
      select_enrichment refuses p90=None, and _version bumps on update()/load().
@@ -49,6 +49,7 @@ import router
 import smt_deobfuscator
 import tools_re
 from models import ExecutionContext, Finding, FindingsDoc
+from pricing_contract import unexpected_unpriceable
 from typed_graph import REG, PortSpec
 from verdict import VerdictDoc
 
@@ -83,7 +84,7 @@ def case_all_80_measured_zero_inversions() -> dict:
         and not missing_samples
         and audit["tools"] >= 80
         and audit["inversions"] == 0
-        and audit["unpriceable"] == ["binwalk_extract"]
+        and not unexpected_unpriceable(audit["unpriceable"], REG.nodes)
     )
     return {
         "missing_reg": missing_reg,

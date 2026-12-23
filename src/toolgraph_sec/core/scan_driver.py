@@ -520,11 +520,7 @@ def analyze(
             bandit, distiller, compiled_macros = _load_autonomous_state(sdir)
         session_mem = RH.SessionRepairMemory()
 
-    eff_solver = (
-        solver
-        if solver is not None
-        else ("hypergraph" if autonomous else "best_first")
-    )
+    eff_solver = solver if solver is not None else "hypergraph"
 
     if target.suffix.lower() in _PACKAGE_ROUTE_EXTS and not _in_deep_fallback:
         try:

@@ -40,6 +40,7 @@ import planner_runtime as P
 import router
 import tools_re
 from models import ExecutionContext
+from pricing_contract import unexpected_unpriceable
 from typed_graph import REG, Domain, PortSpec
 from verdict import VerdictDoc
 
@@ -79,7 +80,7 @@ def case_all_58_measured_zero_inversions() -> dict:
         and not missing_samples
         and audit["tools"] >= 58
         and audit["inversions"] == 0
-        and audit["unpriceable"] == ["binwalk_extract"]
+        and not unexpected_unpriceable(audit["unpriceable"], REG.nodes)
     )
     return {
         "missing_reg": missing_reg,

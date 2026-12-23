@@ -22,6 +22,7 @@ import os
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 from pathlib import Path
 from typing import Annotated
@@ -32,6 +33,7 @@ sys.path.insert(0, str(HERE))
 
 from pydantic import BaseModel
 
+import cold_probe
 import cost_model
 import entrypoint
 import online_adaptation as OA
@@ -48,14 +50,18 @@ def _sha256_or_none(path: Path) -> str | None:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _sample_pe(tmp_dir: Path) -> Path:
+def _sample_pe() -> Path | None:
     sample_dir = Path(os.environ.get("REWB_SAMPLE_DIR") or HERE.parent)
     for real_pe in (TMP / "rg_samples" / "orig.exe", HERE / "_twins" / "twin_a.exe", *sorted(sample_dir.glob("*.exe"))):
         if real_pe.is_file():
             return real_pe
-    p = tmp_dir / "sample_pe.exe"
-    p.write_bytes(b"MZ" + b"\x00" * 128)
-    return p
+    # A DOS stub alone cannot exercise the real imports pipeline. Python and
+    # pip may supply a Windows launcher, even on a non-Windows build host.
+    launcher = Path(sysconfig.get_path("purelib")) / "pip/_vendor/distlib/t64.exe"
+    for candidate in (Path(sys.executable), launcher):
+        if candidate.is_file() and cold_probe._is_valid_pe(candidate):
+            return candidate
+    return None
 
 
 def _sample_pdf(tmp_dir: Path) -> Path:
@@ -276,7 +282,7 @@ def case_runtime_healing_and_online_adaptation(pe_sample: Path, tmp_dir: Path) -
         "repair_goal_hit": run_res["goal_hit"],
         "mem_fail_counts": dict(mem.fail_counts),
         "mem_ok_counts": dict(mem.ok_counts),
-        "hash_goal_hit": verdict_res["goal_hit"],
+        "verdict_goal_hit": verdict_res["goal_hit"],
         "bandit_updated": bandit_updated,
         "distiller_observed": distiller_observed,
         "pass": ok,
@@ -341,14 +347,14 @@ def main() -> None:
                 shutil.copy2(repo_ledger, iso)
             os.environ["REWB_LATENCY_LEDGER"] = str(iso)
         try:
-            pe_sample = _sample_pe(tmp_dir)
-            pdf_sample = _sample_pdf(tmp_dir)
-            checks = {
-                "router_scaled_mode": case_router_scaled_mode(pe_sample, pdf_sample),
-                "planner_solvers_and_cache_isolation": case_planner_solvers_and_cache_isolation(),
-                "runtime_healing_and_online_adaptation": case_runtime_healing_and_online_adaptation(pe_sample, tmp_dir),
-                "entrypoint_envelope": case_entrypoint_envelope(pe_sample, tmp_dir),
-            }
+            pe_sample = _sample_pe()
+            checks = {"planner_solvers_and_cache_isolation": case_planner_solvers_and_cache_isolation()}
+            if pe_sample is None:
+                checks["pe_cases"] = {"skipped": "no PE fixture for routing, runtime healing or entrypoint"}
+            else:
+                checks["router_scaled_mode"] = case_router_scaled_mode(pe_sample, _sample_pdf(tmp_dir))
+                checks["runtime_healing_and_online_adaptation"] = case_runtime_healing_and_online_adaptation(pe_sample, tmp_dir)
+                checks["entrypoint_envelope"] = case_entrypoint_envelope(pe_sample, tmp_dir)
         finally:
             if orig_env is None:
                 os.environ.pop("REWB_LATENCY_LEDGER", None)
@@ -360,8 +366,8 @@ def main() -> None:
         "pass": sha_before == sha_after,
     }
     print(json.dumps(checks, indent=2, ensure_ascii=False, default=str))
-    ok = all(section["pass"] for section in checks.values())
-    print(f"\nPASS={ok}")
+    ok = all(section["pass"] for section in checks.values() if "skipped" not in section)
+    print("\nSKIP=True" if ok and pe_sample is None else f"\nPASS={ok}")
     sys.exit(0 if ok else 1)
 
 

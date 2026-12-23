@@ -35,6 +35,9 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from .. import __version__
+from ..core._paths import TOOLGRAPH_ROOT
+
 __all__ = [
     "MANIFEST_PATH",
     "SCHEMA_VERSION",
@@ -52,12 +55,11 @@ __all__ = [
 
 SCHEMA_VERSION = "rewb.setup_tools.v1"
 TOOL_NAME = "setup_tools"
-from ..core._paths import TOOLGRAPH_ROOT
 
 MANIFEST_PATH = TOOLGRAPH_ROOT / "tool_manifest.json"
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-_USER_AGENT = "tool-graph-setup-tools/6.3.0"
+_USER_AGENT = f"tool-graph-setup-tools/{__version__}"
 
 
 def default_bin_dir() -> Path:

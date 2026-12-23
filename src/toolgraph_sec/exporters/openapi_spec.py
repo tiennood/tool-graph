@@ -13,8 +13,16 @@ import argparse
 import json
 from typing import Any
 
+if not __package__:  # Running this file directly, without the root shim.
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from toolgraph_sec import __version__
+
 OPENAPI_VERSION = "3.1.0"
-DEFAULT_API_VERSION = "6.2.0"
+DEFAULT_API_VERSION = __version__
 DEFAULT_SERVER_URL = "http://127.0.0.1:8765"
 
 _AUTH_REQUIRED: list[dict[str, list[str]]] = [{"bearerAuth": []}]

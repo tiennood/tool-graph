@@ -5,8 +5,8 @@ Locks every Wave 13 + Wave 14 invariant:
      `audit_firmware_image`, `audit_evtx_log`, `profile_entropy_windows`,
      `audit_pe_overlay`, `audit_binary_toolchain`, `audit_pdf_active_streams`)
      are registered and measured in latency_ledger.jsonl;
-     router._registry_is_consistent() == []; cost_model.audit() reports >= 107
-     tools, 0 Kendall inversions, only binwalk_extract unpriceable.
+     no unexpected router or registered pricing gaps; cost_model.audit() reports
+     >= 107 tools, 0 Kendall inversions.
   2. Real-file & synthetic verification of all 8 new engines + `evtx`/`rtf`/`eml`
      domain detection.
   3. `html_report_generator` (CLI `--format html`, 0 external CDN, XSS-safe),
@@ -42,8 +42,10 @@ import pdf_active_streams
 import pe_overlay_carver
 import router
 import shellcode_sifter
+import tools_re
 import yara_rule_compiler_cache
 from models import FindingsDoc
+from pricing_contract import unexpected_router_issues, unexpected_unpriceable
 from typed_graph import REG
 
 PY = sys.executable
@@ -74,7 +76,7 @@ def case_all_107_measured_zero_inversions() -> dict:
     samples = latency_ledger.load_samples(committed)
     missing_reg = [n for n in WAVE13_14_NODES if n not in REG.nodes]
     missing_samples = [n for n in WAVE13_14_NODES if not samples.get(n)]
-    inconsistencies = router._registry_is_consistent()
+    inconsistencies = unexpected_router_issues(router._registry_is_consistent(), REG.nodes, tools_re)
     audit = cost_model.audit()
     ok = (
         not missing_reg
@@ -82,7 +84,7 @@ def case_all_107_measured_zero_inversions() -> dict:
         and inconsistencies == []
         and audit["tools"] >= 107
         and audit["inversions"] == 0
-        and audit["unpriceable"] == ["binwalk_extract"]
+        and not unexpected_unpriceable(audit["unpriceable"], REG.nodes)
     )
     return {
         "missing_reg": missing_reg,

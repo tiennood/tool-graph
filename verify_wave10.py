@@ -3,8 +3,8 @@
 Locks every Wave 10 invariant:
   1. All 3 Wave 10 tools (`extract_pdf_ocr_text`, `audit_unix_archive`,
      `audit_script_source`) are registered and measured in latency_ledger.jsonl;
-     router._registry_is_consistent() == []; cost_model.audit() reports >= 88
-     tools, 0 Kendall inversions, only binwalk_extract unpriceable.
+     no unexpected router or registered pricing gaps; cost_model.audit() reports
+     >= 88 tools, 0 Kendall inversions.
   2. Real-file & malicious E2E routing + verdicts:
      - Unix archive: real `data/smi.deb` -> `unix_archive` -> `allow`;
        malicious `.tar.xz` with path traversal -> `unix_archive` -> `block`.
@@ -41,6 +41,8 @@ import latency_ledger
 import pdf_ocr_bridge
 import planner_runtime as P
 import router
+import tools_re
+from pricing_contract import unexpected_router_issues, unexpected_unpriceable
 from typed_graph import REG
 
 SAMPLE_DIR = Path(os.environ.get("REWB_SAMPLE_DIR") or HERE.parent)
@@ -62,7 +64,7 @@ def case_all_88_measured_zero_inversions() -> dict:
     samples = latency_ledger.load_samples(committed)
     missing_reg = [n for n in WAVE10_NODES if n not in REG.nodes]
     missing_samples = [n for n in WAVE10_NODES if not samples.get(n)]
-    inconsistencies = router._registry_is_consistent()
+    inconsistencies = unexpected_router_issues(router._registry_is_consistent(), REG.nodes, tools_re)
     audit = cost_model.audit()
     ok = (
         not missing_reg
@@ -70,7 +72,7 @@ def case_all_88_measured_zero_inversions() -> dict:
         and inconsistencies == []
         and audit["tools"] >= 88
         and audit["inversions"] == 0
-        and audit["unpriceable"] == ["binwalk_extract"]
+        and not unexpected_unpriceable(audit["unpriceable"], REG.nodes)
     )
     return {
         "missing_reg": missing_reg,

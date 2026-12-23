@@ -1,4 +1,4 @@
-"""toolgraph_sec -- PEP 562 lazy public API for Tool-Graph v8.0.0."""
+"""toolgraph_sec -- PEP 562 lazy public API for Tool-Graph."""
 
 from __future__ import annotations
 
@@ -47,12 +47,21 @@ _SYMBOL_MAP: dict[str, tuple[str, str]] = {
 
 def __getattr__(name: str) -> Any:
     if name == "__version__":
-        from importlib import metadata
+        from pathlib import Path
 
-        try:
-            value: Any = metadata.version("toolgraph-sec")
-        except metadata.PackageNotFoundError:
-            value = "8.0.0"
+        src = Path(__file__).resolve().parents[1]
+        project = src.parent / "pyproject.toml"
+        if src.name == "src" and project.is_file():
+            import tomllib
+
+            value = tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
+        else:
+            from importlib import metadata
+
+            try:
+                value = metadata.version("toolgraph-sec")
+            except metadata.PackageNotFoundError:
+                value = "unknown"  # build_py output alone has no distribution metadata
         globals()[name] = value
         return value
 

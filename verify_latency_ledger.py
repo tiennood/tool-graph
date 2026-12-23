@@ -1,14 +1,15 @@
 """verify_latency_ledger.py -- regression lock for empirical p90 and p90=None refusal.
 
 Locks every invariant of the measurement-driven latency layer:
-  * latency_ledger.py imports Python standard library only;
+  * latency_ledger.py uses only the stdlib, local ._paths and optional orjson;
   * empirical_p90 uses exact ceil(0.9 * n) order statistic and returns None for n=0;
   * cached and failed samples are excluded from cold p90;
   * with an empty ledger, all 6 previously-guessed tools have p90=None and no price;
   * unmeasured tools are excluded from plan()/_rpg(), refused by the budget gate
     and map_elites.predicted_p90(), and never crash graph_fingerprint() or ACI;
   * plugin_loader rejects manifests missing positive measured cost/p90;
-  * the committed latency_ledger.jsonl contains real cold samples for the 4 runnable tools.
+  * the committed ledger covers the five required tools and every registered tool
+    except binwalk_extract, which may lack a cold sample.
 
     python verify_latency_ledger.py
 """
@@ -19,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import ModuleType
 from typing import Annotated
 
 HERE = Path(__file__).resolve().parent
@@ -31,6 +33,7 @@ import plan_cache
 import planner_runtime as P
 import plugin_loader
 import tools_re
+from pricing_contract import unexpected_router_issues, unexpected_unpriceable
 from typed_graph import REG, ACICostCalibrator, Domain, ExecutionEvidence, PortSpec
 from verdict import decide
 
@@ -43,22 +46,24 @@ SIX_TARGETS = (
     "pypdf_text",
 )
 RUNNABLE_FIVE = ("apktool_decode", "capa_scan", "die_scan", "ghidra_functions", "pypdf_text")
-UNAVAILABLE_ONE = ("binwalk_extract",)
 ALLOWED_LEDGER_NATIVE = frozenset({"orjson"})
 
 
 def case_pure_stdlib() -> dict:
-    tree = ast.parse((HERE / "latency_ledger.py").read_text(encoding="utf-8"))
+    tree = ast.parse((HERE / "src/toolgraph_sec/core/latency_ledger.py").read_text(encoding="utf-8"))
     imported: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 imported.add(alias.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom) and node.level:
+            modules = [node.module] if node.module else [alias.name for alias in node.names]
+            imported.update("." * node.level + module for module in modules)
         elif isinstance(node, ast.ImportFrom) and node.module:
             imported.add(node.module.split(".")[0])
     non_stdlib = sorted(
         m for m in imported
-        if m not in sys.stdlib_module_names and m not in ALLOWED_LEDGER_NATIVE
+        if m != "._paths" and m not in sys.stdlib_module_names and m not in ALLOWED_LEDGER_NATIVE
     )
     return {"imports": sorted(imported), "non_stdlib": non_stdlib, "pass": not non_stdlib}
 
@@ -299,30 +304,48 @@ def case_plugin_loader_rejects_unmeasured() -> dict:
     }
 
 
+def case_registered_pricing_contract() -> dict:
+    missing = ["z", "binwalk_extract", "die_scan", "a", "a"]
+    unexpected = unexpected_unpriceable(missing, {"a", "z", "binwalk_extract"})
+    tools = ModuleType("optional_tools")
+    tools.DIE_EXE = tools.GHIDRA_HEADLESS = None
+    packing = "packing: py type PackingDoc is not produced by any node (py axis)"
+    functions = "functions: py type FunctionsDoc is not produced by any node (py axis)"
+    domain = "packing: domain mismatch"
+    issues = unexpected_router_issues([packing, functions, domain], set(), tools)
+    tools.DIE_EXE = "available"
+    retained = unexpected_router_issues([packing, functions], {"ghidra_functions"}, tools)
+    return {
+        "unexpected_unpriceable": unexpected,
+        "pass": unexpected == ["a", "z"] and issues == [domain] and retained == [packing, functions],
+    }
+
+
 def case_committed_ledger_integrity() -> dict:
     committed = HERE / "latency_ledger.jsonl"
     samples = latency_ledger.load_samples(committed)
     p90s = latency_ledger.load_p90s(committed)
     registered = sorted(name for name, node in REG.nodes.items() if node.kind == "tool")
-    missing_registered = [t for t in registered if len(samples.get(t, [])) < 1 or p90s.get(t, 0.0) <= 0.0]
+    missing_registered = [t for t in registered if not samples.get(t) or p90s.get(t, 0.0) <= 0.0]
+    unexpected = unexpected_unpriceable(missing_registered, registered)
     counts_six = {t: len(samples.get(t, [])) for t in SIX_TARGETS}
     ok = (
         committed.is_file()
         and len(registered) > 10
-        and not missing_registered
+        and not unexpected
         and all(counts_six[t] >= 1 and p90s.get(t, 0.0) > 0.0 for t in RUNNABLE_FIVE)
-        and all(counts_six[t] == 0 and t not in p90s for t in UNAVAILABLE_ONE)
     )
     return {
         "registered_tools": len(registered),
         "total_cold_samples": sum(len(v) for v in samples.values()),
         "missing_registered": missing_registered,
+        "unexpected_unpriceable": unexpected,
         "six_counts": counts_six,
         "pass": ok,
     }
 
 
-def main() -> None:
+def main() -> int:
     checks = {
         "pure_stdlib": case_pure_stdlib(),
         "exact_order_statistic": case_exact_order_statistic(),
@@ -330,12 +353,14 @@ def main() -> None:
         "empty_ledger_refuses_all_tools": case_empty_ledger_refuses_all_tools(),
         "unmeasured_refusal_end_to_end": case_unmeasured_refusal_end_to_end(),
         "plugin_loader_rejects_unmeasured": case_plugin_loader_rejects_unmeasured(),
+        "registered_pricing_contract": case_registered_pricing_contract(),
         "committed_ledger_integrity": case_committed_ledger_integrity(),
     }
     print(json.dumps(checks, indent=2, ensure_ascii=False))
     ok = all(section["pass"] for section in checks.values())
     print(f"\nPASS={ok}")
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

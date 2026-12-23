@@ -51,6 +51,7 @@ import sys
 from pathlib import Path
 from typing import Any, TextIO
 
+from .. import __version__
 from ..core._paths import TOOLGRAPH_ROOT
 
 __all__ = [
@@ -65,7 +66,7 @@ __all__ = [
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "tool-graph"
-SERVER_VERSION = "6.2.0"
+SERVER_VERSION = __version__
 
 ERR_PARSE = -32700
 ERR_INVALID_REQUEST = -32600

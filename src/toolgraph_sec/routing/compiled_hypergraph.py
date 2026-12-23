@@ -190,6 +190,7 @@ class CompiledHypergraph:
         # Bounded LRU of compiled plan results keyed by (goals, seeds, policy_sig,
         # banned, max_depth, price_key, bandit_version).
         self._plan_cache: OrderedDict[tuple[Any, ...], tuple[tuple[Step, ...], float, dict[str, Any]] | None] = OrderedDict()
+        self._proven_unreachable: set[tuple[Any, ...]] = set()
         self._max_plan_cache = 256
 
         self._build_initial_universe()
@@ -361,23 +362,26 @@ class CompiledHypergraph:
 
     def _plan_cache_get(
         self, cache_key: tuple[Any, ...]
-    ) -> tuple[bool, tuple[list[Step], float, dict[str, Any]] | None]:
+    ) -> tuple[bool, tuple[list[Step], float, dict[str, Any]] | None, bool]:
         with self._lock:
             if cache_key not in self._plan_cache:
-                return False, None
+                return False, None, False
             entry = self._plan_cache[cache_key]
             self._plan_cache.move_to_end(cache_key)
+            proven = cache_key in self._proven_unreachable
         if entry is None:
-            return True, None
+            return True, None, proven
         steps_t, total_cost, stats_base = entry
         stats = CompiledSearchStats(stats_base)
         stats["cache_hit"] = True
-        return True, (list(steps_t), total_cost, stats)
+        return True, (list(steps_t), total_cost, stats), False
 
     def _plan_cache_put(
         self,
         cache_key: tuple[Any, ...],
         result: tuple[list[Step], float, dict[str, Any]] | None,
+        *,
+        proven_unreachable: bool = False,
     ) -> None:
         stored: tuple[tuple[Step, ...], float, dict[str, Any]] | None
         if result is None:
@@ -388,8 +392,13 @@ class CompiledHypergraph:
         with self._lock:
             self._plan_cache[cache_key] = stored
             self._plan_cache.move_to_end(cache_key)
+            if stored is None and proven_unreachable:
+                self._proven_unreachable.add(cache_key)
+            else:
+                self._proven_unreachable.discard(cache_key)
             while len(self._plan_cache) > self._max_plan_cache:
-                self._plan_cache.popitem(last=False)
+                evicted, _ = self._plan_cache.popitem(last=False)
+                self._proven_unreachable.discard(evicted)
 
     def default_pricing(self) -> tuple[tuple[float | None, ...], int]:
         """Return cached `(costs, priced_mask)` synced against live `TOOL_P90`/`TOOL_COST`."""
@@ -414,6 +423,7 @@ class CompiledHypergraph:
             self._default_priced_mask = mask
             self._cached_price_key = price_key
             self._plan_cache.clear()
+            self._proven_unreachable.clear()
             return self._default_costs, self._default_priced_mask
 
 
@@ -505,6 +515,7 @@ def compiled_hypergraph_plan(
     cost_fn: CostFn | None = None,
     graph_fp: str | None = None,
     bandit_version: int | None = None,
+    status_out: dict[str, Any] | None = None,
 ) -> tuple[list[Step], float, dict[str, Any]] | None:
     """Bitmask-accelerated And-Or Hypergraph Dijkstra + Backward Steiner DAG planner.
 
@@ -561,8 +572,10 @@ def compiled_hypergraph_plan(
             ch._cached_price_key,
             bandit_version,
         )
-        hit, cached_plan = ch._plan_cache_get(plan_cache_key)
+        hit, cached_plan, cached_unreachable = ch._plan_cache_get(plan_cache_key)
         if hit:
+            if cached_plan is None and cached_unreachable and status_out is not None:
+                status_out["unreachable"] = True
             return cached_plan
     else:
         costs_def, allowed_def = (), 0
@@ -588,8 +601,10 @@ def compiled_hypergraph_plan(
                 allowed_mask &= ~(1 << btid)
 
     if allowed_mask == 0:
+        if status_out is not None:
+            status_out["unreachable"] = True
         if plan_cache_key is not None:
-            ch._plan_cache_put(plan_cache_key, None)
+            ch._plan_cache_put(plan_cache_key, None, proven_unreachable=True)
         return None
 
     # Vertex encoding:
@@ -660,6 +675,8 @@ def compiled_hypergraph_plan(
     settled_by_pid: dict[int, list[int]] = defaultdict(list)
     settled_port_mask = 0
     slot_matches: dict[tuple[int, int], list[int]] = defaultdict(list)
+    policy_rejected_derived = False
+    truncated_multi = False
 
     while heap:
         if len(heap) > max_frontier:
@@ -684,6 +701,8 @@ def compiled_hypergraph_plan(
                 if not (u_umask & (1 << tid)):
                     continue
                 if policy is not None and not policy(tool_names[tid], u_sym):
+                    if u >= 0:
+                        policy_rejected_derived = True
                     continue
                 tcost = costs[tid]
                 if tcost is None:
@@ -715,6 +734,8 @@ def compiled_hypergraph_plan(
                 if not (u_mmask & (1 << tid)):
                     continue
                 if policy is not None and not policy(tool_names[tid], u_sym):
+                    if u >= 0:
+                        policy_rejected_derived = True
                     continue
                 matched_by_tool[tid].append(slot_idx)
 
@@ -742,6 +763,8 @@ def compiled_hypergraph_plan(
                                     cands,
                                     key=lambda v: (dist[v], id_to_port_str[v_pid[v]], v_skey[v]),
                                 )
+                                if len(cands_sorted) > cap:
+                                    truncated_multi = True
                                 per_slot.append(cands_sorted[:cap])
                             else:
                                 by_dom: dict[str, list[int]] = defaultdict(list)
@@ -757,6 +780,8 @@ def compiled_hypergraph_plan(
                                             v_skey[v],
                                         ),
                                     )
+                                    if len(ds) > cap:
+                                        truncated_multi = True
                                     picked.extend(ds[:cap])
                                 per_slot.append(picked)
 
@@ -789,8 +814,11 @@ def compiled_hypergraph_plan(
     for gpid in goal_pids:
         sat_mask = settled_port_mask & subtypes_mask[gpid]
         if sat_mask == 0:
+            proven = not policy_rejected_derived and not truncated_multi
+            if proven and status_out is not None:
+                status_out["unreachable"] = True
             if plan_cache_key is not None:
-                ch._plan_cache_put(plan_cache_key, None)
+                ch._plan_cache_put(plan_cache_key, None, proven_unreachable=proven)
             return None
         satisfying: list[int] = []
         m = sat_mask
@@ -805,19 +833,21 @@ def compiled_hypergraph_plan(
         )
         goal_vids.append(best_v)
 
-    # Backward Steiner DAG extraction (deepest/costliest goals first)
+    # Backward Steiner DAG extraction (deepest/costliest goals first, depth-aware)
     needed: set[int] = set()
     chosen_edge: dict[int, tuple[int, tuple[int, ...], int, float]] = {}
+    node_depth: dict[int, int] = {}
     visiting: set[int] = set()
 
-    def _collect(v: int) -> bool:
-        if v in needed:
-            return True
-        if v in visiting:
-            return False
-        if v < 0:  # seed vertex
+    def _collect(v: int, rem_depth: int) -> bool:
+        if v < 0:  # seed vertex (depth 0)
             needed.add(v)
+            node_depth[v] = 0
             return True
+        if v in needed:
+            return node_depth.get(v, 0) <= rem_depth
+        if rem_depth <= 0 or v in visiting:
+            return False
         candidates = all_edges.get(v)
         if not candidates:
             fallback = best_edge.get(v)
@@ -840,27 +870,33 @@ def compiled_hypergraph_plan(
                 continue
             saved_needed = set(needed)
             saved_edges = dict(chosen_edge)
+            saved_depths = dict(node_depth)
             ok = True
             for parent_v in edge[1]:
-                if not _collect(parent_v):
+                if not _collect(parent_v, rem_depth - 1):
                     ok = False
                     break
             if ok:
-                chosen_edge[v] = edge
-                visiting.remove(v)
-                needed.add(v)
-                return True
+                d = 1 + max((node_depth.get(p, 0) for p in edge[1]), default=0)
+                if d <= rem_depth:
+                    chosen_edge[v] = edge
+                    node_depth[v] = d
+                    visiting.remove(v)
+                    needed.add(v)
+                    return True
             needed.clear()
             needed.update(saved_needed)
             chosen_edge.clear()
             chosen_edge.update(saved_edges)
+            node_depth.clear()
+            node_depth.update(saved_depths)
         visiting.remove(v)
         return False
 
     for gv in sorted(
         goal_vids, key=lambda v: (-dist[v], id_to_port_str[v_pid[v]], v_skey[v])
     ):
-        if not _collect(gv):
+        if not _collect(gv, max_depth):
             return None
 
     derived_needed = [v for v in needed if v >= 0]

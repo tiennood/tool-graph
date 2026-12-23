@@ -91,7 +91,7 @@ def case_negative_cache_hits() -> dict:
     """A goal that cannot be reached must be remembered, not recomputed."""
     sample = FIXTURE
     if not sample.is_file():
-        return {"skipped": f"fixture missing: {sample}"}
+        return {"skipped": "no PE fixture"}
     # An APK manifest cannot come out of a PE: the search must prove that and
     # record the proof, so the second call answers without searching.
     goal = (PortSpec(tools_re.ManifestDoc, "artifact"),)
@@ -170,19 +170,22 @@ def main() -> None:
         "runlog_fields": case_runlog_fields(),
     }
     print(json.dumps(checks, indent=2, ensure_ascii=False, default=str))
+    negative = checks["negative_cache_hits"]
+    skipped = "skipped" in negative
     ok = (
         checks["fingerprint_follows_price"]["changed"]
         and checks["fingerprint_follows_price"]["stable"]
         and checks["runtime_fingerprint_follows_price"].get("changed", True)
         and checks["lattice_not_mutated"]["unchanged"]
         and checks["lattice_not_mutated"]["binds_findings"]
-        and checks["negative_cache_hits"]["negative_cache_worked"]
-        and checks["negative_cache_hits"]["structural_precheck_fast"]
+        and (skipped or (negative["negative_cache_worked"] and negative["structural_precheck_fast"]))
         and checks["env_reaches_planner"]["applied"]
         and checks["runlog_fields"]["legacy_kept"]
         and checks["runlog_fields"]["new_present"]
     )
-    print(f"\nPASS={ok}")
+    print("\nSKIP=True" if ok and skipped else f"\nPASS={ok}")
+    if not ok:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -4,8 +4,8 @@ Locks every Wave 11 invariant:
   1. All 6 Wave 11 `@REG.tool` nodes (`audit_go_rust_binary`, `audit_ole2_compound`,
      `audit_elf_hardening`, `unix_archive_extract_elf`, `carve_embedded_pe`,
      `scan_builtin_yarax`) are registered and measured in latency_ledger.jsonl;
-     router._registry_is_consistent() == []; cost_model.audit() reports >= 94
-     tools, 0 Kendall inversions, only binwalk_extract unpriceable.
+     no unexpected router or registered pricing gaps; cost_model.audit() reports
+     >= 94 tools, 0 Kendall inversions.
   2. Real-file & synthetic verification of all 6 new engines/bridges:
      - `audit_elf_hardening` on real ELF (`small.so`)
      - `audit_go_rust_binary` 0-FP check on real C/C++ PE
@@ -40,9 +40,11 @@ import ole2_msi_auditor
 import planner_runtime as P
 import recursive_bridges
 import router
+import tools_re
 import watch_daemon
 import yara_builtin_rules
 from models import FindingsDoc
+from pricing_contract import unexpected_router_issues, unexpected_unpriceable
 from typed_graph import REG
 
 SAMPLE_DIR = Path(os.environ.get("REWB_SAMPLE_DIR") or HERE.parent)
@@ -76,7 +78,7 @@ def case_all_94_measured_zero_inversions() -> dict:
     samples = latency_ledger.load_samples(committed)
     missing_reg = [n for n in WAVE11_NODES if n not in REG.nodes]
     missing_samples = [n for n in WAVE11_NODES if not samples.get(n)]
-    inconsistencies = router._registry_is_consistent()
+    inconsistencies = unexpected_router_issues(router._registry_is_consistent(), REG.nodes, tools_re)
     audit = cost_model.audit()
     ok = (
         not missing_reg
@@ -84,7 +86,7 @@ def case_all_94_measured_zero_inversions() -> dict:
         and inconsistencies == []
         and audit["tools"] >= 94
         and audit["inversions"] == 0
-        and audit["unpriceable"] == ["binwalk_extract"]
+        and not unexpected_unpriceable(audit["unpriceable"], REG.nodes)
     )
     return {
         "missing_reg": missing_reg,

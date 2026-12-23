@@ -45,12 +45,9 @@ class SuiteVerifyItem(pytest.Item):
         self.script_args = script_args
 
     def runtest(self) -> None:
-        row = run_suite._run_one(
-            self.script_name,
-            self.script_args,
-            cache_entries=None,
-            use_cache=False,
-        )
+        row = run_suite._run_one(self.script_name, self.script_args)
+        if row.get("status") == "SKIP":
+            pytest.skip(row["detail"])
         if row.get("status") != "PASS":
             raise SuiteCheckFailure(row)
 

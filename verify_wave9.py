@@ -4,7 +4,7 @@ Locks every Wave 9 invariant:
   1. All 5 Wave 9 tools (`carve_embedded_streams`, `audit_image_polyglot`,
      `audit_jvm_archive`, `audit_crypto_attribution`, `audit_structured_data`)
      are registered and measured in latency_ledger.jsonl; cost_model.audit()
-     reports >= 85 tools, 0 Kendall inversions, only binwalk_extract unpriceable.
+     reports >= 85 tools, 0 Kendall inversions, no unexpected unpriceable registered nodes.
   2. Real-file E2E routing & verdicts:
      - Image (img0.jpg -> allow; PNG+PE polyglot -> block with image.polyglot.executable)
      - JAR (apktool.jar -> block with jvm.exec.runtime_process)
@@ -36,6 +36,7 @@ import latency_ledger
 import planner_runtime as P
 import router
 import warm_daemon
+from pricing_contract import unexpected_unpriceable
 from typed_graph import REG
 
 SAMPLE_DIR = Path(os.environ.get("REWB_SAMPLE_DIR") or HERE.parent)
@@ -69,7 +70,7 @@ def case_all_85_measured_zero_inversions() -> dict:
         and not missing_samples
         and audit["tools"] >= 85
         and audit["inversions"] == 0
-        and audit["unpriceable"] == ["binwalk_extract"]
+        and not unexpected_unpriceable(audit["unpriceable"], REG.nodes)
     )
     return {
         "missing_reg": missing_reg,

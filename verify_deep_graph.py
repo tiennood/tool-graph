@@ -37,6 +37,7 @@ import entrypoint
 import latency_ledger
 import planner_runtime as P
 from models import FindingsDoc, InfoDoc
+from pricing_contract import unexpected_unpriceable
 from typed_graph import REG, PortSpec
 
 SAMPLE_DIR = Path(os.environ.get("REWB_SAMPLE_DIR") or HERE.parent)
@@ -104,7 +105,7 @@ def case_all_51_measured_zero_inversions() -> dict:
         and adapter_kinds_ok
         and audit["tools"] >= 51
         and audit["inversions"] == 0
-        and audit["unpriceable"] == ["binwalk_extract"]
+        and not unexpected_unpriceable(audit["unpriceable"], REG.nodes)
     )
     return {
         "missing_reg": missing_reg,

@@ -20,6 +20,7 @@ venv/
 
 # Runtime state, daemon tokens, caches & logs
 .rewb_state/
+/.quality/
 .rewb_suite_cache.json
 .testmondata
 daemon.json

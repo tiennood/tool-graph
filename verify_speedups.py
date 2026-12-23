@@ -11,7 +11,7 @@ Locks every Phase 6 invariant on REAL local files (REWB_SAMPLE_DIR or parent dir
      (`fast_pe_mmap.py`, `fast_elf_macho_mmap.py`, `fast_strings_mmap.py`,
      `native_accelerators.py`):
      - All 14 new nodes registered & measured (`cost_model.audit()` >= 73 tools,
-       0 Kendall inversions, only `binwalk_extract` unpriceable);
+       0 Kendall inversions, no unexpected unpriceable registered nodes);
      - `magika_classify`, `pypdfium2_text`, `ftguess_type` bound to `inproc_tools`;
      - Sub-10ms native/mmap execution verified on real PE/ELF/PDF files.
   3. Content-Addressed Result Store (`content_cas.py`):
@@ -53,6 +53,7 @@ import planner_runtime as P
 import warm_daemon
 import wave_executor
 from models import ImportsDoc
+from pricing_contract import unexpected_unpriceable
 from typed_graph import REG, PortSpec
 
 SAMPLE_DIR = Path(os.environ.get("REWB_SAMPLE_DIR") or HERE.parent)
@@ -186,7 +187,7 @@ def case_inproc_and_native_accelerators() -> dict:
         and inproc_bound
         and audit["tools"] >= 73
         and audit["inversions"] == 0
-        and audit["unpriceable"] == ["binwalk_extract"]
+        and not unexpected_unpriceable(audit["unpriceable"], REG.nodes)
         and pe_ok
         and elf_ok
         and pdf_ok

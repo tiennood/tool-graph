@@ -6,8 +6,7 @@ Two failures this exists to prevent:
     success in a wall of output;
   * a test that exits non-zero but still prints PASS.
 
-So: require exit code 0 AND exactly "PASS=True". Anything else is a failure and
-is shown with its output tail.
+Require exit code 0 and one PASS marker. Report SKIP separately, never as PASS.
 
     python run_suite.py [--workers N] [--no-cache|--all] [--only SUBSTR] [--clear-cache] [--full]
 """
@@ -25,10 +24,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from ci_runner import CI_CHECKS, classify_result
+
 HERE = Path(__file__).resolve().parent
 PY = sys.executable
 TMP = Path(tempfile.gettempdir())
-CACHE_SCHEMA = "rewb.suite_cache.v1"
+CACHE_SCHEMA = "rewb.suite_cache.v2"
 CACHE_PATH = TMP / "rewb_suite_cache.json"
 _PY_REF_RE = re.compile(r"[A-Za-z0-9_./\\-]+\.py")
 _SKIP_DIRS = frozenset({
@@ -36,6 +37,10 @@ _SKIP_DIRS = frozenset({
     "node_modules", "_twins", "build", "dist", ".ruff_cache", ".mypy_cache",
 })
 _EXTRA_DYNAMIC_DEPS: dict[str, tuple[str, ...]] = {
+    # These checks invoke the local runner by substring, not by filename.
+    "verify_wave57.py": ("verify_cache_ttl.py",),
+    "verify_wave58.py": ("verify_cache_ttl.py",),
+    "verify_wave61.py": ("verify_cache_ttl.py", "suite_xdist_plugin.py"),
     "plugin_loader.py": ("inproc_tools.py",),
     "workspace_sept_deep_scanner.py": (
         "magika_content_verifier.py",
@@ -47,17 +52,30 @@ _EXTRA_DYNAMIC_DEPS: dict[str, tuple[str, ...]] = {
     "content_cas.py": ("models.py", "domain_types.py"),
     "online_adaptation.py": ("models.py", "domain_types.py"),
 }
+# Keep the runtime inputs in sync with setup.runtime_assets().
 _SHARED_CONFIG_FILES: tuple[str, ...] = (
+    "ci_runner.py",
     "rewb_config.toml",
     "pyproject.toml",
     "latency_ledger.jsonl",
+    "tool_manifest.json",
+    "rules/declarative_formats.toml",
 )
 _SHARED_CONFIG_GLOBS: tuple[tuple[str, str], ...] = (
     ("plugins", "*.toml"),
     ("rules/yara", "*.yar"),
+    ("integrations", "*"),
 )
 _file_ast_cache: dict[str, dict] = {}
 _file_hash_cache: dict[Path, str] = {}
+# These checks discover samples outside the checkout that aren't in argv.
+# Always rerun rather than guessing which file (including fallbacks) they used.
+_DISCOVERS_SAMPLES = frozenset({
+    "verify_p0_fixes.py", "verify_integration_r2_r5.py", "verify_m5_regressions.py",
+    "verify_autonomous_onboarding.py", "verify_deep_graph.py", "verify_tier45_hypergraph.py",
+    "verify_speedups.py", "verify_wave7_wave8.py", "verify_wave13_14.py", "verify_wave15_16.py",
+    *(f"verify_wave{i}.py" for i in (*range(9, 13), *range(17, 22))),
+})
 SAMPLES = TMP / "rg_samples"
 if not SAMPLES.is_dir() and (TMP / "rgtest").is_dir():
     shutil.copytree(TMP / "rgtest", SAMPLES, dirs_exist_ok=True)
@@ -78,7 +96,7 @@ SUITE = [
     ("verify_clean_samples.py", [str(APK_SAMPLE),
                                  str(APK_DIR / "config.mdpi.apk"),
                                  str(APK_DIR / "small.so")]),
-    ("verify_determinism.py", [str(APK_SAMPLE)]),
+    ("verify_determinism.py", [str(APK_SAMPLE)] if APK_SAMPLE.is_file() else []),
     ("verify_ghidra_vertical.py", [str(APK_DIR / "small.so")]),
     ("verify_entrypoint.py", [str(SAMPLES / "orig.exe"), str(APK_SAMPLE),
                               str(PDF_SAMPLE)]),
@@ -271,9 +289,10 @@ SUITE = [
 # Slow, data-dependent, or environment-dependent checks. Not part of the commit
 # gate: they answer "is the graph still healthy", not "does the code still work".
 FULL_SUITE = [
-    # 17s: one planner call per (seed domain x target). Its whole point is to
+    # One planner call per (seed domain x target). Its whole point is to
     # re-derive expectations from REG, so it belongs with the slow checks.
     ("verify_graph_oracle.py", []),
+    ("verify_multiseed.py", [str(SAMPLES / "orig.exe")] if (SAMPLES / "orig.exe").is_file() else []),
     ("bench_limits.py", [str(SAMPLES / "orig.exe"), str(APK_SAMPLE),
                          str(APK_DIR / "small.so")]),
     ("bench_tools.py", [str(SAMPLES / "packed.exe"), str(SAMPLES / "orig.exe"),
@@ -314,6 +333,12 @@ def _extract_ast_refs(raw: bytes, filename: str) -> dict:
     except SyntaxError:
         return {"imports": [], "from_imports": [], "py_refs": []}
 
+    # A package's PEP 562 exports are lazy, not imports of every child module.
+    lazy_calls = {
+        call for stmt in tree.body if isinstance(stmt, ast.FunctionDef) and stmt.name == "__getattr__"
+        for call in ast.walk(stmt) if isinstance(call, ast.Call)
+    }
+    lazy_imports: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -327,13 +352,13 @@ def _extract_ast_refs(raw: bytes, filename: str) -> dict:
             if fn_name in {"import_module", "__import__"} and node.args:
                 arg0 = node.args[0]
                 if isinstance(arg0, ast.Constant) and isinstance(arg0.value, str):
-                    imports.add(arg0.value)
-        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and ".py" in node.value:
-            for match in _PY_REF_RE.findall(node.value):
-                py_refs.add(match.replace("\\", "/").lstrip("./"))
+                    (lazy_imports if node in lazy_calls else imports).add(arg0.value)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and _PY_REF_RE.fullmatch(node.value):
+            py_refs.add(node.value.replace("\\", "/").lstrip("./"))
 
     return {
         "imports": sorted(imports),
+        "lazy_imports": sorted(lazy_imports),
         "from_imports": from_imports,
         "py_refs": sorted(py_refs),
     }
@@ -347,6 +372,8 @@ def _resolve_mod_rel(mod_name: str, base_rel: str, local_py: set[str]) -> str | 
         return None
     rel_stem = "/".join(parts)
     prefix = f"{base_rel}/" if base_rel else ""
+    if not base_rel and parts[0] == "toolgraph_sec":
+        prefix = "src/"
     for cand in (f"{prefix}{rel_stem}.py", f"{prefix}{rel_stem}/__init__.py"):
         if cand in local_py:
             return cand
@@ -365,14 +392,9 @@ def _read_file_hash(abs_path: Path, run_hashes: dict[Path, str] | None) -> tuple
     return digest, raw
 
 
-def _direct_deps_rel(
-    rel_path: str,
-    root_res: Path,
-    local_py: set[str],
-    run_hashes: dict[Path, str] | None,
-    ast_dirty: list[bool] | None = None,
-) -> tuple[str, list[str]]:
-    abs_path = root_res / rel_path
+def _cached_refs(
+    abs_path: Path, run_hashes: dict[Path, str] | None, ast_dirty: list[bool] | None,
+) -> tuple[str, dict]:
     digest, raw = _read_file_hash(abs_path, run_hashes)
     refs = _file_ast_cache.get(digest)
     if refs is None:
@@ -382,12 +404,26 @@ def _direct_deps_rel(
         _file_ast_cache[digest] = refs
         if ast_dirty is not None:
             ast_dirty[0] = True
+    return digest, refs
+
+
+def _direct_deps_rel(
+    rel_path: str,
+    root_res: Path,
+    local_py: set[str],
+    run_hashes: dict[Path, str] | None,
+    ast_dirty: list[bool] | None = None,
+) -> tuple[str, list[str]]:
+    digest, refs = _cached_refs(root_res / rel_path, run_hashes, ast_dirty)
 
     parent_rel = rel_path.rsplit("/", 1)[0] if "/" in rel_path else ""
     parent_parts = parent_rel.split("/") if parent_rel else []
     deps: set[str] = set()
 
-    for mod in refs.get("imports", ()):
+    imports = list(refs.get("imports", ()))
+    if not rel_path.endswith("/__init__.py"):
+        imports.extend(refs.get("lazy_imports", ()))
+    for mod in imports:
         hit = _resolve_mod_rel(mod, "", local_py)
         if hit:
             deps.add(hit)
@@ -410,7 +446,19 @@ def _direct_deps_rel(
             if hit:
                 deps.add(hit)
 
-    for ref in refs.get("py_refs", ()):
+    # Explicit package imports may use its lazy API. Implicit parents below
+    # still contribute their source and ordinary imports, not all exports.
+    for dep in tuple(deps):
+        if dep.endswith("/__init__.py"):
+            _, package = _cached_refs(root_res / dep, run_hashes, ast_dirty)
+            for mod in package.get("lazy_imports", ()):
+                hit = _resolve_mod_rel(mod, "", local_py)
+                if hit:
+                    deps.add(hit)
+
+    # These files list scripts as registry entries or exclusions, not inputs.
+    registry = rel_path in {"ci_runner.py", "run_suite.py", "setup.py", "src/toolgraph_sec/tools/plugin_loader.py"}
+    for ref in () if registry else refs.get("py_refs", ()):
         if ref in local_py:
             deps.add(ref)
         elif parent_rel:
@@ -422,6 +470,13 @@ def _direct_deps_rel(
         if extra in local_py:
             deps.add(extra)
 
+    # Importing a package module also executes its parent initializers.
+    for dep in tuple(deps):
+        if dep.startswith("src/toolgraph_sec/"):
+            for parent in Path(dep).parents:
+                init = (parent / "__init__.py").as_posix()
+                if init in local_py:
+                    deps.add(init)
     deps.discard(rel_path)
     return digest, sorted(deps)
 
@@ -522,6 +577,7 @@ def compute_check_hash(
     _runner_digest: str | None = None,
     _shared_digest: str | None = None,
     _ast_dirty: list[bool] | None = None,
+    _fixture_hashes: dict[Path, bytes] | None = None,
 ) -> str:
     """Compute SHA-256 over check script, transitive local .py closure, shared config/env, args, runner AST logic, and Python version."""
     h = hashlib.sha256()
@@ -537,8 +593,21 @@ def compute_check_hash(
     shared_digest = _shared_digest if _shared_digest is not None else compute_shared_inputs_hash(root_res)
     h.update(f"shared:{shared_digest}\0".encode())
     h.update(f"check:{name}\0".encode())
+    if name == "verify_wave67.py":
+        # The self-check needs every registered file to exist, not its contents.
+        for script in CI_CHECKS:
+            if not (root_res / script).is_file():
+                h.update(f"missing:{script}\0".encode())
     for arg in args:
         h.update(f"arg:{arg}\0".encode())
+        fixture = root_res / arg
+        if fixture.is_file():
+            if _fixture_hashes is None:
+                _fixture_hashes = {}
+            if fixture not in _fixture_hashes:
+                with fixture.open("rb") as stream:
+                    _fixture_hashes[fixture] = hashlib.file_digest(stream, "sha256").digest()
+            h.update(_fixture_hashes[fixture])
     target = root_res / name
     if not os.path.isfile(target):
         h.update(b"MISSING\0")
@@ -607,26 +676,11 @@ def _run_one(
     args: list[str],
     env: dict[str, str] | None = None,
     *,
-    cache_entries: dict[str, dict] | None = None,
-    use_cache: bool = True,
     precomputed_hash: str | None = None,
 ) -> dict:
     target = HERE / name
     if not target.exists():
         return {"check": name, "status": "MISSING", "detail": "", "cached": False}
-
-    digest = precomputed_hash if precomputed_hash is not None else compute_check_hash(name, args, root=HERE)
-    if use_cache and cache_entries is not None:
-        entry = cache_entries.get(name)
-        if isinstance(entry, dict) and entry.get("hash") == digest:
-            return {
-                "check": name,
-                "status": "PASS",
-                "exit": 0,
-                "detail": "[CACHED]",
-                "cached": True,
-                "hash": digest,
-            }
 
     check_env = dict(env or os.environ)
     sub_tmp: tempfile.TemporaryDirectory[str] | None = None
@@ -668,16 +722,16 @@ def _run_one(
     run_elapsed_s = round(time.perf_counter() - t_run, 4)
     stdout = run.stdout or ""
     tail = [line for line in stdout.strip().splitlines() if line.strip()][-1:] or [""]
-    ok = run.returncode == 0 and "PASS=True" in stdout
+    status = classify_result(run.returncode, stdout)
     if name == "typed_graph.py":  # self-check prints "ok", not PASS=
-        ok = run.returncode == 0 and "ok " in stdout
+        status = "PASS" if run.returncode == 0 and "ok " in stdout else "FAIL"
     return {
         "check": name,
-        "status": "PASS" if ok else "FAIL",
+        "status": status,
         "exit": run.returncode,
         "detail": tail[0][:110] if tail else "(no output)",
         "cached": False,
-        "hash": digest,
+        "hash": precomputed_hash,
         "elapsed_s": run_elapsed_s,
     }
 
@@ -702,14 +756,15 @@ def _report(rows: list[dict], *, elapsed_s: float | None = None) -> int:
     width = max(len(row["check"]) for row in rows)
     for row in rows:
         print(f"{row['check']:<{width}}  {row['status']:<5} exit={row.get('exit')}  {row['detail']}")
-    failed = [row for row in rows if row["status"] != "PASS"]
+    failed = [row for row in rows if row["status"] not in ("PASS", "SKIP")]
+    skipped = sum(row["status"] == "SKIP" for row in rows)
     cached_n = sum(1 for row in rows if row.get("cached"))
     ran_n = len(rows) - cached_n
     extra = f" ({cached_n} cached, {ran_n} ran"
     if elapsed_s is not None:
         extra += f", {elapsed_s:.2f}s"
     extra += ")"
-    print(f"\n{len(rows) - len(failed)}/{len(rows)} passed{extra}")
+    print(f"\n{len(rows) - len(failed) - skipped}/{len(rows)} passed, {skipped} skipped{extra}")
     if failed:
         print(json.dumps(failed, indent=2, ensure_ascii=False))
     return 1 if failed else 0
@@ -770,8 +825,9 @@ def main(argv: list[str]) -> int:
     runner_digest = compute_runner_logic_hash(Path(__file__).resolve())
     shared_digest = compute_shared_inputs_hash(HERE)
     ast_dirty = [False]
+    fixture_hashes: dict[Path, bytes] = {}
     digests = [
-        compute_check_hash(
+        "" if n in _DISCOVERS_SAMPLES else compute_check_hash(
             n,
             a,
             root=HERE,
@@ -780,6 +836,7 @@ def main(argv: list[str]) -> int:
             _runner_digest=runner_digest,
             _shared_digest=shared_digest,
             _ast_dirty=ast_dirty,
+            _fixture_hashes=fixture_hashes,
         )
         for n, a in selected
     ]
@@ -788,7 +845,7 @@ def main(argv: list[str]) -> int:
     rows: list[dict | None] = [None] * len(selected)
     to_run: list[tuple[int, str, list[str], str]] = []
     for idx, ((name, args), digest) in enumerate(zip(selected, digests, strict=True)):
-        entry = cache_entries.get(name) if use_cache else None
+        entry = cache_entries.get(name) if use_cache and digest else None
         if isinstance(entry, dict) and entry.get("hash") == digest and os.path.isfile(HERE / name):
             rows[idx] = {
                 "check": name,
@@ -814,8 +871,6 @@ def main(argv: list[str]) -> int:
                         item[1],
                         item[2],
                         env=base_env,
-                        cache_entries=cache_entries,
-                        use_cache=use_cache,
                         precomputed_hash=item[3],
                     ),
                     scheduled,
@@ -835,7 +890,7 @@ def main(argv: list[str]) -> int:
                 "elapsed_s": round(float(row.get("elapsed_s", 0.0)), 4),
             }
             cache_dirty = True
-        elif row["status"] != "PASS" and name in cache_entries:
+        elif (not digest or row["status"] != "PASS") and name in cache_entries:
             del cache_entries[name]
             cache_dirty = True
     if cache_dirty:
@@ -853,10 +908,7 @@ def main(argv: list[str]) -> int:
         _report(final_rows, elapsed_s=elapsed_s)
         print("\n--- full (benchmarks) ---")
         t1 = time.perf_counter()
-        bench_rows = [
-            _run_one(name, args, env=base_env, cache_entries=None, use_cache=False)
-            for name, args in FULL_SUITE
-        ]
+        bench_rows = [_run_one(name, args, env=base_env) for name, args in FULL_SUITE]
         final_rows += bench_rows
         return _report(final_rows, elapsed_s=elapsed_s + (time.perf_counter() - t1))
     return _report(final_rows, elapsed_s=elapsed_s)

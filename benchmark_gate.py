@@ -1,7 +1,6 @@
 """benchmark_gate.py -- Unified Zero-Drift CI/PR Regression Gate.
 
-Breakthrough I: single-command reproducible quality, correctness, security, and
-performance gate combining:
+Eight source checkout gates (not runnable from an installed wheel):
   1. Static lint hygiene: `ruff check . --no-cache` (0 errors)
   2. Empirical cost monotonicity: `cost_model.audit()` (0 Kendall inversions)
   3. Z3 SMT formal proofs: `convergence_formal_verifier.verify_all_theorems()`
@@ -9,6 +8,7 @@ performance gate combining:
   5. Sub-ms hot-path sanity check (`compiled_hypergraph` + `fast_serializer`)
   6. Fusion rule parity (`convergent_apk_fusion.py` vs real prod analyzers)
   7. Schema Mapping Manifesto contract (`verify_schema_contract.run_schema_contract_checks()`)
+  8. Architecture boundaries: syntax, circular imports, orphans and verification registry
 
 Zero hand-tuned weights, zero hardcoded TOOL_P90 floats, zero PII.
 
@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -29,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 __all__ = [
+    "check_arch_boundary_gate",
     "check_cost_gate",
     "check_formal_gate",
     "check_fusion_parity_gate",
@@ -41,6 +43,8 @@ __all__ = [
 ]
 
 HERE = Path(__file__).resolve().parent
+_CHECKOUT_ERROR = "bench-gate requires a source checkout. Run python benchmark_gate.py there with the CI dependencies."
+_INSTALL_DIRS = ("site-packages", "dist-packages")
 _WIN_USER_PATH_RE = re.compile(r"[A-Za-z]:\\Users\\[^\\\"\s'<>|]+\\")
 _SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("aws_access_key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
@@ -49,6 +53,16 @@ _SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 _EXCLUDED_DIRS = frozenset({".git", "vendor", ".rewb_state", "__pycache__", ".hypothesis", "_twins", "data", "build", "dist"})
 _TEXT_EXTS = frozenset({".py", ".toml", ".md", ".yml", ".yaml", ".json", ".jsonl", ".txt"})
+
+
+def _in_install_dir(path: Path) -> bool:
+    return any(part.casefold() in _INSTALL_DIRS for part in path.parts)
+
+
+def _is_checkout(root: Path) -> bool:
+    return not _in_install_dir(root) and all(
+        (root / name).is_file() for name in ("pyproject.toml", "ci_runner.py", "src/toolgraph_sec/__init__.py")
+    )
 
 
 def _list_repo_files(repo_root: Path) -> list[Path]:
@@ -65,24 +79,24 @@ def _list_repo_files(repo_root: Path) -> list[Path]:
                 check=False,
             )
             if proc.returncode == 0 and proc.stdout.strip():
-                return [repo_root / line.strip() for line in proc.stdout.splitlines() if line.strip()]
-        except OSError:
+                return [repo_root / line.strip() for line in proc.stdout.splitlines() if line.strip() and not _in_install_dir(Path(line.strip()))]
+        except (OSError, subprocess.TimeoutExpired):
             pass
     files: list[Path] = []
-    for p in repo_root.rglob("*"):
-        if not p.is_file():
-            continue
-        if any(part in _EXCLUDED_DIRS for part in p.relative_to(repo_root).parts):
-            continue
-        files.append(p)
+    for directory, dirs, names in os.walk(repo_root):
+        dirs[:] = [d for d in dirs if d not in _EXCLUDED_DIRS and d.casefold() not in _INSTALL_DIRS]
+        files.extend(Path(directory) / name for name in names if name not in _EXCLUDED_DIRS)
     return sorted(files)
 
 
 def check_ruff_gate(repo_root: Path) -> dict[str, Any]:
     """Run `ruff check . --no-cache` and require 0 errors."""
     started = time.perf_counter()
+    if _in_install_dir(repo_root.resolve()):
+        return {"passed": False, "error": _CHECKOUT_ERROR}
     ruff_exe = shutil.which("ruff")
-    cmd = [ruff_exe, "check", ".", "--no-cache"] if ruff_exe else [sys.executable, "-m", "ruff", "check", ".", "--no-cache"]
+    cmd = [ruff_exe] if ruff_exe else [sys.executable, "-m", "ruff"]
+    cmd.extend(["check", ".", "--no-cache", "--extend-exclude", ",".join(_INSTALL_DIRS)])
     try:
         proc = subprocess.run(
             cmd,
@@ -93,17 +107,17 @@ def check_ruff_gate(repo_root: Path) -> dict[str, Any]:
             timeout=60,
             check=False,
         )
-    except OSError as exc:
+    except (OSError, subprocess.TimeoutExpired) as exc:
         return {
             "passed": False,
-            "error": str(exc),
+            "error": f"Could not run Ruff ({type(exc).__name__}). Check CI dependencies.",
             "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
         }
     out = (proc.stdout or "").strip()
     return {
         "passed": proc.returncode == 0,
         "returncode": proc.returncode,
-        "summary": out.splitlines()[-1] if out else "",
+        "summary": out.splitlines()[-1] if out else "Ruff failed; check CI dependencies." if proc.returncode else "",
         "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
     }
 
@@ -112,21 +126,21 @@ def check_cost_gate() -> dict[str, Any]:
     """Verify empirical cost model has 0 Kendall inversions and no unexpected unpriceable tools."""
     started = time.perf_counter()
     import cost_model  # noqa: PLC0415
-    import planner_runtime as _P  # noqa: F401, PLC0415
+    import planner_runtime as _P  # noqa: PLC0415
+    from pricing_contract import unexpected_unpriceable  # noqa: PLC0415
 
     report = cost_model.audit()
     inversions = int(report.get("inversions", 0))
     tools = int(report.get("tools", 0))
     unpriceable = list(report.get("unpriceable") or [])
-    registered = set(_P.REG.nodes)
-    unexpected_unpriceable = [t for t in unpriceable if t in registered and t != "binwalk_extract"]
-    passed = tools > 0 and inversions == 0 and not unexpected_unpriceable
+    unexpected = unexpected_unpriceable(unpriceable, _P.REG.nodes)
+    passed = tools > 0 and inversions == 0 and not unexpected
     return {
         "passed": passed,
         "tools_compared": tools,
         "inversions": inversions,
         "unpriceable": unpriceable,
-        "unexpected_unpriceable": unexpected_unpriceable,
+        "unexpected_unpriceable": unexpected,
         "elapsed_ms": round((time.perf_counter() - started) * 1000.0, 2),
     }
 
@@ -181,6 +195,8 @@ def _find_hardcoded_tool_p90(path: Path, text: str) -> list[int]:
 def check_pii_hygiene_gate(repo_root: Path) -> dict[str, Any]:
     """Scan tracked repo files for `*test*` names, hardcoded user paths, secrets, and numeric TOOL_P90."""
     started = time.perf_counter()
+    if _in_install_dir(repo_root.resolve()):
+        return {"passed": False, "error": _CHECKOUT_ERROR, "files_scanned": 0}
     files = _list_repo_files(repo_root)
     test_filenames: list[str] = []
     hardcoded_user_paths: list[str] = []
@@ -302,6 +318,8 @@ def check_fusion_parity_gate(repo_dir: str | Path | None = None) -> dict[str, An
     """Gate 6: every rule/prefix predicate in convergent_apk_fusion.py is emitted by a real prod analyzer."""
     started = time.perf_counter()
     root = Path(repo_dir).resolve() if repo_dir is not None else HERE
+    if _in_install_dir(root):
+        return {"passed": False, "error": _CHECKOUT_ERROR}
     caf_path = root / "convergent_apk_fusion.py"
     pkg_caf = root / "src" / "toolgraph_sec" / "fusion" / "convergent_apk_fusion.py"
     if pkg_caf.is_file():
@@ -374,6 +392,8 @@ def check_schema_contract_gate() -> dict[str, Any]:
 def check_arch_boundary_gate(root: Path) -> dict[str, Any]:
     """Gate 8: enforce 0 AST syntax/BOM issues, 0 circular import SCCs, 0 orphans, and 0 unaccounted verify_*.py scripts."""
     started = time.perf_counter()
+    if _in_install_dir(root.resolve()):
+        return {"passed": False, "error": _CHECKOUT_ERROR}
     import generate_arch_map as gam  # noqa: PLC0415
 
     scan = gam.scan_repo(root)
@@ -400,6 +420,18 @@ def check_arch_boundary_gate(root: Path) -> dict[str, Any]:
     }
 
 
+GATES = {
+    "ruff": lambda root: check_ruff_gate(root),
+    "cost_model": lambda root: check_cost_gate(),
+    "formal_z3": lambda root: check_formal_gate(),
+    "pii_hygiene": lambda root: check_pii_hygiene_gate(root),
+    "hotpath": lambda root: check_hotpath_gate(),
+    "fusion_parity": lambda root: check_fusion_parity_gate(root),
+    "schema_contract": lambda root: check_schema_contract_gate(),
+    "arch_boundary": lambda root: check_arch_boundary_gate(root),
+}
+
+
 def run_regression_gate(
     *,
     check_ruff: bool = True,
@@ -412,28 +444,13 @@ def run_regression_gate(
     check_arch_boundary: bool = True,
     repo_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Execute all enabled CI/PR regression gates and return a machine-verifiable report."""
+    """Run enabled gates from a source checkout; never use an installation as a repository."""
     started = time.perf_counter()
     root = Path(repo_dir).resolve() if repo_dir is not None else HERE
-    gates: dict[str, dict[str, Any]] = {}
-
-    if check_ruff:
-        gates["ruff"] = check_ruff_gate(root)
-    if check_cost:
-        gates["cost_model"] = check_cost_gate()
-    if check_formal:
-        gates["formal_z3"] = check_formal_gate()
-    if check_pii:
-        gates["pii_hygiene"] = check_pii_hygiene_gate(root)
-    if check_hotpath:
-        gates["hotpath"] = check_hotpath_gate()
-    if check_fusion_parity:
-        gates["fusion_parity"] = check_fusion_parity_gate(root)
-    if check_schema_contract:
-        gates["schema_contract"] = check_schema_contract_gate()
-    if check_arch_boundary:
-        gates["arch_boundary"] = check_arch_boundary_gate(root)
-
+    if not _is_checkout(HERE) or not _is_checkout(root):
+        return {"schema_version": "rewb.bench_gate.v1", "all_gates_passed": False, "gates": {}, "error": _CHECKOUT_ERROR}
+    enabled = (check_ruff, check_cost, check_formal, check_pii, check_hotpath, check_fusion_parity, check_schema_contract, check_arch_boundary)
+    gates = {name: fn(root) for (name, fn), use in zip(GATES.items(), enabled, strict=True) if use}
     all_passed = bool(gates) and all(g.get("passed") is True for g in gates.values())
     return {
         "schema_version": "rewb.bench_gate.v1",
@@ -445,7 +462,7 @@ def run_regression_gate(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Unified zero-drift CI/PR regression gate.")
+    parser = argparse.ArgumentParser(description="Run eight CI/PR regression gates from a source checkout only.")
     parser.add_argument("--skip-ruff", action="store_true")
     parser.add_argument("--skip-formal", action="store_true")
     parser.add_argument("--skip-cost", action="store_true")
@@ -453,19 +470,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-hotpath", action="store_true")
     parser.add_argument("--skip-fusion-parity", action="store_true")
     parser.add_argument("--skip-schema-contract", action="store_true")
-    parser.add_argument("--repo-dir", default=None)
+    parser.add_argument("--repo-dir", help="Source checkout to check; cannot enable an installed wheel.")
     args = parser.parse_args(argv)
 
-    report = run_regression_gate(
-        check_ruff=not args.skip_ruff,
-        check_formal=not args.skip_formal,
-        check_cost=not args.skip_cost,
-        check_pii=not args.skip_pii,
-        check_hotpath=not args.skip_hotpath,
-        check_fusion_parity=not args.skip_fusion_parity,
-        check_schema_contract=not args.skip_schema_contract,
-        repo_dir=args.repo_dir,
-    )
+    try:
+        report = run_regression_gate(
+            check_ruff=not args.skip_ruff,
+            check_formal=not args.skip_formal,
+            check_cost=not args.skip_cost,
+            check_pii=not args.skip_pii,
+            check_hotpath=not args.skip_hotpath,
+            check_fusion_parity=not args.skip_fusion_parity,
+            check_schema_contract=not args.skip_schema_contract,
+            repo_dir=args.repo_dir,
+        )
+    except ImportError as exc:
+        print(f"{_CHECKOUT_ERROR} Cannot import {exc.name or 'required tooling'}.", file=sys.stderr)
+        return 2
+    if "error" in report:
+        print(report["error"], file=sys.stderr)
+        return 2
     print(json.dumps(report, indent=2, ensure_ascii=False))
     return 0 if report["all_gates_passed"] else 1
 

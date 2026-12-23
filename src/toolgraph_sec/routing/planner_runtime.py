@@ -173,6 +173,20 @@ log = logging.getLogger("planner")
 
 
 _OUTDOM_WARNED: set[tuple[str, str]] = set()
+_OUTPORT_CACHE: dict[tuple[str, tuple[PortSpec, ...], int, int], tuple[Any, PortSpec, str]] = {}
+
+
+def _output_port_with_key(node: Any, in_ports: tuple[PortSpec, ...]) -> tuple[PortSpec, str]:
+    key = (node.name, in_ports, len(LAT.parent), len(REG.adapters))
+    hit = _OUTPORT_CACHE.get(key)
+    if hit is not None and hit[0] is node:
+        return hit[1], hit[2]
+    port = output_port(node, in_ports)
+    out_key = str(port)
+    if len(_OUTPORT_CACHE) > 8192:
+        _OUTPORT_CACHE.clear()
+    _OUTPORT_CACHE[key] = (node, port, out_key)
+    return port, out_key
 
 
 def output_port(node: Any, in_ports: tuple[PortSpec, ...]) -> PortSpec:
@@ -552,6 +566,22 @@ def _tool_price(name: str, cost_fn: Any = None) -> float | None:
     return num if math.isfinite(num) and num >= 0.0 else None
 
 
+_RPG_WANT_SETS: dict[tuple[frozenset[str], frozenset[str]], frozenset[PortSpec]] = {}
+_RPG_WANTS_CACHE: dict[tuple[PortSpec, frozenset[PortSpec], int], tuple[PortSpec, ...]] = {}
+
+
+def _matching_wants(port: PortSpec, all_wants: frozenset[PortSpec]) -> tuple[PortSpec, ...]:
+    key = (port, all_wants, len(LAT.parent))
+    hit = _RPG_WANTS_CACHE.get(key)
+    if hit is not None:
+        return hit
+    matched = tuple(want for want in all_wants if product_is_subtype(port, want, LAT))
+    if len(_RPG_WANTS_CACHE) > 4096:
+        _RPG_WANTS_CACHE.clear()
+    _RPG_WANTS_CACHE[key] = matched
+    return matched
+
+
 def _rpg(
     avail: dict[str, Sym], cache: dict, allowed=None,
     blocked: frozenset[str] = frozenset(),
@@ -589,13 +619,25 @@ def _rpg(
 
     seeds = list(avail.values())
     derived: dict[str, tuple[PortSpec, float]] = {}
-    seed_matches: dict[PortSpec, list[Sym]] = {}
-    derived_matches: dict[PortSpec, list[tuple[float, PortSpec]]] = {}
     active_nodes = [
         (name, node, _ports(node)[0], prices[name])
         for name, node in REG.nodes.items()
         if name in priceable and name not in blocked
     ]
+    want_set_key = (priceable, blocked)
+    all_wants = _RPG_WANT_SETS.get(want_set_key)
+    if all_wants is None:
+        all_wants = frozenset(want for _, _, ins, _ in active_nodes for want in ins)
+        if len(_RPG_WANT_SETS) > 256:
+            _RPG_WANT_SETS.clear()
+        _RPG_WANT_SETS[want_set_key] = all_wants
+
+    seed_matches: dict[PortSpec, list[Sym]] = {want: [] for want in all_wants}
+    for sym in seeds:
+        for want in _matching_wants(sym.port, all_wants):
+            seed_matches[want].append(sym)
+    by_want: dict[PortSpec, dict[str, tuple[float, PortSpec]]] = {want: {} for want in all_wants}
+    sorted_derived: dict[PortSpec, list[tuple[float, PortSpec]]] = {want: [] for want in all_wants}
 
     def candidates(tool: str, want: PortSpec, limit: int | None = None) -> list[tuple[float, PortSpec]]:
         limit = RPG_CANDIDATES if limit is None else limit
@@ -606,22 +648,12 @@ def _rpg(
         whether the report is about a pe or an elf.
         """
         s_syms = seed_matches.get(want)
-        if s_syms is None:
-            s_syms = [sym for sym in seeds if product_is_subtype(sym.port, want, LAT)]
-            seed_matches[want] = s_syms
-        options: list[tuple[float, PortSpec]] = [
-            (0.0, sym.port)
-            for sym in s_syms  # seeds cost 0 and are the only policy-gated artifacts
-            if allowed(tool, sym)
-        ]
-        d_opts = derived_matches.get(want)
-        if d_opts is None:
-            d_opts = [
-                (cost, port) for port, cost in derived.values() if product_is_subtype(port, want, LAT)
-            ]
-            derived_matches[want] = d_opts
-        options += d_opts
-        options.sort(key=lambda item: item[0])
+        d_opts = sorted_derived.get(want, [])
+        if s_syms:
+            seed_opts = [(0.0, sym.port) for sym in s_syms if allowed(tool, sym)]
+            options = seed_opts + d_opts if seed_opts else d_opts
+        else:
+            options = d_opts
         if len(options) > limit:
             # Silent truncation would hide a newly added tool from the heuristic
             # and quietly make h_add overestimate. Warn once per (tool, port):
@@ -636,21 +668,31 @@ def _rpg(
 
     for _ in range(RPG_SWEEPS):  # bounded: the relaxed graph converges in a few sweeps
         updates: dict[str, tuple[PortSpec, float]] = {}
-        derived_matches.clear()
         for name, node, ins, price in active_nodes:
             per_input = [candidates(name, want) for want in ins]
             if not per_input or any(not options for options in per_input):
                 continue
             for combo in product(*per_input):
                 total = price + sum(cost for cost, _ in combo)
-                out = output_port(node, tuple(port for _, port in combo))
-                out_key = str(out)
+                out, out_key = _output_port_with_key(node, tuple(port for _, port in combo))
                 seen = updates.get(out_key) or derived.get(out_key)
                 if seen is None or total < seen[1] - 1e-9:
                     updates[out_key] = (out, total)
         if not updates:
             break
+        dirty_wants: set[PortSpec] = set()
+        for out_key, (out, total) in updates.items():
+            prev = derived.get(out_key)
+            if prev is not None and prev[0] != out:
+                for want in _matching_wants(prev[0], all_wants):
+                    by_want[want].pop(out_key, None)
+                    dirty_wants.add(want)
+            for want in _matching_wants(out, all_wants):
+                by_want[want][out_key] = (total, out)
+                dirty_wants.add(want)
         derived.update(updates)
+        for want in dirty_wants:
+            sorted_derived[want] = sorted(by_want[want].values(), key=lambda item: item[0])
 
     result = (derived, seeds)
     if use_cache:
@@ -784,6 +826,7 @@ def plan(
         def _adv_gated(tool: str, sym: Any) -> bool:
             return tool not in blocked_set and (policy(tool, sym) if policy is not None else True)
 
+        ch_status: dict[str, Any] = {}
         if solver == "hypergraph":
             try:
                 import compiled_hypergraph as CH  # noqa: PLC0415
@@ -800,6 +843,7 @@ def plan(
                         cost_fn=cost_fn,
                         graph_fp=cache_key[0] if registry is None and lattice is None else None,
                         bandit_version=bandit_version,
+                        status_out=ch_status,
                     )
                 except TypeError:
                     adv_res = CH.compiled_hypergraph_plan(
@@ -824,7 +868,7 @@ def plan(
                     max_depth=max_depth,
                     cost_fn=cost_fn,
                 )
-            if adv_res is None:
+            if adv_res is None and not ch_status.get("unreachable"):
                 h_start = AP.relaxed_h_max(
                     seeds, goals, reg, lat, cost_fn, _adv_gated, blocked_set
                 )
@@ -965,10 +1009,13 @@ def plan(
             )
 
         if adv_res is None:
-            h_start = AP.relaxed_h_max(
-                seeds, goals, reg, lat, cost_fn, _adv_gated, blocked_set
-            )
-            unreachable = h_start == float("inf")
+            if ch_status.get("unreachable"):
+                unreachable = True
+            else:
+                h_start = AP.relaxed_h_max(
+                    seeds, goals, reg, lat, cost_fn, _adv_gated, blocked_set
+                )
+                unreachable = h_start == float("inf")
             if use_cache and unreachable:
                 with _STATE_LOCK:
                     memoizer.put(cache_key, _MISS)
@@ -1039,7 +1086,11 @@ def plan(
     # (priority, tiebreak, g, steps, items) -- g is carried separately because
     # with a heuristic the first field is no longer the path cost.
     queue = [(0.0, 0, 0.0, (), tuple(sorted(seeds.items())))]
-    seen: set[frozenset[str]] = set()
+    # Deduplicate by order-invariant (producer, PortSpec) multiset with a Pareto
+    # frontier over (cost, depth) so independent step permutations never explode.
+    seen_best: dict[frozenset[tuple[str, PortSpec]], list[tuple[float, int]]] = {
+        frozenset((k.split("#", 1)[0], sym.port) for k, sym in seeds.items()): [(0.0, 0)]
+    }
     if stats is not None:
         stats["h_max_start"] = rpg_heuristic(dict(seeds), goals, hcache, gated, blocked, cost_fn=cost_fn)[1]
     while queue and counter < max_nodes:
@@ -1063,6 +1114,7 @@ def plan(
         # re-applied to the same artifact mints a fresh key every time, states
         # never repeat, and best-first drowns before reaching depth 2.
         done = {(step[0], step[1]) for step in steps}
+        next_depth = len(steps) + 1
         for name, node in REG.nodes.items():
             if node.kind not in ("tool", "adapter") or name in banned:
                 continue
@@ -1078,16 +1130,23 @@ def plan(
                 key = f"{name}#{len(steps)}:{slot}"
                 nxt = dict(avail)
                 nxt[key] = Sym(key, out)
-                signature = frozenset(nxt)
-                if signature in seen:
+                new_cost = cost + step_cost
+                sig = frozenset((k.split("#", 1)[0], sym.port) for k, sym in nxt.items())
+                prev = seen_best.get(sig)
+                if prev is not None and any(pg <= new_cost + 1e-9 and pd <= next_depth for pg, pd in prev):
                     continue
-                seen.add(signature)
+                if prev is None:
+                    seen_best[sig] = [(new_cost, next_depth)]
+                else:
+                    seen_best[sig] = [
+                        (pg, pd) for pg, pd in prev if not (new_cost <= pg + 1e-9 and next_depth <= pd)
+                    ] + [(new_cost, next_depth)]
                 heapq.heappush(
                     queue,
                     (
-                        rank(cost + step_cost, nxt),
+                        rank(new_cost, nxt),
                         counter,
-                        cost + step_cost,
+                        new_cost,
                         steps + ((name, binds, key),),
                         tuple(sorted(nxt.items())),
                     ),

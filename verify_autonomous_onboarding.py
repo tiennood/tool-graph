@@ -61,10 +61,10 @@ PDF_SAMPLE = next(
 
 
 def case_pure_stdlib_phase3() -> dict:
-    repo_mods = {p.stem for p in HERE.glob("*.py")}
+    repo_mods = {p.stem for p in HERE.glob("*.py")} | {"toolgraph_sec"}
     report = {}
     for fname in ("cold_probe.py", "scan_tools.py"):
-        tree = ast.parse((HERE / fname).read_text(encoding="utf-8"))
+        tree = ast.parse((HERE / "src/toolgraph_sec/tools" / fname).read_text(encoding="utf-8"))
         mods: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):

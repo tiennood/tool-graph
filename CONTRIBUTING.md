@@ -20,10 +20,15 @@ Thank you for contributing to `tool-graph`! This project is built around a small
    - Close all `mmap`, `memoryview`, file descriptors, and native handles in `finally:` blocks so immediate `unlink()` works on Windows and POSIX.
    - All tools must be thread-safe under `wave_executor` and `parallel_batch`.
 5. **Verification naming convention**:
-   - Verification scripts live at repo root as `verify_<feature>.py` and are registered in `run_suite.py` (do not create files with `test` in their name).
+   - Register each root `verify_<feature>.py` in exactly one `ci_runner.py` registry. `run_suite.py` is a separate local selection, not a mirror of the portable CI list. Do not create files with `test` in their name.
    - Every verification run MUST isolate `REWB_LATENCY_LEDGER` and `REWB_STATE_DIR` into temporary directories so committed live state is never mutated.
 
 ## Development Workflow
+
+Follow the [maintenance and release checklist](docs/MAINTENANCE_PLAN.md) when
+moving modules, changing verification coverage or preparing a distribution.
+Regenerate the architecture map after import changes. For a release, run
+`python scripts/check_wheel.py dist` from the same checkout used for the build.
 
 ```bash
 # 1. Install core + optional native engines + linter
@@ -38,7 +43,8 @@ ruff check .
 # 4. Run cost-model monotonicity audit (must be 0 inversions)
 python cost_model.py
 
-# 5. Run full isolated verification suite
+# 5. Check maintenance contracts and run the local selection
+python scripts/check_maintenance.py
 python run_suite.py
 ```
 
@@ -47,5 +53,5 @@ python run_suite.py
 - [ ] `ruff check .` passes cleanly
 - [ ] `python cost_model.py` reports `price_vs_latency_inversions == 0`
 - [ ] `python verify_truncation.py` reports `0/0` RPG truncations
-- [ ] `python run_suite.py` passes 100% without modifying `latency_ledger.jsonl` or `.rewb_state/`
+- [ ] Record PASS, FAIL and SKIP separately for each environment; verify that the committed ledger and local state were not changed.
 - [ ] Zero local paths, personal filenames, secrets, or binary samples committed
