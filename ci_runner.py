@@ -167,7 +167,6 @@ LOCAL_HARDWARE_ONLY_CHECKS: list[str] = [
     "verify_yara.py",
 ]
 
-OPTIONAL_CI_CHECKS: set[str] = set()
 CLEAN_ENV_MASKED_PACKAGES: tuple[str, ...] = ("magika", "androguard", "granian", "pysat")
 
 
@@ -255,7 +254,7 @@ def run_one_check(
             status = classify_result(rc, stdout)
             combined = (stdout.strip() + ("\n" + stderr.strip() if stderr.strip() else "")).strip()
             tail = combined[-1200:] if combined else "(no output)"
-            if status == "SKIP" and script in CI_CHECKS and script not in OPTIONAL_CI_CHECKS:
+            if status == "SKIP" and script in CI_CHECKS:
                 status = "FAIL"
                 tail += "\nRequired CI check cannot skip"
         except subprocess.TimeoutExpired as exc:
@@ -369,7 +368,7 @@ def _self_check() -> dict[str, Any]:
         bad_script.write_text("print('NOT_PASS=True\\nPASS=Trueish\\nlog: PASS=True')\n", encoding="utf-8")
         skip_script = tdir / "verify_optional_fixture.py"
         skip_script.write_text("print('SKIP=True')\n", encoding="utf-8")
-        required = tdir / next(name for name in CI_CHECKS if name not in OPTIONAL_CI_CHECKS)
+        required = tdir / CI_CHECKS[0]
         required.write_text("print('SKIP=True')\n", encoding="utf-8")
         r_ok = run_one_check(ok_script.name, repo=tdir, timeout_s=30)
         r_bad = run_one_check(bad_script.name, repo=tdir, timeout_s=30)
@@ -433,9 +432,10 @@ def _self_check() -> dict[str, Any]:
         "bad_fixture_rejected": r_bad["passed"] is False and r_bad["status"] == "FAIL" and r_bad["exit"] == 0,
         "skip_fixture_not_passed": r_skip["passed"] is False and r_skip["status"] == "SKIP",
         "required_skip_rejected": r_required["status"] == "FAIL" and r_required["exit"] == 0,
-        "optional_registered": set(CI_CHECKS) >= OPTIONAL_CI_CHECKS,
         "local_skip_preserved": classify_result(0, "SKIP=True") == "SKIP",
         "empty_git_no_checks": empty == [] and resolve_impacted_ci_checks(empty) == [],
+        "docs_md_no_checks": resolve_impacted_ci_checks(["README.md", "docs/CROSS_SURFACE_ARCHITECTURE.md"]) == [],
+        "changelog_targeted": resolve_impacted_ci_checks(["CHANGELOG.md"]) == ["verify_wave21.py"],
         "untracked_detected": untracked == ["new file.py"],
         "failed_git_full_suite": failed is None and resolve_impacted_ci_checks(failed) == CI_CHECKS,
         "targeted_selection": targeted == [required.name],
@@ -461,14 +461,25 @@ def _self_check() -> dict[str, Any]:
 
 
 def resolve_impacted_ci_checks(changed_files: list[str] | None, *, repo: Path = HERE) -> list[str]:
-    """Narrow only if every changed path maps to a known module and at least one check."""
+    """Narrow only if every changed path maps to a known module/doc and at least one check."""
     if changed_files is None:
         return list(CI_CHECKS)
     if not changed_files:
         return []
-    paths = [Path(raw) for raw in changed_files]
-    if any(p.suffix != ".py" or p.name in {"setup.py", "ci_runner.py", "__init__.py"} for p in paths):
-        return list(CI_CHECKS)
+    ci_set = set(CI_CHECKS)
+    impacted: set[str] = set()
+    py_paths: list[Path] = []
+    for raw in changed_files:
+        p = Path(raw)
+        if p.suffix.lower() == ".md":
+            if p.name == "CHANGELOG.md" and "verify_wave21.py" in ci_set:
+                impacted.add("verify_wave21.py")
+            continue
+        if p.suffix != ".py" or p.name in {"setup.py", "ci_runner.py", "__init__.py"}:
+            return list(CI_CHECKS)
+        py_paths.append(p)
+    if not py_paths:
+        return [s for s in CI_CHECKS if s in impacted]
 
     from functools import cache
 
@@ -477,12 +488,10 @@ def resolve_impacted_ci_checks(changed_files: list[str] | None, *, repo: Path = 
     inventory = gam.source_inventory(repo)
     if inventory.syntax_issues:
         return list(CI_CHECKS)
-    for path in paths:
+    for path in py_paths:
         canonical = inventory.modules.get(path.stem)
         if canonical is None or repo / path not in inventory.sources or repo / path not in {canonical, repo / path.name}:
             return list(CI_CHECKS)
-    ci_set = set(CI_CHECKS)
-    impacted: set[str] = set()
 
     @cache
     def callers(module: str) -> set[str]:
@@ -492,7 +501,7 @@ def resolve_impacted_ci_checks(changed_files: list[str] | None, *, repo: Path = 
         }
 
     # Check each path separately: a covered file must not mask an unknown one.
-    for path in paths:
+    for path in py_paths:
         direct = callers(path.stem)
         checks = ci_set & (direct | {path.name})
         for caller in direct:  # second hop: hub -> adapter -> verify_*
@@ -557,7 +566,6 @@ def main(argv: list[str] | None = None) -> int:
         print(f"PASS={report['passed']}")
         return 0 if report["passed"] else 1
 
-    dual_mode = False
     selected = list(CI_CHECKS)
     if opts.impact_of is not None or opts.impact_git:
         changed = (
@@ -566,7 +574,6 @@ def main(argv: list[str] | None = None) -> int:
             else detect_git_changed_files(HERE)
         )
         selected = resolve_impacted_ci_checks(changed, repo=HERE)
-        dual_mode = True
         if changed is None:
             print("Git change detection incomplete; selecting all registered CI checks.", file=sys.stderr)
         elif selected == CI_CHECKS:
@@ -579,7 +586,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
 
     if opts.dry_run:
-        print(json.dumps({"schema": SCHEMA_VERSION, "checks": selected, "count": len(selected), "dual_mode": dual_mode}, indent=2))
+        print(json.dumps({"schema": SCHEMA_VERSION, "checks": selected, "count": len(selected)}, indent=2))
         return 0
     if not selected:
         print("No changed files (0 checks needed)")
@@ -587,55 +594,50 @@ def main(argv: list[str] | None = None) -> int:
 
     workers = max(1, opts.workers) if opts.workers is not None else default_workers()
     base_env = os.environ.copy()
-    modes = [False, True] if (dual_mode and not opts.clean_env) else [bool(opts.clean_env)]
+    clean_flag = bool(opts.clean_env)
+    mode_label = "CLEAN-ENV" if clean_flag else "FULL-ENV"
     commit = evidence_commit(HERE) if opts.evidence else ""
 
-    for clean_flag in modes:
-        mode_label = "CLEAN-ENV" if clean_flag else "FULL-ENV"
-        if len(modes) > 1:
-            print(f"\n--- Running {len(selected)} impacted check(s) [{mode_label}] ---", flush=True)
-        t_all = time.perf_counter()
-        with ThreadPoolExecutor(max_workers=min(workers, len(selected))) as pool:
-            results = list(
-                pool.map(
-                    lambda s, cf=clean_flag: run_one_check(
-                        s, repo=HERE, base_env=base_env, timeout_s=opts.timeout, clean_env=cf
-                    ),
-                    selected,
-                )
+    t_all = time.perf_counter()
+    with ThreadPoolExecutor(max_workers=min(workers, len(selected))) as pool:
+        results = list(
+            pool.map(
+                lambda s: run_one_check(
+                    s, repo=HERE, base_env=base_env, timeout_s=opts.timeout, clean_env=clean_flag
+                ),
+                selected,
             )
-        total_elapsed_s = time.perf_counter() - t_all
-        if opts.evidence:
-            try:
-                _write_evidence(opts.evidence, results, clean_flag, commit)
-            except (OSError, KeyError, TypeError, ValueError) as exc:
-                print(f"Cannot write CI evidence ({type(exc).__name__})", file=sys.stderr)
-                return 1
-
-        width = max(len(r["script"]) for r in results)
-        failed: list[dict[str, Any]] = []
-        for r in results:
-            print(f"{r['script']:<{width}}  {r['status']:<4}  exit={r['exit']}  {r['elapsed_s']:5.2f}s", flush=True)
-            if r["status"] == "FAIL":
-                failed.append(r)
-
-        if not dual_mode:
-            write_step_summary(results, total_elapsed_s=total_elapsed_s, workers=workers)
-
-        if failed or any(r["status"] == "SKIP" for r in results):
-            for r in failed:
-                print(f"\n=== FAIL [{mode_label}] {r['script']} (exit={r['exit']}) ===\n{r['tail']}", flush=True)
-                one_ln = " | ".join(ln.strip() for ln in str(r["tail"]).splitlines()[-5:] if ln.strip())[:360]
-                print(f"::error file={r['script']}::[{mode_label}] FAIL (exit={r['exit']}): {one_ln}", flush=True)
-            print(f"\nCI checks: {_result_counts(results)} in {total_elapsed_s:.1f}s [{mode_label}]", flush=True)
-            if failed:
-                return 1
-            continue
-
-        print(
-            f"\nALL {len(results)}/{len(results)} CI CHECKS PASSED in {total_elapsed_s:.1f}s (workers={workers}, mode={mode_label})",
-            flush=True,
         )
+    total_elapsed_s = time.perf_counter() - t_all
+    if opts.evidence:
+        try:
+            _write_evidence(opts.evidence, results, clean_flag, commit)
+        except (OSError, KeyError, TypeError, ValueError) as exc:
+            print(f"Cannot write CI evidence ({type(exc).__name__})", file=sys.stderr)
+            return 1
+
+    width = max(len(r["script"]) for r in results)
+    failed: list[dict[str, Any]] = []
+    for r in results:
+        print(f"{r['script']:<{width}}  {r['status']:<4}  exit={r['exit']}  {r['elapsed_s']:5.2f}s", flush=True)
+        if r["status"] == "FAIL":
+            failed.append(r)
+
+    if opts.impact_of is None and not opts.impact_git:
+        write_step_summary(results, total_elapsed_s=total_elapsed_s, workers=workers)
+
+    if failed or any(r["status"] == "SKIP" for r in results):
+        for r in failed:
+            print(f"\n=== FAIL [{mode_label}] {r['script']} (exit={r['exit']}) ===\n{r['tail']}", flush=True)
+            one_ln = " | ".join(ln.strip() for ln in str(r["tail"]).splitlines()[-5:] if ln.strip())[:360]
+            print(f"::error file={r['script']}::[{mode_label}] FAIL (exit={r['exit']}): {one_ln}", flush=True)
+        print(f"\nCI checks: {_result_counts(results)} in {total_elapsed_s:.1f}s [{mode_label}]", flush=True)
+        return 1
+
+    print(
+        f"\nALL {len(results)}/{len(results)} CI CHECKS PASSED in {total_elapsed_s:.1f}s (workers={workers}, mode={mode_label})",
+        flush=True,
+    )
     return 0
 
 
