@@ -60,12 +60,12 @@ def check_cache(root: Path) -> None:
     required = {"cache.py", "src/toolgraph_sec/core/cache.py", "src/toolgraph_sec/__init__.py",
                 "src/toolgraph_sec/core/__init__.py"}
     assert required <= deps, f"Missing cache dependencies: {sorted(required - deps)}"
-    assert "verify_custom_exchange_export.py" not in deps, "Registry entries leaked into the cache key"
+    assert "verify_v80_architecture.py" not in deps, "Registry entries leaked into the cache key"
 
     for wave in (57, 58, 61, 67):
         (root / f"verify_wave{wave}.py").touch()
     for dependency, waves in (("verify_cache_ttl.py", (57, 58, 61)), ("suite_xdist_plugin.py", (61,)),
-                              ("verify_custom_exchange_export.py", (67,))):
+                              ("verify_v80_architecture.py", (67,))):
         for wave in waves:
             name = f"verify_wave{wave}.py"
             before = key()

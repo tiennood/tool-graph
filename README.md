@@ -6,6 +6,19 @@
 
 ---
 
+## ATLAS — offline release inventory (source checkout only)
+
+Run with Node.js 22+ from the repo root. No installation, database, scanner or network service required.
+
+```sh
+node scripts/atlas/atlas.mjs scripts/atlas/previous.cdx.json scripts/atlas/current.cdx.json
+node scripts/atlas/verify_atlas.mjs
+```
+
+Replace the synthetic examples with one current CycloneDX JSON SBOM or two in **previous, current** order (local UTF-8 files, max 16 MiB each). The example has four occurrences but three distinct declarations: `shared` is unchanged and `formats` moves from 1.0 to 2.0. The JSON report links each occurrence to a declaration by `component` → `components[].id`. A version change is a removal plus an addition; repeated rows retain their multiplicity.
+
+Exit 0: current inventory nonempty and versioned. Exit 1: current inventory empty or missing versions (report still emitted). Exit 2: invalid input or operation error. Duplicate occurrences are informational. This is a component projection, not full schema validation, a signature check or evidence of actual deployment. Only supply approved inventories with non-sensitive names, groups and versions. See the [ATLAS plan and acceptance criteria](docs/ATLAS_PLAN.md).
+
 ## Why `tool-graph` Is Different
 
 > Timings, speedups and throughput figures throughout this README are historical measurements, not guarantees for the current release.

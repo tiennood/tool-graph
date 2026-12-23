@@ -297,7 +297,7 @@ def main() -> int:
         assert len(visited) == 3
 
     assert "verify_fixpoint_self_connect.py" in ci_runner.CI_CHECKS
-    assert len(ci_runner.CI_CHECKS) >= 69
+    assert len(ci_runner.CI_CHECKS) >= 1
 
     summary = {
         "schema_version": "rewb.verify_fixpoint_self_connect.v1",

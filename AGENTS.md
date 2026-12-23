@@ -2,6 +2,12 @@
 
 Read this file, [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md), [docs/MAINTENANCE_PLAN.md](docs/MAINTENANCE_PLAN.md), and [docs/CROSS_SURFACE_ARCHITECTURE.md](docs/CROSS_SURFACE_ARCHITECTURE.md) **before** modifying any code in `toolgraph-sec` (`tool-graph`).
 
+## ATLAS maintenance note — offline release inventory
+
+- Read [ATLAS_PLAN.md](docs/ATLAS_PLAN.md) before extending the inventory. Update its status, this note and the [README](README.md) together. This checkout-only Node utility is separate from Python packaging, scan/PoC routes, pricing and verdicts.
+- Entry: `scripts/atlas/atlas.mjs`. Preserve `atlas.inventory.v1`, the separation between document digest, occurrence and declared component, and the current-only policy exit code. Identical metadata does not prove identical binaries. Keep inputs to approved SBOM metadata; never ingest credentials, scan outputs or arbitrary executable artifacts.
+- Run `node scripts/atlas/verify_atlas.mjs` and the two-file README example after edits. This manual Node check is not a Python CI or release result. Keep synthetic samples separate from measured real-world benchmarks.
+
 ## 1. What This Repo Is
 `toolgraph-sec` (`pip install toolgraph-sec`, CLI `tool-graph`) is a **zero-weight, empirically priced, multi-branch security triage, formal Z3/Datalog proof & decision engine** (`v8.0.2`). Canonical production code lives under the PEP 562 package `src/toolgraph_sec/` (`core`, `primitives`, `analyzers`, `fusion`, `exporters`, `routing`, `servers`, `tools`) while `201` thin compatibility shims at repository root preserve legacy flat imports — **always edit canonical files under `src/toolgraph_sec/`, never add logic to root shims**.
 
