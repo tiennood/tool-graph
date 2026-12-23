@@ -11,7 +11,7 @@ Checked here:
   1. `setup.py build_py` copies every runtime asset beside the built modules.
   2. A child interpreter, importing from that built tree only, can price the
      graph from the bundled ledger (no environment ledger override).
-  3. The shared installed smoke checks API/CLI/OpenAPI/MCP versions and bench-gate.
+  3. The shared installed smoke checks API/CLI/MCP versions and bench-gate.
 """
 import json
 import re

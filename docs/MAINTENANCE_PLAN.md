@@ -12,7 +12,7 @@ change, then tag the exact verified commit. A development wheel is not a release
 | Move or add Python code | `src/toolgraph_sec/` and supported entry points | Keep existing imports working. Check reverse imports, regenerate [the map](ARCHITECTURE_MAP.md), compare a clean checkout with the working tree. |
 | Add a check | `CI_CHECKS` or `LOCAL_HARDWARE_ONLY_CHECKS` in `ci_runner.py` | Pick one registry. Record required fixtures. Never count missing scripts or skipped fixtures as successful executions. |
 | Change packaged resources | `setup.py` and `MANIFEST.in` | Verify both the source archive and the wheel built from it. Check the installed package outside the repository, without a developer ledger override. |
-| Change release version | `project.version` in `pyproject.toml` | Compare tag, installed metadata, CLI, Python, MCP server and OpenAPI defaults. Protocol versions are independent. Do not reuse a published version. |
+| Change release version | `project.version` in `pyproject.toml` | Compare tag, installed metadata, CLI, Python and MCP server defaults. Protocol versions are independent. Do not reuse a published version. |
 | Update a benchmark | A single recorded run | Include commit, platform, profile, dataset size, cache state and failures. Keep historical runs separate; totals must equal the sum of comparable rows. |
 
 ## Operating the quality controls

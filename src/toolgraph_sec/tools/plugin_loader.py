@@ -82,7 +82,6 @@ CORE_NAMES = frozenset({
     "ed25519_signer.py",
     "conformal_monitor.py",
     "pareto_frontier.py", "ledger_recalibrator.py",
-    "openapi_spec.py",
     "rule_coverage_analyzer.py", "repro_manifest.py",
     "dag_dot_exporter.py", "corpus_diff_report.py",
     "triage_queue_scheduler.py",

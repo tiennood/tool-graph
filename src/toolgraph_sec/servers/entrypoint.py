@@ -160,7 +160,7 @@ _COMMAND_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     ("daemon & integrations", (
         "daemon start|stop|status", "granian-daemon", "mcp-stdio", "mcp-install",
-        "schedule-triage", "pr-comment", "setup-tools", "setup-vendor", "openapi",
+        "schedule-triage", "pr-comment", "setup-tools", "setup-vendor",
     )),
     ("evidence & exports", (
         "ocsf-export", "bundle", "verify-bundle", "keygen", "sign-bundle",
@@ -262,11 +262,6 @@ def main(argv: list[str] | None = None) -> int:
         import ledger_recalibrator  # noqa: PLC0415
 
         return int(ledger_recalibrator.main(rest))
-
-    if cmd == "openapi":
-        import openapi_spec  # noqa: PLC0415
-
-        return int(openapi_spec.main(rest))
 
     if cmd == "export-dag":
         import dag_dot_exporter  # noqa: PLC0415

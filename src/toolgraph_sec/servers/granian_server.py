@@ -149,18 +149,6 @@ def _health_payload() -> dict[str, Any]:
 
 def _dispatch_get(path: str, query_str: str) -> _GetResult:
     try:
-        if path == "/openapi.json":
-            import openapi_spec  # noqa: PLC0415
-
-            return (
-                200,
-                openapi_spec.export_openapi_bytes(),
-                {
-                    "Content-Type": "application/json; charset=utf-8",
-                    "X-Content-Type-Options": "nosniff",
-                    "Cache-Control": "no-store",
-                },
-            )
         if path == "/status":
             return 200, {**_health_payload(), "running": True, "routes": len(SUPPORTED_ROUTES)}
         qs = urllib.parse.parse_qs(query_str) if query_str else {}
@@ -495,7 +483,6 @@ _POST_HANDLERS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
 _GET_PATHS: frozenset[str] = frozenset({
     "/health",
     "/status",
-    "/openapi.json",
     "/formal",
     "/drift",
     "/coverage/navigator",
@@ -698,7 +685,6 @@ def _self_check() -> int:
                 s200, health = await _call_asgi("GET", "/health", token=tok)
                 s_status, status_body = await _call_asgi("GET", "/status", token=tok)
                 s404, _ = await _call_asgi("GET", "/nope", token=tok)
-                s_oa, oa = await _call_asgi("GET", "/openapi.json", token=tok)
                 sk_ok, r_ok = await _call_asgi("POST", "/v1/k8s/validate", body=_pod("sc-ok", "ok-pod", {"containers": [{"name": "app", "image": "nginx:1.27.1"}]}), token=tok)
                 sk_bad, r_bad = await _call_asgi("POST", "/v1/k8s/validate", body=_pod("sc-bad", "bad-pod", {"hostNetwork": True, "hostPID": True, "containers": [{"name": "p", "image": "alpine:latest", "securityContext": {"privileged": True, "runAsUser": 0}}]}), token=tok)
                 s_iac, r_iac = await _call_asgi("POST", "/iac-scan", body={"path": str(iac_file)}, token=tok)
@@ -725,13 +711,11 @@ def _self_check() -> int:
                 )
                 a_ok, a_bad = (r_ok.get("response") or {}).get("allowed"), (r_bad.get("response") or {}).get("allowed")
                 ok = (
-                    (s401, s401_bad, s200, s_status, s404, s_oa, sk_ok, sk_bad, s_iac, s_evm, s_eml)
-                    == (401, 401, 200, 200, 404, 200, 200, 200, 200, 200, 200)
+                    (s401, s401_bad, s200, s_status, s404, sk_ok, sk_bad, s_iac, s_evm, s_eml)
+                    == (401, 401, 200, 200, 404, 200, 200, 200, 200, 200)
                     and (s_poc_400, s_poc_t, s_poc_r) == (400, 200, 200)
                     and health.get("ok") is True
                     and status_body.get("running") is True
-                    and isinstance(oa, dict)
-                    and "openapi" in oa
                     and a_ok is True
                     and a_bad is False
                     and isinstance(r_iac, dict)
@@ -749,8 +733,6 @@ def _self_check() -> int:
                     "health_200": s200,
                     "status_200": s_status,
                     "not_found_404": s404,
-                    "openapi_200": s_oa,
-                    "openapi_paths": len((oa or {}).get("paths") or {}),
                     "k8s_benign_allowed": a_ok,
                     "k8s_priv_allowed": a_bad,
                     "k8s_priv_code": ((r_bad.get("response") or {}).get("status") or {}).get("code"),

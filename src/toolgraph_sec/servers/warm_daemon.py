@@ -503,20 +503,6 @@ class _WarmDaemonHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         route_path, _, query_str = self.path.partition("?")
-        if route_path == "/openapi.json":
-            import openapi_spec  # noqa: PLC0415
-
-            spec_bytes = openapi_spec.export_openapi_bytes()
-            self._send_bytes(
-                200,
-                spec_bytes,
-                {
-                    "Content-Type": "application/json; charset=utf-8",
-                    "X-Content-Type-Options": "nosniff",
-                    "Cache-Control": "no-store",
-                },
-            )
-            return
         if not self._authorized():
             self._send_json(401, {"error": "unauthorized"})
             return

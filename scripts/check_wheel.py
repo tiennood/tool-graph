@@ -49,9 +49,8 @@ def check_installed(expected: str, build_lib: Path | None = None) -> None:
     import planner_runtime
     import pricing_contract
     from toolgraph_sec.core import latency_ledger
-    from toolgraph_sec.exporters import openapi_spec
 
-    for module in (toolgraph_sec, pricing_contract, cost_model, planner_runtime, latency_ledger, openapi_spec):
+    for module in (toolgraph_sec, pricing_contract, cost_model, planner_runtime, latency_ledger):
         if not Path(module.__file__).resolve().is_relative_to(lib):
             raise SystemExit(f"Non-local import: {module.__name__}")
     if latency_ledger.resolve_ledger_path().resolve() != lib / "latency_ledger.jsonl":
@@ -72,8 +71,8 @@ def check_installed(expected: str, build_lib: Path | None = None) -> None:
             raise SystemExit(f"Unexpected exit or diagnostics from {' '.join(args)} (exit {result.returncode})")
         return result
 
-    if toolgraph_sec.__version__ != expected or openapi_spec.build_openapi_spec()["info"]["version"] != expected:
-        raise SystemExit(f"Expected {expected} in the API and OpenAPI info")
+    if toolgraph_sec.__version__ != expected:
+        raise SystemExit(f"Expected {expected} in the API")
     if run("--version").stdout.strip() != f"tool-graph {expected}":
         raise SystemExit(f"Expected CLI version {expected}")
     help_text = run("--help").stdout
@@ -97,7 +96,7 @@ def check_installed(expected: str, build_lib: Path | None = None) -> None:
         raise SystemExit("bench-gate help must explain the source checkout requirement")
     if "source checkout" not in run("bench-gate", code=2).stderr:
         raise SystemExit("Missing bench-gate source checkout diagnostic")
-    print(f"version={expected} API, CLI, doctor, OpenAPI, MCP and bench-gate checks passed")
+    print(f"version={expected} API, CLI, doctor, MCP and bench-gate checks passed")
 
 
 def check(dist: Path, project: dict) -> None:

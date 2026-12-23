@@ -211,7 +211,6 @@ def _verify_granian_extended() -> dict[str, Any]:
                 s401_iac, _ = await gs._call_asgi("POST", "/iac-scan", body={"path": str(iac_file)})
                 s404, _ = await gs._call_asgi("GET", "/nope-v74", token=tok)
                 s_health, b_health = await gs._call_asgi("GET", "/health", token=tok)
-                s_oa, b_oa = await gs._call_asgi("GET", "/openapi.json", token=tok)
                 sk_ok, r_ok = await gs._call_asgi("POST", "/v1/k8s/validate", body=benign_pod, token=tok)
                 sk_bad, r_bad = await gs._call_asgi("POST", "/v1/k8s/validate", body=priv_pod, token=tok)
                 s_iac, r_iac = await gs._call_asgi("POST", "/iac-scan", body={"path": str(iac_file)}, token=tok)
@@ -221,9 +220,6 @@ def _verify_granian_extended() -> dict[str, Any]:
                 assert (s401_missing, s401_wrong, s401_iac) == (401, 401, 401), "expected 401 on unauthorized"
                 assert s404 == 404, f"expected 404, got {s404}"
                 assert s_health == 200 and b_health.get("ok") is True
-                assert s_oa == 200 and isinstance(b_oa, dict) and "openapi" in b_oa
-                oa_paths = len(b_oa.get("paths") or {})
-                assert oa_paths >= 28, f"expected >=28 openapi paths, got {oa_paths}"
                 assert len(gs.SUPPORTED_ROUTES) >= 28, f"expected >=28 supported routes, got {len(gs.SUPPORTED_ROUTES)}"
 
                 assert sk_ok == 200 and (r_ok.get("response") or {}).get("allowed") is True
@@ -239,7 +235,6 @@ def _verify_granian_extended() -> dict[str, Any]:
                     ("auth_missing", b401_missing),
                     ("auth_wrong", b401_wrong),
                     ("health", b_health),
-                    ("openapi", b_oa),
                     ("k8s_benign", r_ok),
                     ("k8s_priv", r_bad),
                 ):
@@ -247,7 +242,6 @@ def _verify_granian_extended() -> dict[str, Any]:
 
                 return {
                     "supported_routes": len(gs.SUPPORTED_ROUTES),
-                    "openapi_paths": oa_paths,
                     "auth_401": [s401_missing, s401_wrong, s401_iac],
                     "not_found_404": s404,
                     "k8s_priv_code": bad_code,
