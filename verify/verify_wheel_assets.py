@@ -20,9 +20,13 @@ import sys
 import tempfile
 from pathlib import Path
 
+_tg_root = Path(__file__).resolve().parents[1]
+if str(_tg_root) not in sys.path:
+    sys.path.insert(0, str(_tg_root))
+
 from scripts.check_wheel import ASSETS, clean_env
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 PY = sys.executable
 
 

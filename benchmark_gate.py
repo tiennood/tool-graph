@@ -386,7 +386,7 @@ def check_fusion_parity_gate(repo_dir: str | Path | None = None) -> dict[str, An
 def check_schema_contract_gate() -> dict[str, Any]:
     """Gate 7: verify Schema Mapping Manifesto strict internal, dirty external, and router/exporter contracts."""
     started = time.perf_counter()
-    import verify_schema_contract as VSC  # noqa: PLC0415
+    from verify import verify_schema_contract as VSC  # noqa: PLC0415
 
     report = VSC.run_schema_contract_checks()
     cases = report.get("cases") or {}

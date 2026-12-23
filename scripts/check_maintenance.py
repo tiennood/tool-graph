@@ -56,22 +56,24 @@ def check_cache(root: Path) -> None:
         asset.unlink()  # only the fixture created above in the temporary tree
         assert key() == absent, f"Non-reproducible cache key for {member}"
 
-    deps = {p.relative_to(ROOT).as_posix() for p in run_suite.collect_local_deps(ROOT / "verify_cache_ttl.py")}
+    deps = {p.relative_to(ROOT).as_posix() for p in run_suite.collect_local_deps(ROOT / "verify/verify_cache_ttl.py")}
     required = {"src/toolgraph_sec/core/cache.py", "src/toolgraph_sec/__init__.py",
                 "src/toolgraph_sec/core/__init__.py"}
     assert required <= deps, f"Missing cache dependencies: {sorted(required - deps)}"
-    assert "verify_v80_architecture.py" not in deps, "Registry entries leaked into the cache key"
+    assert "verify/verify_v80_architecture.py" not in deps, "Registry entries leaked into the cache key"
 
     for wave in (57, 58, 61, 67):
         (root / f"verify_wave{wave}.py").touch()
     for dependency, waves in (("verify_cache_ttl.py", (57, 58, 61)), ("suite_xdist_plugin.py", (61,)),
-                              ("verify_v80_architecture.py", (67,))):
+                              ("verify/verify_v80_architecture.py", (67,))):
         for wave in waves:
             name = f"verify_wave{wave}.py"
             before = key()
-            (root / dependency).touch()
+            dep_path = root / dependency
+            dep_path.parent.mkdir(parents=True, exist_ok=True)
+            dep_path.touch()
             assert key() != before, f"{name} ignores {dependency}"
-            (root / dependency).unlink()
+            dep_path.unlink()
 
 
 def check_sample_cache(root: Path) -> None:
@@ -113,7 +115,7 @@ def check_sample_cache(root: Path) -> None:
 def check_fixtures(root: Path) -> None:
     assert (root / "input.txt").read_bytes() == TEXT, "Invalid PE case requires an existing text file"
     env = dict(clean_env(), REWB_STATE_DIR=str(root / "state"), REWB_SAMPLE_DIR=str(root))
-    for script, invalid in (("verify_determinism.py", "missing.apk"), ("verify_multiseed.py", "input.txt")):
+    for script, invalid in (("verify/verify_determinism.py", "missing.apk"), ("verify/verify_multiseed.py", "input.txt")):
         for args, marker, code in (([], "SKIP=True", 0), ([invalid], "PASS=False", 1)):
             result = subprocess.run([sys.executable, "-B", str(ROOT / script), *args],
                                     cwd=root, env=env, capture_output=True, text=True, timeout=30)

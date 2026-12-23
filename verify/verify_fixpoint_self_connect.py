@@ -24,9 +24,10 @@ from __future__ import annotations
 import sys as _tg_sys
 from pathlib import Path as _tg_Path
 
-_tg_src = _tg_Path(__file__).resolve().parent / "src"
-if _tg_src.is_dir() and str(_tg_src) not in _tg_sys.path:
-    _tg_sys.path.insert(0, str(_tg_src))
+_tg_root = _tg_Path(__file__).resolve().parents[1]
+for _tg_p in (_tg_root / "src", _tg_root):
+    if _tg_p.is_dir() and str(_tg_p) not in _tg_sys.path:
+        _tg_sys.path.insert(0, str(_tg_p))
 __import__("toolgraph_sec")
 
 import base64
@@ -304,7 +305,7 @@ def main() -> int:
         assert dedup_res["provenance_dag"]["items_visited"] == 4, f"Dedup failed: {dedup_res['provenance_dag']}"
         assert len(visited) == 3
 
-    assert "verify_fixpoint_self_connect.py" in ci_runner.CI_CHECKS
+    assert "verify/verify_fixpoint_self_connect.py" in ci_runner.CI_CHECKS
     assert len(ci_runner.CI_CHECKS) >= 1
 
     summary = {

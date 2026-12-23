@@ -37,25 +37,25 @@ SCHEMA_VERSION = "rewb.ci_runner.v1"
 HERE = Path(__file__).resolve().parent
 
 CI_CHECKS: list[str] = [
-    "verify_cost_model.py",
-    "verify_truncation.py",
-    "verify_plugin_gate.py",
-    "verify_router.py",
-    "verify_schema_contract.py",
-    "verify_v80_architecture.py",
-    "verify_wheel_assets.py",
-    "verify_adversarial_bypasses.py",
-    "verify_cross_surface.py",
-    "verify_fixpoint_self_connect.py",
-    "verify_v74_ecosystem.py",
+    "verify/verify_cost_model.py",
+    "verify/verify_truncation.py",
+    "verify/verify_plugin_gate.py",
+    "verify/verify_router.py",
+    "verify/verify_schema_contract.py",
+    "verify/verify_v80_architecture.py",
+    "verify/verify_wheel_assets.py",
+    "verify/verify_adversarial_bypasses.py",
+    "verify/verify_cross_surface.py",
+    "verify/verify_fixpoint_self_connect.py",
+    "verify/verify_v74_ecosystem.py",
 ]
 
 # Hardware/fixture-coupled or slow oracle verification scripts (explicitly accounted for by Gate #8).
 LOCAL_HARDWARE_ONLY_CHECKS: list[str] = [
-    "verify_cache_ttl.py",
-    "verify_determinism.py",
-    "verify_graph_oracle.py",
-    "verify_multiseed.py",
+    "verify/verify_cache_ttl.py",
+    "verify/verify_determinism.py",
+    "verify/verify_graph_oracle.py",
+    "verify/verify_multiseed.py",
 ]
 
 CLEAN_ENV_MASKED_PACKAGES: tuple[str, ...] = ("magika", "androguard", "granian", "pysat")
@@ -226,7 +226,7 @@ def _write_evidence(target: Path, results: list[dict[str, Any]], masked: bool, c
         version = tomllib.load(source)["project"]["version"]
     if not isinstance(version, str) or not re.fullmatch(r"[0-9][a-zA-Z0-9.!+_-]*", version):
         raise ValueError("Invalid project version")
-    if any(not re.fullmatch(r"verify_[A-Za-z0-9_]+\.py", row["script"]) for row in results):
+    if any(not re.fullmatch(r"(?:verify/)?verify_[A-Za-z0-9_]+\.py", row["script"]) for row in results):
         raise ValueError("Expected check filenames only")
     payload = {
         "schema": "tg.ci.v1",
@@ -260,11 +260,12 @@ def _self_check() -> dict[str, Any]:
         skip_script = tdir / "verify_optional_fixture.py"
         skip_script.write_text("print('SKIP=True')\n", encoding="utf-8")
         required = tdir / CI_CHECKS[0]
+        required.parent.mkdir(parents=True, exist_ok=True)
         required.write_text("print('SKIP=True')\n", encoding="utf-8")
         r_ok = run_one_check(ok_script.name, repo=tdir, timeout_s=30)
         r_bad = run_one_check(bad_script.name, repo=tdir, timeout_s=30)
         r_skip = run_one_check(skip_script.name, repo=tdir, timeout_s=30)
-        r_required = run_one_check(required.name, repo=tdir, timeout_s=30)
+        r_required = run_one_check(CI_CHECKS[0], repo=tdir, timeout_s=30)
         r_missing = run_one_check("verify_missing_fixture.py", repo=tdir, timeout_s=30)
         write_step_summary([r_ok, r_bad, r_skip, r_missing], total_elapsed_s=0.1, workers=2, summary_path=summary_file)
         summary_text = summary_file.read_text(encoding="utf-8")
@@ -302,8 +303,8 @@ def _self_check() -> dict[str, Any]:
             untracked = detect_git_changed_files(tdir)
             git.side_effect = [b"known.py\0", subprocess.CalledProcessError(1, "git")]
             failed = detect_git_changed_files(tdir)
-        targeted = resolve_impacted_ci_checks([required.name], repo=tdir)
-        fallback = all(resolve_impacted_ci_checks([required.name, name], repo=tdir) == CI_CHECKS for name in (
+        targeted = resolve_impacted_ci_checks([CI_CHECKS[0]], repo=tdir)
+        fallback = all(resolve_impacted_ci_checks([CI_CHECKS[0], name], repo=tdir) == CI_CHECKS for name in (
             "pyproject.toml", "MANIFEST.in", "rules/config.toml", "unknown.py", bad_script.name,
         ))
     checks = {
@@ -328,7 +329,7 @@ def _self_check() -> dict[str, Any]:
         "docs_md_no_checks": resolve_impacted_ci_checks(["README.md", "CHANGELOG.md", "docs/CROSS_SURFACE_ARCHITECTURE.md"]) == [],
         "untracked_detected": untracked == ["new file.py"],
         "failed_git_full_suite": failed is None and resolve_impacted_ci_checks(failed) == CI_CHECKS,
-        "targeted_selection": targeted == [required.name],
+        "targeted_selection": targeted == [CI_CHECKS[0]],
         "unknown_or_config_full_suite": fallback,
         "missing_fixture_failed": r_missing["passed"] is False and r_missing["status"] == "FAIL" and r_missing["exit"] is None,
         "nonzero_rejected": all(classify_result(1, marker) == "FAIL" for marker in ("PASS=True", "SKIP=True")),
@@ -356,7 +357,7 @@ def resolve_impacted_ci_checks(changed_files: list[str] | None, *, repo: Path = 
         return list(CI_CHECKS)
     if not changed_files:
         return []
-    ci_set = set(CI_CHECKS)
+    ci_by_name = {Path(s).name: s for s in CI_CHECKS}
     impacted: set[str] = set()
     py_paths: list[Path] = []
     for raw in changed_files:
@@ -391,10 +392,10 @@ def resolve_impacted_ci_checks(changed_files: list[str] | None, *, repo: Path = 
     # Check each path separately: a covered file must not mask an unknown one.
     for path in py_paths:
         direct = callers(path.stem)
-        checks = ci_set & (direct | {path.name})
+        checks = {ci_by_name[name] for name in (direct | {path.name}) if name in ci_by_name}
         for caller in direct:  # second hop: hub -> adapter -> verify_*
             if not caller.startswith("verify_"):
-                checks.update(ci_set & callers(Path(caller).stem))
+                checks.update(ci_by_name[name] for name in callers(Path(caller).stem) if name in ci_by_name)
         if not checks:
             return list(CI_CHECKS)
         impacted.update(checks)

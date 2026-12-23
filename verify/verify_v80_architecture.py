@@ -18,10 +18,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-_SRC = HERE / "src"
-if _SRC.is_dir() and str(_SRC) not in sys.path:
-    sys.path.insert(0, str(_SRC))
+HERE = Path(__file__).resolve().parents[1]
+for _p in (HERE / "src", HERE):
+    if _p.is_dir() and str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
 __import__("toolgraph_sec")
 
 EXPECTED_SUBPACKAGES = ("core", "primitives", "analyzers", "fusion", "exporters", "servers")
@@ -73,7 +73,7 @@ def check_source_impact() -> dict[str, object]:
     target = package / "core" / f"{module}.py"
     canonical_target = inventory.modules.get(module) == target
     checks = ci_runner.resolve_impacted_ci_checks([target.relative_to(HERE).as_posix()])
-    selected = Path(__file__).name in checks
+    selected = f"verify/{Path(__file__).name}" in checks
     return {
         "passed": canonical_target and not missing and impact["safe_to_delete"] is False and selected,
         "canonical_target": canonical_target,

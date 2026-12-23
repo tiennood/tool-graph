@@ -20,9 +20,10 @@ from __future__ import annotations
 import sys as _tg_sys
 from pathlib import Path as _tg_Path
 
-_tg_src = _tg_Path(__file__).resolve().parent / "src"
-if _tg_src.is_dir() and str(_tg_src) not in _tg_sys.path:
-    _tg_sys.path.insert(0, str(_tg_src))
+_tg_root = _tg_Path(__file__).resolve().parents[1]
+for _tg_p in (_tg_root / "src", _tg_root):
+    if _tg_p.is_dir() and str(_tg_p) not in _tg_sys.path:
+        _tg_sys.path.insert(0, str(_tg_p))
 __import__("toolgraph_sec")
 
 import asyncio
@@ -44,7 +45,7 @@ import mcp_installer as mcpi
 import models
 import universal_artifact_router as uar
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 
 
 def _assert_no_pii(obj: Any, label: str) -> None:

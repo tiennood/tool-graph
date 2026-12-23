@@ -19,9 +19,10 @@ from __future__ import annotations
 import sys as _tg_sys
 from pathlib import Path as _tg_Path
 
-_tg_src = _tg_Path(__file__).resolve().parent / "src"
-if _tg_src.is_dir() and str(_tg_src) not in _tg_sys.path:
-    _tg_sys.path.insert(0, str(_tg_src))
+_tg_root = _tg_Path(__file__).resolve().parents[1]
+for _tg_p in (_tg_root / "src", _tg_root):
+    if _tg_p.is_dir() and str(_tg_p) not in _tg_sys.path:
+        _tg_sys.path.insert(0, str(_tg_p))
 __import__("toolgraph_sec")
 
 import io
@@ -34,7 +35,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
@@ -240,7 +241,7 @@ def main() -> int:
             ),
             "campaign_correlator_clusters_surface_pivots": len(camp.get("campaigns") or []) == 1,
             "cli_cross_surface_ok": cli_proc.returncode == 0 and cli_obj.get("schema") == csg.SCHEMA_VERSION,
-            "registered_in_ci": "verify_cross_surface.py" in ci_runner.CI_CHECKS,
+            "registered_in_ci": "verify/verify_cross_surface.py" in ci_runner.CI_CHECKS,
         }
 
     ok = all(checks.values())

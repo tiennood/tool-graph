@@ -229,7 +229,8 @@ def _audit_inventory(root: Path = HERE) -> _AuditDetails:
     """Read the working tree once, extracting canonical graph, shim health, and dynamic imports."""
     files = _source_files(root)
     pkg = root / "src" / "toolgraph_sec"
-    mods = {p.stem: p for p in files if p.parent == root and p.suffix == ".py"}
+    verify_dir = root / "verify"
+    mods = {p.stem: p for p in files if p.parent in {root, verify_dir} and p.suffix == ".py"}
     # The package body replaces its same-named compatibility shim.
     mods.update({p.stem: p for p in files if pkg in p.parents and p.stem != "__init__"})
     aliases = {m: m for m in mods}

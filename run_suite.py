@@ -96,20 +96,20 @@ REAL_PDF = next((p for p in sorted(SAMPLE_DIR.glob("*.pdf")) if p.is_file()), TM
 PDF_SAMPLE = REAL_PDF if REAL_PDF.is_file() else (TMP / "rg_bench" / "sample.pdf")
 
 SUITE = [
-    ("verify_cache_ttl.py", []),
-    ("verify_truncation.py", []),
-    ("verify_determinism.py", [str(APK_SAMPLE)] if APK_SAMPLE.is_file() else []),
-    ("verify_router.py", [str(SAMPLES / "orig.exe"), str(APK_DIR / "lib.so"),
-                          str(APK_SAMPLE), str(PDF_SAMPLE)]),
-    ("verify_plugin_gate.py", []),
-    ("verify_cost_model.py", []),
-    ("verify_schema_contract.py", []),
-    ("verify_v80_architecture.py", []),
-    ("verify_wheel_assets.py", []),
-    ("verify_adversarial_bypasses.py", []),
-    ("verify_cross_surface.py", []),
-    ("verify_fixpoint_self_connect.py", []),
-    ("verify_v74_ecosystem.py", []),
+    ("verify/verify_cache_ttl.py", []),
+    ("verify/verify_truncation.py", []),
+    ("verify/verify_determinism.py", [str(APK_SAMPLE)] if APK_SAMPLE.is_file() else []),
+    ("verify/verify_router.py", [str(SAMPLES / "orig.exe"), str(APK_DIR / "lib.so"),
+                                 str(APK_SAMPLE), str(PDF_SAMPLE)]),
+    ("verify/verify_plugin_gate.py", []),
+    ("verify/verify_cost_model.py", []),
+    ("verify/verify_schema_contract.py", []),
+    ("verify/verify_v80_architecture.py", []),
+    ("verify/verify_wheel_assets.py", []),
+    ("verify/verify_adversarial_bypasses.py", []),
+    ("verify/verify_cross_surface.py", []),
+    ("verify/verify_fixpoint_self_connect.py", []),
+    ("verify/verify_v74_ecosystem.py", []),
     ("src/toolgraph_sec/core/typed_graph.py", []),
 ]
 
@@ -118,8 +118,8 @@ SUITE = [
 FULL_SUITE = [
     # One planner call per (seed domain x target). Its whole point is to
     # re-derive expectations from REG, so it belongs with the slow checks.
-    ("verify_graph_oracle.py", []),
-    ("verify_multiseed.py", [str(SAMPLES / "orig.exe")] if (SAMPLES / "orig.exe").is_file() else []),
+    ("verify/verify_graph_oracle.py", []),
+    ("verify/verify_multiseed.py", [str(SAMPLES / "orig.exe")] if (SAMPLES / "orig.exe").is_file() else []),
     ("bench_tools.py", [str(SAMPLES / "packed.exe"), str(SAMPLES / "orig.exe"),
                         str(APK_SAMPLE), str(APK_DIR / "lib.so")]),
 ]

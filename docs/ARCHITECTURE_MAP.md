@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **236** canonical `.py` modules · **1080** local import edges · **11** registered CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **236** canonical `.py` modules · **1079** local import edges · **11** registered CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Conceptual Arrows, Measured Module Counts)
 
@@ -60,7 +60,7 @@ Inspect lazy imports before moving them to module scope.
 - Dynamic import coverage: `5` internal static-literal edges across `4` modules; `7` modules with variable `import_module`/`__import__`.
 
 ### C. Zero-Indegree & Orphan Audit (Unexplained Orphans: 0)
-- **Zero-indegree total**: `21` (`14` verify, `5` known CLI, `2` text-ref-only, `0` unexplained).
+- **Zero-indegree total**: `22` (`15` verify, `5` known CLI, `2` text-ref-only, `0` unexplained).
 - **Text-reference-only modules**: `bench_tools`, `scan_tools`
 - **Unexplained orphans**: None.
 
