@@ -345,20 +345,6 @@ def _build_paths() -> dict[str, Any]:
                 "responses": _auth_responses("Daemon health status", _json_content(_ref("HealthResponse"))),
             }
         },
-        "/ui": {
-            "get": {
-                "operationId": "getExplorerUi",
-                "summary": "Zero-CDN dark-mode interactive local explorer SPA (static zero-data shell)",
-                "tags": ["ui"],
-                "security": _PUBLIC,
-                "responses": {
-                    "200": {
-                        "description": "Self-contained HTML5 explorer UI",
-                        "content": {"text/html; charset=utf-8": {"schema": {"type": "string"}}},
-                    }
-                },
-            }
-        },
         "/openapi.json": {
             "get": {
                 "operationId": "getOpenApiSpec",
@@ -371,15 +357,6 @@ def _build_paths() -> dict[str, Any]:
                         "content": _json_content(_ref("GenericObject")),
                     }
                 },
-            }
-        },
-        "/topology": {
-            "get": {
-                "operationId": "getTopology",
-                "summary": "Live tool-graph DAG topology, Mermaid diagram, and empirical p90 latency table",
-                "tags": ["analytics"],
-                "security": _AUTH_REQUIRED,
-                "responses": _auth_responses("Live topology stats", _json_content(_ref("GenericObject"))),
             }
         },
         "/scan": {
@@ -454,46 +431,14 @@ def _build_paths() -> dict[str, Any]:
                 "responses": _auth_responses("Z3 formal proof certificate", _json_content(_ref("GenericObject"))),
             }
         },
-        "/index/stats": {
-            "get": {
-                "operationId": "getIndexStats",
-                "summary": "Persistent cross-architecture behavioral DNA SQLite index statistics",
-                "tags": ["index"],
-                "security": _AUTH_REQUIRED,
-                "responses": _auth_responses("Behavioral index stats", _json_content(_ref("GenericObject"))),
-            }
-        },
-        "/index/query": {
+        "/cross-surface": {
             "post": {
-                "operationId": "postIndexQuery",
-                "summary": "Query persistent behavioral DNA index by set-theoretic Jaccard similarity",
-                "tags": ["index"],
+                "operationId": "postCrossSurface",
+                "summary": "Correlate secrets, API/GraphQL routes, cloud refs, and DOM/WebView sinks across Mobile, Web, and Git/IaC/Docker via Z3 Datalog",
+                "tags": ["triage"],
                 "security": _AUTH_REQUIRED,
-                "requestBody": {"required": True, "content": _json_content(_ref("IndexQueryRequest"))},
-                "responses": _auth_responses("Similar indexed artifacts", _json_content(_ref("GenericObject"))),
-            }
-        },
-        "/metrics": {
-            "get": {
-                "operationId": "getMetrics",
-                "summary": "Live Prometheus 0.0.4 exposition or JSON operational telemetry",
-                "tags": ["observability"],
-                "security": _AUTH_REQUIRED,
-                "parameters": [
-                    {
-                        "name": "format",
-                        "in": "query",
-                        "required": False,
-                        "schema": {"type": "string", "enum": ["prometheus", "json"], "default": "prometheus"},
-                    }
-                ],
-                "responses": _auth_responses(
-                    "Prometheus text or JSON metrics",
-                    {
-                        "text/plain; version=0.0.4; charset=utf-8": {"schema": {"type": "string"}},
-                        "application/json": {"schema": _ref("GenericObject")},
-                    },
-                ),
+                "requestBody": {"required": True, "content": _json_content(_ref("GenericObject"))},
+                "responses": _auth_responses("Cross-surface exposure graph report", _json_content(_ref("GenericObject"))),
             }
         },
         "/pareto": {
@@ -504,15 +449,6 @@ def _build_paths() -> dict[str, Any]:
                 "security": _AUTH_REQUIRED,
                 "requestBody": {"required": True, "content": _json_content(_ref("ParetoRequest"))},
                 "responses": _auth_responses("Pareto frontier report", _json_content(_ref("GenericObject"))),
-            }
-        },
-        "/threat-graph": {
-            "get": {
-                "operationId": "getThreatGraph",
-                "summary": "Bipartite artifact <-> behavioral-DNA threat graph with Tarjan pivot tokens",
-                "tags": ["analytics"],
-                "security": _AUTH_REQUIRED,
-                "responses": _auth_responses("Bipartite threat graph JSON", _json_content(_ref("GenericObject"))),
             }
         },
         "/drift": {
@@ -571,16 +507,6 @@ def _build_paths() -> dict[str, Any]:
                 ),
             }
         },
-        "/k8s/admission": {
-            "post": {
-                "operationId": "postK8sAdmission",
-                "summary": "Evaluate a Kubernetes ValidatingAdmissionWebhook AdmissionReview v1 payload",
-                "tags": ["policy"],
-                "security": _AUTH_REQUIRED,
-                "requestBody": {"required": True, "content": _json_content(_ref("K8sAdmissionRequest"))},
-                "responses": _auth_responses("Kubernetes AdmissionReview v1 response", _json_content(_ref("GenericObject"))),
-            }
-        },
         "/shapley": {
             "post": {
                 "operationId": "postShapley",
@@ -594,7 +520,7 @@ def _build_paths() -> dict[str, Any]:
         "/explain-deep": {
             "post": {
                 "operationId": "postExplainDeep",
-                "summary": "Compute exact layer-level Shapley/Banzhaf attribution, MWCs, and evasion_k resilience",
+                "summary": "Compute exact layer-level Shapley attribution, MWCs, and evasion_k resilience",
                 "tags": ["explainability"],
                 "security": _AUTH_REQUIRED,
                 "requestBody": {"required": True, "content": _json_content(_ref("ExplainDeepRequest"))},

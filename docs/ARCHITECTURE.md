@@ -102,7 +102,7 @@ Every release proves 4 mathematical theorems over the Stage 1–3 convergent kil
 ## 7. Cryptographic Attestation Chain & Non-Parametric Drift Monitoring
 
 ### Offline Evidence Bundle + Ed25519 Attestation (`evidence_bundle.py`, `ed25519_signer.py`)
-1. **Canonical PII-Free Serialization (`rewb.bundle.v1`)**: Strips local parent directories to basenames, captures raw cold ledger samples for executed steps, recomputes exact `empirical_p90` and `derive_cost`, and embeds counterfactual proofs + optional SARIF 2.1.0 / STIX 2.1 / CycloneDX 1.5 payloads.
+1. **Canonical PII-Free Serialization (`rewb.bundle.v1`)**: Strips local parent directories to basenames, captures raw cold ledger samples for executed steps, recomputes exact `empirical_p90` and `derive_cost`, and embeds counterfactual proofs + optional OASIS SARIF 2.1.0 / OCSF payloads.
 2. **RFC 6962-Style Merkle Root**: Computes per-section SHA-256 digests (`section_hashes`) and deterministic `merkle_root_sha256` (+ `merkle_root_blake3`).
 3. **Ed25519 Signature (`rewb.attestation.v1`)**: Signs `canonical_json_bytes(bundle)` with Ed25519 (`87 µs` sign / `137 µs` verify). Offline verification validates both the Ed25519 signature and the inner Merkle root + optional target file SHA-256.
 
