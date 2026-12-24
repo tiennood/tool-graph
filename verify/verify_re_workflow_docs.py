@@ -1,4 +1,4 @@
-﻿"""verify_re_workflow_docs.py -- Offline contract checks for tool-graph RE workflow docs/tools.
+"""verify_re_workflow_docs.py -- Offline contract checks for tool-graph RE workflow docs/tools.
 
 No network, no secrets. Asserts the workflow standard and dynamic-RE runbook exist,
 the VMOSCloud adapter exposes the documented commands, and the docs contain the
