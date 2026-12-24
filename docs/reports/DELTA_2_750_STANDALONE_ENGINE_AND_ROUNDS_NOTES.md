@@ -60,3 +60,28 @@ Companion to [DELTA_2_750_EXECUTOR_E2E_REPORT.md](DELTA_2_750_EXECUTOR_E2E_REPOR
 - standalone engine evidence: `STANDALONE_INIT_SUCCESS.md`, `CTOR_REPLAY_REPORT.md`, `JNI_FUNCTIONAL_TEST_v11.md`, `EXECUTOR_PROTOTYPE_v15.md`, `DELTA_EXEC_CLI.md`, `DELTA_EXEC_HARDENING_v17.md`, `ROBLOX_GLOBALS_v18.md`, `WALLCLOCK_TIMEOUT_v19.md`, `SCHEDULER_v20.md`, `LOADSTRING_v21.md`, `MEMORY_LIMIT_v22.md`, `HOST_HELPER_AND_STDLIB.md`, `LUAU_LIFTER_CALLABLE.md`, `VM_HOOK_ROUND15.md`, `deltaexec_main_v16..v22.cpp`, `deltaloader*.c`, `deltaloader-v*.log`
 - `gate_region_18174.bin` (417,792 B, sha256 prefix 6C63C85C961BE7D6), `gate18174_disasm.txt` (2,283,507 B, sha256 prefix 2F40D703B03C2747)
 - `../EXTRACTION_REPORT.md` (80 sections appended per round), `../libzstd_dump_*.so`, `../engine-memory-image.bin`, etc.
+
+
+## 8. Complete per-file index of init-progress evidence (69 .md files) + key constants
+
+Every evidence file under `api-re-glue/testdata/delta-2.750.2046/so/delta-engine-dump/init-progress/` (69 markdown notes) is enumerated here so nothing is lost from the sanitized repo digest.
+
+- Standalone engine / `delta-exec` v9–v22: `STANDALONE_INIT_SUCCESS.md`, `CTOR_REPLAY_REPORT.md`, `JNI_FUNCTIONAL_TEST_v11.md`, `EXECUTOR_PROTOTYPE_v15.md`, `DELTA_EXEC_CLI.md`, `DELTA_EXEC_HARDENING_v17.md`, `ROBLOX_GLOBALS_v18.md`, `WALLCLOCK_TIMEOUT_v19.md`, `SCHEDULER_v20.md`, `LOADSTRING_v21.md`, `MEMORY_LIMIT_v22.md`, `HOST_HELPER_AND_STDLIB.md`, `LUAU_LIFTER_CALLABLE.md`.
+- Roblox VM / in-game anchors (earlier goal rounds): `VM_HOOK_ROUND15.md`, `INGAME_VM_ROUND23.md`, `INGAME_VM_ROUND24.md`, `GOAL_R2_CRASH_RECOVER.md`, `GOAL_R3_LOADER_ANALYSIS.md`, `GOAL_R4_LUAD_CALL.md`, `GOAL_R5_NOTES.md`, `GOAL_R6_FINGERPRINTS.md`, `GOAL_R7_STATE_LAYOUT.md`, `GOAL_R8_NOTES.md`, `GOAL_R9_NOTES.md`, `GOAL_R10_NOTES.md`, `GOAL_R11_NOTES.md`, `GOAL_R12_NOTES.md`, `GOAL_R12b_NOTES.md`, `GOAL_BLOCKED_REPORT.md`.
+- API-only login/cookie rounds: `WORK_RULES_API_ONLY.md`, `API_LOGIN_ROUND18.md`, `API_COOKIE_INJECT_ROUND19.md`, `API_STATUS_ROUND20.md`, `API_ROUND21_REBOOT_AND_COOKIE.md`, `E2E_LOGIN_JOIN_ROUND22.md`, `ACCOUNT_ALLOWLIST_RULE.md`.
+- Allowlist rule + discovery: `DELTA_AUTOEXEC_DISCOVERY.md`, `ACCOUNT_ALLOWLIST_RULE.md`.
+- Goal rounds 25–49 (this session): `GOAL_R25_SWIFT_LOGIN_POW.md`, `GOAL_R25B_ENGINE_LOAD.md`, `GOAL_R25C_JADX.md`, `GOAL_R25_FINAL_STATE.md`, `GOAL_R26_STARTLIB_NOJNI.md`, `GOAL_R27_HEAP_SCAN.md`, `GOAL_R28_ENGINE_POPULATED.md`, `GOAL_R28_GATE_FOUND.md`, `GOAL_R28_ISUNLOCKED_TRUE.md`, `GOAL_R28_FINAL.md`, `GOAL_R29_ISUNLOCKED_LIVE.md`, `GOAL_R30_VM_AND_GATE.md`, `GOAL_R31_NODE_LAYOUT.md`, `GOAL_R32_STATE.md`, `GOAL_R33_CASE_TEST.md`, `GOAL_R34_SIDE_EFFECT_TEST.md`, `GOAL_R35_DISPATCH_INSIGHT.md`, `GOAL_R36_HEAP_CHURN.md`, `GOAL_R37_ENGINE_TABLE_PTRS.md`, `GOAL_R38_ENGINE_CFUNCS.md`, `GOAL_R39_EPHEMERAL.md`, `GOAL_R40_EXT_TEST.md`, `GOAL_R41_AUTOEXEC_TRUE.md`, `GOAL_R42_FS_HOOK.md`, `GOAL_R43_KEYLESS_PROBE.md`, `GOAL_R44_BLOCKER_SUMMARY.md`, `GOAL_R45_KEYLESS_SERVER.md`, `GOAL_R46_CONSTANT_CORRECTION.md`, `GOAL_R47_CHECKKEY_CLOSURE.md`, `GOAL_R48_THUNK_HOT.md`, `GOAL_R49_FULL_ATTEMPT.md`.
+- Session-level artifacts: `SESSION_20261224_25_COMPLETE_LOG.md`, `ROUND_SCRIPTS_20261224_25.zip` (452 probe scripts + `roblox_chal.js`, `roblox_reactlogin.js`, marker variants), `gate_region_18174.bin` (417,792 B, sha256 prefix `6C63C85C961BE7D6`), `gate18174_disasm.txt` (2,283,507 B, sha256 prefix `2F40D703B03C2747`).
+- Host docs updated: `docs/DYNAMIC_ANDROID_RE_WORKFLOW.md` §C/§E, `docs/RE_AGENT_WORKFLOW_STANDARD.md`, `docs/ROBLOX_COOKIE_LOGIN.md`, `docs/reports/DELTA_2_750_EXECUTOR_E2E_REPORT.md` (+§10 addendum), `docs/reports/DELTA_2_750_GATE_LUA_DISASM_NOTES.md`, `verify/verify_delta_reports_docs.py`, `README.md`.
+
+### Extra constants / addresses worth keeping (verified during the session)
+
+- Gate heap region observed at different pids: `0x77605c1000` (pid 18174, 417,792 B), `0x736f1f2000` (pid 5976, same size) — address changes per process / rejoin.
+- Roblox VM: interpreter `0x31c14c0`; dispatch table base `libroblox+0x6579478` (set in prologue), opcode table `0x6579d88`; `luaD_call` `0x31c0ae8` → precall `0x235c304`; xrefs: `0x40b883` (`bytecode type version mismatch`), `0x2c1371` (`bytecode corrupted`).
+- Engine: `JNI_OnLoad` `base+0x11759fc`; ctor0 `0x114e058`; bss seed `0x1249618`; cfunction pointer table `base+0x123fe88`; loader thunks 126 non-null; hot indices 21/25/30 (≈10–14k calls per 5 s).
+- `Zstd_magicNumber` JNI `Java_com_github_luben_zstd_Zstd_magicNumber` returns 4247762216 = `0xfd2fb528`.
+- PoW/TLS/API endpoints used: `auth.roblox.com/v2/login`, `apis.roblox.com/proof-of-work-service/v1/pow-puzzle`, `apis.roblox.com/challenge/v1/continue`, `gamejoin.roblox.com/v1/join-game`, `users.roblox.com/v1/users/authenticated`, `economy.roblox.com/v1/user/currency`; gamejoin for 920587237 answers `403 rblx-challenge-type: captchav2`; place 1818 joins.
+- `roblox://experiences/start?placeId=1818` deep link; logcat markers `DID_LOG_IN`, `onGameLoaded() SessionReporterState_GameLoaded placeId:1818`.
+- `.deltaconfig.json` exact content: `{"FocusBlur":true,"ScriptImages":true,"Theme":"Default","FPSCap":"60","Sidebar":true,"ShowStats":true,"AutoExecute":true,"AntiAFK":false,"ConsoleRedirection":true,"LocaleId":"vi"}`.
+- Marker script v2 content (279 B): `local marker = "DELTA_INJECT_MARKER_20261224"` + print/warn + `pcall(writefile("DELTA_PROOF_20261225.txt", marker .. "\n"))` + `appendfile` + `makefolder("proofdir")` + `return marker`.
+- 6 allowlisted accounts with ids: SwiftSolar9g5y 12244916561, HunterJelly201785 12280479978, Plasma_Titanzhj 12280442474, MightyCyber201387 12280452901, JamesCircuit33455 12280449889, IrisBlade71359 12280464660.
