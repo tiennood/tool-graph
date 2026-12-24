@@ -76,6 +76,7 @@ KNOWN_CLIS = frozenset({
     "generate_arch_map",
     "install_git_hooks",
     "inproc_tools",
+    "vmoscloud_cloudphone",
 })
 
 
