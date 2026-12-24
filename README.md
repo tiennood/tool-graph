@@ -8,7 +8,7 @@
 
 ## Architecture
 
-> Generated & design docs: [docs/CROSS_SURFACE_ARCHITECTURE.md](docs/CROSS_SURFACE_ARCHITECTURE.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md) · [docs/MAINTENANCE_PLAN.md](docs/MAINTENANCE_PLAN.md) · [docs/QUALITY_INVENTORY.md](docs/QUALITY_INVENTORY.md) · [VMOSCloud ARM64 Cloud Phone Workflow](docs/VMOSCLOUD_CLOUDPHONE_WORKFLOW.md)
+> Generated & design docs: [docs/CROSS_SURFACE_ARCHITECTURE.md](docs/CROSS_SURFACE_ARCHITECTURE.md) · [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/ARCHITECTURE_MAP.md](docs/ARCHITECTURE_MAP.md) · [docs/MAINTENANCE_PLAN.md](docs/MAINTENANCE_PLAN.md) · [docs/QUALITY_INVENTORY.md](docs/QUALITY_INVENTORY.md) · [VMOSCloud ARM64 Cloud Phone Workflow](docs/VMOSCLOUD_CLOUDPHONE_WORKFLOW.md) · [RE Agent Workflow Standard](docs/RE_AGENT_WORKFLOW_STANDARD.md) · [Dynamic Android RE Workflow](docs/DYNAMIC_ANDROID_RE_WORKFLOW.md)
 
 ```mermaid
 flowchart TD

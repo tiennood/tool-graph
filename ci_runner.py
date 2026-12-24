@@ -49,6 +49,7 @@ CI_CHECKS: list[str] = [
     "verify/verify_fixpoint_self_connect.py",
     "verify/verify_v74_ecosystem.py",
     "verify/verify_vmoscloud_cloudphone.py",
+    "verify/verify_re_workflow_docs.py",
 ]
 
 # Hardware/fixture-coupled or slow oracle verification scripts (explicitly accounted for by Gate #8).

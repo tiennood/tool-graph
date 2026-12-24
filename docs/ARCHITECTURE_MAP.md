@@ -1,6 +1,6 @@
 # toolgraph-sec Architecture Map (AST-Generated)
 
-> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **190** canonical `.py` modules · **872** local import edges · **12** registered CI checks (`ci_runner.py`).
+> Auto-generated from real Python AST (`python generate_arch_map.py --write`). **191** canonical `.py` modules · **872** local import edges · **13** registered CI checks (`ci_runner.py`).
 
 ## 1. Layer Architecture (Conceptual Arrows, Measured Module Counts)
 
@@ -50,7 +50,7 @@ flowchart TD
 Any agent editing this repository MUST read these before refactoring:
 
 ### A. Syntax / Encoding Defects (0)
-Checked 210 Python files (canonical=190, integrations=2, package_inits=9, root_shims=1, scripts=8).
+Checked 211 Python files (canonical=191, integrations=2, package_inits=9, root_shims=1, scripts=8).
 - None (`0` syntax or BOM defects).
 
 ### B. Circular Import SCCs (Static: 0, With Dynamic Literals: 2)
@@ -60,12 +60,12 @@ Inspect lazy imports before moving them to module scope.
 - Dynamic import coverage: `5` internal static-literal edges across `4` modules; `7` modules with variable `import_module`/`__import__`.
 
 ### C. Zero-Indegree & Orphan Audit (Unexplained Orphans: 0)
-- **Zero-indegree total**: `22` (`16` verify, `5` known CLI, `1` text-ref-only, `0` unexplained).
+- **Zero-indegree total**: `23` (`17` verify, `5` known CLI, `1` text-ref-only, `0` unexplained).
 - **Text-reference-only modules**: `bench_tools`
 - **Unexplained orphans**: None.
 
 ### D. Verification Registry (Not Execution Results)
-- **`ci_runner.CI_CHECKS`**: `12` registered portable checks.
+- **`ci_runner.CI_CHECKS`**: `13` registered portable checks.
 - **`ci_runner.LOCAL_HARDWARE_ONLY_CHECKS`**: `4` registered hardware/fixture checks.
 - **Unaccounted `verify_*.py`**: `0` (`[]`).
 
