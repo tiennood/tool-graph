@@ -120,3 +120,10 @@ and where it stops. It complements `docs/RE_AGENT_WORKFLOW_STANDARD.md`.
   Proto constant slots (inert). Status: **partially complete, blocked at
   in-game script execution** — needs a valid key/keyless or in-VM call to
   GrantAccess/LoadAutoRuns/checkkey.
+- Keysystem API workflow (verified API-only, see
+  `docs/DELTA_GETKEY_API_WORKFLOW.md` + `api-re-glue/scripts/delta-getkey-api.py`):
+  `POST {host}/public/start {service:6, identifier, screen_x, screen_y, dpi}`
+  → platorelay ticket; `PUT /api/session/step` (browser Continue) → LootLabs
+  locker URL; `GET /public/flag/6?name=keyless` = false; fake key
+  `/public/expires` valid:false and `/public/redeem/6` → "key is invalid.".
+  Key issuance is server-side after LootLabs tasks; no public API bypass.

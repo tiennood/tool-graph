@@ -16,7 +16,8 @@ def main() -> int:
     report = ROOT / "docs" / "reports" / "DELTA_2_750_EXECUTOR_E2E_REPORT.md"
     notes = ROOT / "docs" / "reports" / "DELTA_2_750_GATE_LUA_DISASM_NOTES.md"
     deep = ROOT / "docs" / "reports" / "DELTA_2_750_STANDALONE_ENGINE_AND_ROUNDS_NOTES.md"
-    for p in (report, notes, deep):
+    getkey = ROOT / "docs" / "DELTA_GETKEY_API_WORKFLOW.md"
+    for p in (report, notes, deep, getkey):
         assert p.is_file(), f"missing {p.relative_to(ROOT)}"
     rtext = report.read_text(encoding="utf-8")
     ntext = notes.read_text(encoding="utf-8")
@@ -52,7 +53,21 @@ def main() -> int:
         "SESSION_20261224_25_COMPLETE_LOG.md",
     ):
         assert needle in dtext, f"deep notes missing {needle!r}"
-    for text in (rtext, ntext, dtext):
+    gtext = getkey.read_text(encoding="utf-8")
+    for needle in (
+        "delta-getkey-api.py",
+        "/public/start",
+        "service = 6",
+        "Delta Android Keysystem",
+        "/api/session/step",
+        "links.lootlabs.gg",
+        "/public/flag/6?name=keyless",
+        "/public/redeem/6",
+        "/public/expires",
+        "KEY_NOT_FOUND",
+    ):
+        assert needle in gtext, f"getkey doc missing {needle!r}"
+    for text in (rtext, ntext, dtext, gtext):
         assert not re.search(r"[A-Za-z]:\\\\Users\\\\", text), "host path leak"
         assert "ROBLOSECURITY=CAE" not in text and "ROBLOSECURITY=_|" not in text
         assert "Beginning of Patched" not in text
