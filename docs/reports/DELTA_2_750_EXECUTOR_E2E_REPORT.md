@@ -96,3 +96,14 @@ What would unblock:
 - `init-progress/GOAL_R25_SWIFT_LOGIN_POW.md` … `GOAL_R46_CONSTANT_CORRECTION.md` (40 `GOAL_R*.md` files)
 - `init-progress/gate_region_18174.bin`, `init-progress/gate18174_disasm.txt`
 - earlier: `init-progress/E2E_LOGIN_JOIN_ROUND22.md`, `ACCOUNT_ALLOWLIST_RULE.md`, `WORK_RULES_API_ONLY.md`, `DONE`/round notes, `so/runtime-dump*`, `delta-engine-dump/*` engine images.
+
+## 10. Addendum — full-API rounds 47–49 (engine thunk hooks, checkkey closure, GrantAccess search)
+
+- Hooked the engine `lua_CFunction` thunk table at `libzstd` `base+0x123fe88` (861 slots, RWX heap thunks, 126 non-null attachable). Hit counts over 5 s: idx25=10908, idx30=9999, idx21=8686, idx27=2525, idx28=2424, idx26=909, idx33=808, idx31=707, idx19/20/34=606, idx17/18=303, idx14/15/74/94=202, idx6/16/23/29/32/35/43/66=101. The thunks are hot game-side engine hooks; **no low-frequency (~1/s) thunk** exists (the gate watchdog is not one of these C functions).
+- First thunk argument (`x0`) is a bionic-tagged allocator pointer (`0xb4000074d22fc5d0`, `0xb4000075f245e7d0`, `0xb4000074d22c0770`…); stripped dump does not match the Roblox `lua_State` layout — engine Lua VM state is still unidentified.
+- Gate global `checkkey` closure located: TString `checkkey` data `0x735b5a97a8` (base `0x735b5a9790`), TValue ref `0x733cae01b0` (key tt=5, value tt=7) → Lua closure `0x734d8dd600` → Proto `0x735af1f1e0`.
+- `GrantAccess` exists only as string constants inside Proto constant arrays (TStrings `0x733debd470`, `0x734e366370`); all refs are tt=5 strings, no closure TValue tt=7 → not reachable as a global value.
+- 62 pointers to page `0x733cae0000` near the `checkkey` node are mimalloc page metadata, not a Lua table; `0x735b939250` is not a Luau instruction stream.
+- Autoexecute marker (writefile side-effect variant) still not executed. Delta pid 5976, SwiftSolar9g5y, in-game place 1818; frida-server167 killed.
+
+Evidence: `init-progress/GOAL_R47_CHECKKEY_CLOSURE.md`, `GOAL_R48_THUNK_HOT.md`, `GOAL_R49_FULL_ATTEMPT.md`, `SESSION_20261224_25_COMPLETE_LOG.md`, `ROUND_SCRIPTS_20261224_25.zip` (452 probe scripts + Roblox Challenge.js/ReactLogin.js + marker variants).
