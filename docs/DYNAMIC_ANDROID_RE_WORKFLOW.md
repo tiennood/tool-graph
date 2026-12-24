@@ -44,14 +44,41 @@ and where it stops. It complements `docs/RE_AGENT_WORKFLOW_STANDARD.md`.
   constructor re-runs unpack pass on already-unpacked code (RAM word at fault
   PC differs from file). Inert loads; copy runtime rw snapshot into
   `base+0x1205000` works.
-- JNI_OnLoad at `base+0x11759fc` is **not standard** (calls table slot
-  `[[arg0]+0x738]`): FalsoJNI `&jni` executes it to `ret 0xffffffc0` but
-  constructor0 `base+0x114e058` then sees invalid DirectBuffer handle `0xf`
-  and self-destructs; real ART JNIEnv/JavaVM via minimal Android APK gives
-  SIGSEGV (env) / SIGABRT in `ReleasePrimitiveArrayCritical` (vm). Custom ABI
-  must be reversed before standalone engine init.
-- Executor coupling: Delta needs Roblox process JNIEnv/GL/Luau hook points;
-  extracted code is not a standalone executor.
+- **Correction (later rounds): standalone init WORKS with the ORIGINAL packed
+  `.so` inside a real Android app.** `inert2`/rw-snapshot/ctor-replay was a
+  detour. In our minimal app `com.glue.deltaloader` (real ART JNIEnv) bundle
+  the untouched on-disk `libzstd-jni-1.5.7-6.so` as `libzstd-orig.so` and
+  `dlopen(RTLD_NOW|RTLD_LOCAL)`: its own constructors unpack it in place —
+  `.init_array` 750/750 non-zero inside `[base+0x614000, base+0x1178000)`,
+  `Zstd_magicNumber` = `0xfd2fb528`, `Zstd_isError(1)` = 0, `Zstd_errNoError`
+  = 0, `Zstd_maxCompressionLevel` = 22, `Zstd_getErrorName(1)` =
+  `"No error detected"`, `Zstd_compressBound(1024)` = 1091. No Roblox process
+  or rw snapshot needed. A fresh rw dump from this app (299,008 B) differs
+  from the Roblox-process dump in ~20,657 bytes (fresh heap/seed).
+- FalsoJNI `&jni` / inert2 JNI_OnLoad experiments remain valid only as a
+  negative result: fake JVM or stale rw snapshot (ctor0 seed at bss
+  `0x1249618`, 750 ctors replayed → 747 OK, 3 SIGSEGV on stale heap pointers)
+  is not the way; use the original packed library in a real app.
+- Standalone rehost IS usable: `delta-exec` (arm64 PIE static binary, NDK
+  clang++ + Luau 0.751 static libs, at `api-re-glue/tools/delta-exec`) embeds
+  the Luau 0.751 VM/compiler and dlopens the original packed engine for the
+  **luau-lifter** call `base+0xee1a98(bytecode, len, mode=1, flags=0)` →
+  Rust `Str16{ptr,len}` lifted Lua source. Verified: arithmetic/loops lifted,
+  `print(3)`, `loadstring`/`load` via embedded compiler, cooperative `task.*`
+  scheduler (wait/spawn/defer/delay), `--sandbox`, `--max-steps`,
+  `--timeout-ms` wall-clock, `--memory-mb` via custom `lua_Alloc`, Roblox-style
+  globals (`getgenv`, `warn`, `tick`, `typeof`…). It is a standalone Luau
+  runner, NOT an in-Roblox executor (no game/Luau state, no Delta UI).
+- In the real app `com.roblox.client`, Delta's engine loader class
+  `com.roblox.gloop.Loader` (`classes4.dex`; `ActivitySplash.onCreate` →
+  `Loader.get().startLib(this)` → native `nativeStart(Activity, Loader)`) has
+  **no registered JNI symbols** in either `libroblox.so` or `libzstd-jni`, so
+  `getDownloadUrl()`/`nativeContext()` throw `UnsatisfiedLinkError`; static
+  `nativeStart` returns 0 silently. `libtrampoline.so` (crashpad-style
+  `main(argc,argv)` → `dlopen(argv[1])` → `dlsym("CrashpadHandlerMain")`) is
+  never mapped; `libzstd` has no `CrashpadHandlerMain` export (dlsym → NULL).
+  Engine global table in libzstd bss only becomes populated **after a fresh
+  process has entered a game** (see §E).
 
 ## D. API verification (api-re-glue)
 
@@ -65,3 +92,31 @@ and where it stops. It complements `docs/RE_AGENT_WORKFLOW_STANDARD.md`.
 - Signer RPC: `tools/runidbg-win/.../runidbg-cli.exe serve
   api-re-glue/signer/runidbg_signer.js -- listen ...`; dynamic signing of
   request bodies verified against HMAC expected value.
+
+## E. Roblox/Delta end-to-end state (API-only, verified 2026-12-24/25)
+
+- Full report: `docs/reports/DELTA_2_750_EXECUTOR_E2E_REPORT.md`; gate Luau
+  disassembly notes: `docs/reports/DELTA_2_750_GATE_LUA_DISASM_NOTES.md`.
+- Account allowlist: only the 6 user-supplied clone accounts may be used
+  (SwiftSolar9g5y, HunterJelly201785, Plasma_Titanzhj, MightyCyber201387,
+  JamesCircuit33455, IrisBlade71359); never any other account. 5 clones were
+  `User is moderated` (403); `SwiftSolar9g5y` cookie was re-issued by solving
+  Roblox proof-of-work (see `docs/ROBLOX_COOKIE_LOGIN.md`).
+- Delta engine initializes in-game on this VMOS Android 13 phone: after a
+  fresh launch + joining place 1818 (`GameLoaded`), libzstd bss holds the
+  executor global table (getgenv, loadstring, hookfunction, request, …) and
+  `base+0x123fe88` is an array of 64-bit pointers to heap ARM64
+  `lua_CFunction` thunks (861 pointers). In login/home state the table is
+  empty.
+- Delta gate = Luau script in a 417,792 B live heap region (`Welcome Back`,
+  `is_unlocked`, `GrantAccess`, `OpenDelta`, `autoexec`). `GrantAccess` →
+  `LoadAutoRuns` → `dispatch(1)/(2)` is the only autoexec path; the validator
+  accepts only a server-valid key string, boolean true, or keyless upvalue.
+  Key redeem/poll is server-side (`platoboost`, `%s/public/redeem/%s`).
+- Autoexec marker tests (writefile side-effect, dirs Autoexecute/autoexec/
+  AutoExec, .lua/.luau/.LUA/.script.lua, rejoin/fresh join) all negative;
+  libc `open/openat/opendir` hooks during rejoin saw zero Delta/autoexec
+  opens. `is_unlocked` heap slots previously patched turned out to be Luau
+  Proto constant slots (inert). Status: **partially complete, blocked at
+  in-game script execution** — needs a valid key/keyless or in-VM call to
+  GrantAccess/LoadAutoRuns/checkkey.

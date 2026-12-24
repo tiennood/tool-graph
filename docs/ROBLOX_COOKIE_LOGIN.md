@@ -38,3 +38,22 @@ Roblox rejects authenticated POST without CSRF token (`403 {"code":0,"message":"
 - Run `glue diff` with `--config` containing accounts A/B (Cookie headers), requests like `GET /v1/users/authenticated`, `GET /v1/users/{id}/profile`, or public endpoints; read-back `verify` for state changes as in `api-re-glue` README.
 - `glue diff` redacts Set-Cookie; never commit cookies/reports with tokens. Exit 1 on BOLA/IDOR verdicts.
 - For real Roblox actions on another account, only test accounts you own/are authorized to test; unauthorized access to other users' accounts is out of scope.
+## Proof-of-work challenge login (verified 2026-12-24, SwiftSolar9g5y)
+
+Roblox web `POST https://auth.roblox.com/v2/login` may answer `403` with `rblx-challenge-type: proofofwork`, `rblx-challenge-id`, and base64 `rblx-challenge-metadata` (`sessionId`, `sharedParameters.genericChallengeId`). Flow (decoded from Roblox web `Challenge.js` / `ReactLogin.js`):
+
+1. Get `x-csrf-token` from the first 403; retry login with it → proof-of-work headers.
+2. `GET https://apis.roblox.com/proof-of-work-service/v1/pow-puzzle?sessionID=<sessionId>` → `artifacts` JSON `{N, A, T}` (N 1024-bit, T `400000`).
+3. Solution = `A^(2^T) mod N` (`x=A; repeat T: x=x*x%N`, ~0.85 s in Python). Submit **decimal string** (hex → `answerCorrect:false, MalformedNumber`).
+4. `POST .../proof-of-work-service/v1/pow-puzzle` `{sessionID, solution}` (+ CSRF) → `{"answerCorrect":true,"redemptionToken":"<uuid>"}`.
+5. `POST https://apis.roblox.com/challenge/v1/continue` `{challengeId: genericChallengeId, challengeType:"proofofwork", challengeMetadata: JSON.stringify({redemptionToken, sessionId})}` → `200 {challengeType:""}`.
+6. Retry `/v2/login` with headers `rblx-challenge-id`, `rblx-challenge-type: proofofwork`, `rblx-challenge-metadata: base64(JSON.stringify({redemptionToken, sessionId}))` → `200` + `.ROBLOSECURITY`.
+
+Save the new cookie outside the repo (`~/.vmoscloud/roblox/accounts/<username>.json`, `cookie` field) and verify with `GET users.roblox.com/v1/users/authenticated`. The same Frida injection (step 2 above) then logs Delta in: logcat `onDataModelNotification() type:DID_LOG_IN data:{"username":...}` + `INIT_STATE_DONE_OK`. Login can be confirmed by allowing the process to re-login and reading that logcat line.
+
+## Game join notes
+
+- `gamejoin.roblox.com/v1/join-game` may require captcha for some places (`placeId=920587237` → `403 rblx-challenge-type: captchav2`); pick a place that returns a join script (`placeId=1818` → 200) and use the deep link:
+  `am start -a android.intent.action.VIEW -d 'roblox://experiences/start?placeId=1818' -p com.roblox.client`.
+- Success markers in logcat: `! Joining game` → `Handshake complete` → `Connection accepted` → `onGameLoaded() … placeId:1818`.
+- Allowlist rule: only the 6 user-supplied clone accounts may be used; 5 fresh clones were `User is moderated` (403) and only a proof-of-work re-login produced a usable allowlisted session.

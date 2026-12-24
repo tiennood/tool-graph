@@ -1,4 +1,4 @@
-# Industrial-grade agent workflow standard (RE / dynamic analysis)
+﻿# Industrial-grade agent workflow standard (RE / dynamic analysis)
 
 This is the operating standard for multi-step reverse-engineering (RE) and
 dynamic-analysis work driven by agents (tool-graph is the repository this
@@ -60,8 +60,24 @@ APK ── tool-graph static (curated: apk-core / apk-arm64 / apk-jni / auto-dee
    with real ART JNIEnv/JavaVM, reverse the ABI from disassembly at the
    exported entry (what struct does `[x0]+0xNNN` read?) — do not throw random
    fake tables at it.
-6. Report what is NOT usable: an executor is coupled to its host process
-   (Roblox GL/Luau state/hook points). Code extraction ≠ standalone executor.
+6. **Verified correction (later rounds): do not rebuild/replay the packed
+   library at all.** The original on-disk `libzstd-jni-1.5.7-6.so` unpacks
+   itself in its own 750 constructors when simply `dlopen`ed in any real
+   Android app (real ART JNIEnv) — `.init_array` 750/750 non-zero, JNI
+   exports callable (`Zstd_magicNumber` = `0xfd2fb528`). inert2 / rw-snapshot
+   / init_array replay was a detour that failed on the bss seed at
+   `0x1249618` and stale heap pointers.
+7. Standalone rehost IS usable for the **luau-lifter** backend:
+   `base+0xee1a98(bytecode, len, 1, 0)` returns `Str16{ptr,len}` lifted Lua
+   source; `api-re-glue/tools/delta-exec` (Luau 0.751 static libs) runs
+   scripts with loadstring, cooperative `task.*`, `--sandbox`, `--max-steps`,
+   `--timeout-ms`, `--memory-mb`. It is still NOT an in-Roblox executor
+   (no game state/Luau state/Delta UI).
+8. In the packed app, Delta's `com.roblox.gloop.Loader` JNI methods
+   (`getDownloadUrl`/`nativeContext`) are not registered in this build
+   (`UnsatisfiedLinkError`); engine globals in libzstd bss appear only after
+   a fresh process enters a game. Gate/key logic is server-authoritative
+   (see `docs/reports/DELTA_2_750_EXECUTOR_E2E_REPORT.md`).
 
 ## 5. Tooling gates (tool-graph)
 
