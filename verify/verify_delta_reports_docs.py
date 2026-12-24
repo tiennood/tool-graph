@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def main() -> int:
     report = ROOT / "docs" / "reports" / "DELTA_2_750_EXECUTOR_E2E_REPORT.md"
     notes = ROOT / "docs" / "reports" / "DELTA_2_750_GATE_LUA_DISASM_NOTES.md"
-    for p in (report, notes):
+    deep = ROOT / "docs" / "reports" / "DELTA_2_750_STANDALONE_ENGINE_AND_ROUNDS_NOTES.md"
+    for p in (report, notes, deep):
         assert p.is_file(), f"missing {p.relative_to(ROOT)}"
     rtext = report.read_text(encoding="utf-8")
     ntext = notes.read_text(encoding="utf-8")
@@ -37,7 +38,21 @@ def main() -> int:
         assert needle in rtext, f"report missing {needle!r}"
     for needle in ("LoadAutoRuns", "GrantAccess", "is_unlocked", "validator", "platoboost"):
         assert needle in ntext, f"notes missing {needle!r}"
-    for text in (rtext, ntext):
+    dtext = deep.read_text(encoding="utf-8")
+    for needle in (
+        "inert2",
+        "FalsoJNI",
+        "delta-exec",
+        "luau-lifter",
+        "0x123fe88",
+        "0x733cae01b0",
+        "0x734d8dd600",
+        "0x735af1f1e0",
+        "RedeemKey",
+        "SESSION_20261224_25_COMPLETE_LOG.md",
+    ):
+        assert needle in dtext, f"deep notes missing {needle!r}"
+    for text in (rtext, ntext, dtext):
         assert not re.search(r"[A-Za-z]:\\\\Users\\\\", text), "host path leak"
         assert "ROBLOSECURITY=CAE" not in text and "ROBLOSECURITY=_|" not in text
         assert "Beginning of Patched" not in text
