@@ -24,7 +24,7 @@ def main() -> int:
     for needle in ("Cycle contract", "Evidence and artifact hygiene", "FalsoJNI", "benchmark_gate.py"):
         assert needle in std_text, f"standard missing {needle!r}"
     dyn_text = dyn.read_text(encoding="utf-8")
-    for needle in ("Frida", "bpf()", "inert2", "JNI_OnLoad", "glue diff"):
+    for needle in ("Frida", "bpf()", "inert2", "JNI_OnLoad", "glue diff", "SWE-agent", "mini-swe-agent", "CLIProxyAPI"):
         assert needle in dyn_text, f"workflow missing {needle!r}"
     ck = cookie.read_text(encoding="utf-8")
     assert "Do NOT call" in ck and "logout" in ck

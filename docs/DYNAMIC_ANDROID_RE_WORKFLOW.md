@@ -127,3 +127,13 @@ and where it stops. It complements `docs/RE_AGENT_WORKFLOW_STANDARD.md`.
   locker URL; `GET /public/flag/6?name=keyless` = false; fake key
   `/public/expires` valid:false and `/public/redeem/6` → "key is invalid.".
   Key issuance is server-side after LootLabs tasks; no public API bypass.
+
+
+## F. Tooling installed on this host for agentic maintenance (2026-12-25)
+
+- `SWE-agent` v1.1.0 cloned at `SWE-agent/` (Windows Python 3.12 editable install works for imports only; SWE-ReX local runtime needs `pexpect.spawn`, unavailable on Windows). Working runtime: WSL Ubuntu 26.04 Python 3.14 (`~/.local` user install of SWE-agent; run as `wsl -u root`, `git config --global --add safe.directory` for both repo and target, `litellm.drop_params=True`, cost limits 0, `max_input_tokens` set).
+- Local OpenAI-compatible gateway: `CLIProxyAPI_8.1.35_windows_amd64/cli-proxy-api.exe --config config.yaml` on `127.0.0.1:8317` (models `gpt-6.3-astra`, `gpt-6.1-sol`; empty `api-keys` = open local). WSL reaches it through a small Windows TCP forwarder `0.0.0.0:18317 -> 127.0.0.1:8317` via gateway IP `172.21.192.1:18317`.
+- Smoke test: tiny repo with `calc.py` bug (`return a - b`) fixed by SWE-agent in 4 steps (`return a + b`, `add(2,3)=5`).
+- `mini-swe-agent` 3.1.0 installed in Windows Python 3.12 (`import minisweagent` OK; CLI `mini` needs a real Windows console/TTY, fails in piped pwsh with `NoConsoleScreenBufferError`).
+- WSL: `/mnt/c` is empty (drvfs not mounted), so repos must be copied/cloned inside `/home/tein` for SWE-agent; Docker Desktop is stopped (`docker version` cannot connect), so SWE-bench local eval / SWE-smith / CodeClash are not runnable until Docker starts. `codeclash` (`codeclash-ai/codeclash`, 221 stars) needs uv + Docker + Ubuntu 22.04; arenas BattleSnake, Bomberland, CoreWar, CybORG, Halite, HuskyBench, RoboCode, RobotRumble, SCML. `sb-cli` needs `sb-cli gen-api-key <email>` (email verification). SWE-bench repo overview: `swebench eval verified -p preds.json`, `swebench infer verified -m <model> -o preds`, `swebench images build`, `swebench report`.
+- VMOSCloud tunnel refresh: `python integrations/vmoscloud_cloudphone.py adb-info --pad APP64P6U8VNV2KN4` rewrites `APP64P6U8VNV2KN4.adb.json` (new expireTime + local port); copy it over `~/.vmoscloud/adb-info.json` before starting a tunnel; `tunnel.py` hardcodes the port from that file. If binding the assigned port fails with `WinError 10013`, bind an alternate local port.

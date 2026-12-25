@@ -70,6 +70,11 @@ def main() -> int:
         "brunhild.challenges.cloudflare.com",
         "patchright",
         "CloudflareWARP",
+        "GOAL_R51_LOOTLABS_AUTOCLICK.md",
+        "GOAL_R52_API_ONLY_RECON.md",
+        "GOAL_R53_STEP_FORGE.md",
+        "GOAL_R58_INFRAME_VERIFY.md",
+        "fe80::/64",
     ):
         assert needle in gtext, f"getkey doc missing {needle!r}"
     for text in (rtext, ntext, dtext, gtext):
