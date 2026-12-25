@@ -1,0 +1,8 @@
+﻿import math, struct, collections
+p=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so'
+d=open(p,'rb').read()
+for name,off,size in [('.rodata',0xd0000,4216332),('.data(614000)',0x614000,11771440),('.adi',0x114de30,145744),('.text',0x1171780,18200),('.data2',0x1204560,234392)]:
+    b=d[off:off+size]; c=collections.Counter(b); H=-sum(v/len(b)*math.log2(v/len(b)) for v in c.values())
+    print(f'{name:16s} size={size:9d} entropy={H:.3f} zero%={b.count(0)/len(b)*100:.1f} printable%={sum(32<=x<127 for x in b)/len(b)*100:.1f}')
+print('data first 64 bytes:', d[0x614000:0x614040].hex())
+print('adi first 64:', d[0x114de30:0x114de70].hex())

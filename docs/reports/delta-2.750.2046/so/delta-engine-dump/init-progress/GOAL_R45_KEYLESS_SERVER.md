@@ -1,0 +1,12 @@
+﻿# Goal round 20/256 (round 45) - key system path decoded
+- Gate disasm shows full key flow:
+  - Function 354 IsKeyless: reads obj.IsKeyless; else uses dispatch(33) time and upvalues to format expiry.
+  - Function 356: sets IsKeyless=true on settings object.
+  - Function 358 SetExpireUnix(ExpireUnix, PlatoUnixOffset).
+  - Function 359 _GetDataForKey: if obj.KeyData return; loops task.wait, request(...) with up to 200 tries, parses data/expiration, CalculateOffset, SetExpireUnix.
+  - Function 361 RedeemKey(identifier,key): pcall request POST body {identifier,key,gethwid}, format '%s/public/redeem/%s', handles StatusCode 200/success/data/valid, then SetLocalKey(...); on 429 -> platobost.ratelimited; invalid -> platobost.invalidkey; cachefail.
+  - Key are validated server-side (platoboost API); keyless flag only when server says keyless.
+- Consequently no client-side file/flag hack yields GrantAccess; autoexec stays locked (LoadAutoRuns never called; no opens of Delta/autoexec in libc hooks).
+- BLOCKER (same for rounds 9-20): cannot obtain valid key/keyless from server; cannot invoke gate-local functions GrantAccess/LoadAutoRuns/dispatch(1)/(2) from outside the engine Luau env; checkkey validator requires key string accepted by U0(key) or boolean true or keyless upvalue.
+- Evidence files: init-progress/GOAL_R25..R44*.md, gate_region_18174.bin, gate18174_disasm.txt, plus prior session dumps in OJBS-DEEPSEEK/20x12_work/delta2750. EXTRACTION_REPORT.md appended each round.
+- Achieved E2E parts: allowlisted SwiftSolar9g5y login (PoW challenge solved, cookie saved), join place 1818 GameLoaded, Delta engine initialized in-game (global table + CFunc pointers), gate Luau heap dumped+disassembled, is_unlocked/AutoExecute located & tested, autoexec dirs/.luau extensions/side-effect marker all tested negative.

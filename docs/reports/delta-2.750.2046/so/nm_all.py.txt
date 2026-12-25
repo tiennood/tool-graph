@@ -1,0 +1,11 @@
+﻿import os,glob,hashlib
+out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+# For each .so run llvm-nm --defined-only -D and --undefined-only to classify exports/imports
+import subprocess
+nm=r'C:\Users\Tein\AppData\Local\Android\Sdk\ndk\27.0.12077973\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
+for p in sorted(glob.glob(os.path.join(out,'*.so'))):
+    name=os.path.basename(p)
+    r=subprocess.run([nm,'-D','--defined-only',p],capture_output=True,text=True,errors='replace')
+    lines=[l for l in r.stdout.splitlines() if l.strip()]
+    print(f'{name:32s} defined_dynsyms={len(lines)}')
+    for l in lines[:6]: print('   ', l[:140])

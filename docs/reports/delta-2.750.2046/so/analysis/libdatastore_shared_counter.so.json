@@ -1,0 +1,35 @@
+{
+ "name": "libdatastore_shared_counter.so",
+ "size": 7112,
+ "sha256": "d3e48717c9aa147e0ab21063ba0e8e0211cabf8bf40b222640829519edbf58e1",
+ "export_count": 9,
+ "import_count": 10,
+ "export_categories": {
+  "JNI": 4,
+  "C++": 5
+ },
+ "import_categories": {
+  "C++": 2,
+  "other": 8
+ },
+ "jni_exports_sample": [
+  "Java_androidx_datastore_core_NativeSharedCounter_nativeCreateSharedCounter",
+  "Java_androidx_datastore_core_NativeSharedCounter_nativeGetCounterValue",
+  "Java_androidx_datastore_core_NativeSharedCounter_nativeIncrementAndGetCounterValue",
+  "Java_androidx_datastore_core_NativeSharedCounter_nativeTruncateFile"
+ ],
+ "urls_sample": [
+  "https://android.googlesource.com/toolchain/llvm-project"
+ ],
+ "markers": {
+  "has_JNI_OnLoad": 0,
+  "Dobby": 0,
+  "ptrace": 0,
+  "rustc": 0,
+  "imgui": 0,
+  "luau_lifter": 0,
+  "crashpad": 0,
+  "BoringSSL": 0,
+  "zstd": 0
+ }
+}

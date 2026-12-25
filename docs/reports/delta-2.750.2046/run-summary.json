@@ -1,0 +1,127 @@
+﻿{
+    "target":  "Delta-2.750.2046-03.apk",
+    "package":  "com.roblox.client",
+    "versionName":  "2.750.2046",
+    "versionCode":  25104,
+    "abi":  "arm64-v8a",
+    "host":  "VMOSCloud APP64P6U8VNV2KN4 (Android 13 / SDK 33 / arm64-v8a / kernel 6.1.158 aarch64)",
+    "install":  "adb install -r -g -\u003e Success (121s)",
+    "launch":  "am start -n com.roblox.client/.startup.LauncherAliasMain -\u003e PID 13921",
+    "frida":  {
+                  "server":  "17.31.0 arm64 on VMOS phone",
+                  "attached":  true,
+                  "modules_total":  320,
+                  "modules_interesting":  [
+                                              "libroblox.so 0x7870e66000 size 128512000",
+                                              "libssl.so 0x7914adf000",
+                                              "libcrypto.so",
+                                              "libtrampoline.so"
+                                          ],
+                  "ssl_read_write_calls_observed_20s":  0,
+                  "java_bridge_attempt":  "frida-java-bridge 7.1.0 agent compile OK but loading into Delta on 9.99 load VMOS instance hit TransportError timeout / connection closed; not verified"
+              },
+    "tool_graph":  {
+                       "apk-core":  "see apk-core.json (6 findings)",
+                       "apk-arm64":  "see apk-arm64.json (1 medium: raw SVC in libbacktrace-native.so)",
+                       "apk-jni":  "see apk-jni.json (1 high: hooked JNI bridge in libtrampoline.so)"
+                   },
+    "dynamic_attempts":  {
+                             "libssl_hooked":  true,
+                             "libbacktrace_ssl_hooked":  true,
+                             "events":  0,
+                             "reason":  "Roblox 2.750 network stack uses statically linked BoringSSL inside libroblox.so (no exported SSL_read/SSL_write in .dynsym; verified strings ssl_init_wbio_buffer/OpenSSL SSL_read/RbxTransportTls); system libssl/libjavacrypto hooks never fire; logcat shows real HTTPS to apis.roblox.com/users.roblox.com/voice.roblox.com",
+                             "http_log_lines":  true,
+                             "jni_hooks":  "595 libroblox JNI exports hooked; 275k calls counted (17 distinct during startup; MessageBus/CallProtocol not invoked until UI action)",
+                             "conscrypt_libssl":  "libjavacrypto/librbacktrace/libssl SSL_read/write hooked from early launch: 0 hits during startup HTTP burst"
+                         },
+    "https_plaintext_capture":  {
+                                    "success":  true,
+                                    "frida_server":  "16.7.19",
+                                    "frida_py":  "16.7.19",
+                                    "hook":  "libssl.so SSL_read/SSL_write exports",
+                                    "captured_blocks":  16,
+                                    "http1_request":  "GET http://otpi0g.cdn-settings.appsflyersdk.com/android/v2/.../settings HTTP/1.1 -\u003e 200 OK (AppsFlyer SDK settings, gzip JSON)",
+                                    "http2":  "HTTP/2 PRI * + HPACK header blocks to Roblox gateway (status 202a, x-roblox-edge, ...)",
+                                    "evidence":  "frida-https-plaintext-raw.json + frida-https-plaintext-summary.json"
+                                },
+    "roblox_session":  {
+                           "stored_at":  "outside repo: ~/.vmoscloud/roblox/session.json",
+                           "identity":  "SwiftSolar9g5y",
+                           "userId":  12244916561,
+                           "validated":  "GET https://users.roblox.com/v1/users/authenticated -\u003e 200",
+                           "robux":  0,
+                           "friends":  0,
+                           "note":  "cookie value in session.json normalized; original full cookie preserved in cookie_full field",
+                           "status":  "INVALIDATED 2026-12-24 by logout probe (auth.roblox.com/v2/logout 200 with CSRF); before that cookie login returned 200 identity id=12244916561 SwiftSolar9g5y, robux 0, friends 0, avatar 200"
+                       },
+    "so_survey":  {
+                      "count":  8,
+                      "abi":  "arm64-v8a",
+                      "report":  "so/SURVEY.md",
+                      "per_so":  "so/analysis/*.so.json",
+                      "manifest":  "so/manifest.json",
+                      "highlights":  [
+                                         "libzstd-jni-1.5.7-6.so is a disguised Delta Rust engine containing luau-lifter (Luau bytecode deserializer/lifter), Dear ImGui 1.92.9, DobbyHook, rustc/cargo artifacts while keeping zstd JNI exports",
+                                         "libroblox.so = main Roblox engine, 597 JNI exports, auth/messagebus/integrity protocol functions, crashpad/ImGui/OpenSSL strings",
+                                         "libbacktrace-native.so = crashpad backtrace + statically-linked BoringSSL/OpenSSL (2777 crypto exports incl SSL_read/write/SSL_CTX_new), not stripped (10,994 dynsyms)",
+                                         "libtrampoline.so = 5KB crashpad trampoline loader (dlopen/dlsym only); no JNI_OnLoad",
+                                         "other 4 = AndroidX/Google AAR JNI libs"
+                                     ],
+                      "deep_dive":  {
+                                        "report":  "so/DEEP_DIVE.md",
+                                        "delta_engine":  "libzstd-jni-1.5.7-6.so disguised Rust engine: luau-lifter, Dear ImGui 1.92.9, DobbyHook, OpenSSL/curl; .data 11.7MB entropy 8.000 R E + custom .adi AX 145KB; rustc nightly aarch64-apple-darwin build paths",
+                                        "embedded_public_keys":  "3 RSA-2048 SPKI in libroblox -\u003e so/extracted/libroblox-rsa-pubkey-{1,2,3}.pem (sha256 96d2f986…, 3e975cf2…, 5809bf94…)",
+                                        "no_private_keys":  "PRIVATE KEY hits are OpenSSL PEM labels only; certificates are CA bundle"
+                                    }
+                  },
+    "end_to_end":  {
+                       "doc":  "END_TO_END.md",
+                       "runtime_dump":  "so/runtime-dump/rx_0.bin 11.7MB sha256 5f0aa8d9… (unpacked ARM64 code entropy 6.975 vs disk 8.000), rx_1.bin, rw_0.bin, ro_*.bin",
+                       "frida":  "16.7.19 venv tools/frida16/venv + frida-server16.7.19 port 27043",
+                       "plaintext":  "29 blocks captured; delta-capture.json 12 tx (6 req/6 resp) incl HTTP2 locale.roblox.com/clientsettingscdn/ephemeralcounters",
+                       "glue_real":  "GET users.roblox.com/v1/users/authenticated -\u003e 200 id=12244916561 SwiftSolar9g5y",
+                       "glue_captured_path":  "GET clientsettingscdn.roblox.com/v1/mobile-client-version?appVersion=AppAndroidV2.750.2046 -\u003e 200",
+                       "engine_dump_package":  {
+                                                   "dir":  "so/delta-engine-dump",
+                                                   "files":  "engine-rx-0x614000-11.77MB.bin (unpacked ARM64 code sha256 5f0aa8d9…), adi-rx-0x114e000-172KB.bin, engine-rw-0x1205000-237KB.bin, rodata-0x5000-6.35MB.bin, libzstd-runtime-reconstructed.so (ELF64 AArch64 DYN, runtime .data overwritten), engine-memory-image.bin (18.25MB linear 0x0..0x123f000), MANIFEST.json, README.md",
+                                                   "runtime_pid":  8381,
+                                                   "module_base":  "0x72620c0000",
+                                                   "extraction_status":  {
+                                                                             "dumped":  "YES: rx_0 11.77MB unpacked ARM64 code, rx_1, rw, rodata, engine-memory-image 18.25MB, init_array 750 ptrs",
+                                                                             "reconstructed_elf":  "YES but constructors re-unpack -\u003e SIGILL; inert2 (zero INIT/FINI sizes) dlopens OK; rw restore OK",
+                                                                             "jni_onload":  "runs under FalsoJNI with \u0026jni arg0 -\u003e returns 0xffffffc0; calls GetDirectBufferCapacity/Address(env,0xf)",
+                                                                             "engine_init":  "NO: ctor0 base+0x114e058 with fake JNI -\u003e self-corrupts code at 0xed9dd4; needs real ART JNIEnv (DirectByteBuffer) via Android app/Frida",
+                                                                             "usage_as_library":  "NOT yet",
+                                                                             "files":  "so/delta-engine-dump/EXTRACTION_REPORT.md"
+                                                                         }
+                                               }
+                   },
+    "cookie_login":  {
+                         "script":  "scripts/roblox_cookie_login.py",
+                         "doc_toolgraph":  "docs/ROBLOX_COOKIE_LOGIN.md",
+                         "verified_before_invalidation":  "GET users.roblox.com/v1/users/authenticated 200; currency robux=0; friends count=0; avatar 200; CSRF x-csrf-token received on POST without token (403 Token Validation Failed) and POST with token 200",
+                         "mistake":  "POST auth.roblox.com/v2/logout invalidated the session; fresh cookie/password needed"
+                     },
+    "roblox_accounts_5":  {
+                              "location":  "~/.vmoscloud/roblox/accounts/*.json (outside repo); index accounts-index.json",
+                              "identities":  [
+                                                 "HunterJelly201785 id=12280479978",
+                                                 "Plasma_Titanzhj id=12280442474",
+                                                 "MightyCyber201387 id=12280452901",
+                                                 "JamesCircuit33455 id=12280449889",
+                                                 "IrisBlade71359 id=12280464660"
+                                             ],
+                              "validation":  "all 5 GET users.roblox.com/v1/users/authenticated -\u003e 200 own identity; robux=0 friends=0",
+                              "bola_secure_test":  "glue diff 5 accounts x 5 cases on economy.roblox.com/v2/users/{id}/transactions?limit=10\u0026transactionType=Purchase -\u003e 25 obs: owner 200, all 20 non-owner 403 Insufficient permissions -\u003e 0 verdicts; report glue-economy-bola-report.json",
+                              "bola_false_positive":  "glue diff on users.roblox.com/v1/users/authenticated flagged 4 BOLA because every account gets 200 with own different body - false positive: endpoint returns caller own identity; report glue-5accounts-report.json saved as calibration example",
+                              "currency_test":  "glue diff 5 accounts x 5 cases GET economy.roblox.com/v1/users/{id}/currency -\u003e 25 obs: owner 200 {\"robux\":0} (5), non-owner 403 {\"code\":1,\"message\":\"The user is invalid.\"} (20) -\u003e 0 verdicts; report glue-currency-bola-report.json",
+                              "read_only_sweep":  {
+                                                      "probes":  63,
+                                                      "protected_endpoints":  5,
+                                                      "both_2xx":  26,
+                                                      "no_non_owner_private":  "no attacker-only 2xx; private endpoints (currency, transactions) returned 403 for attacker; public profile/avatar/social endpoints are public-by-design; messages/email are caller-own",
+                                                      "artifacts":  "bola-sweep-probe.json/txt, bola_sweep.py"
+                                                  },
+                              "economy_exhaustive":  "glue diff 5x5x4=100 obs (currency + transactions Purchase/Sale/AffiliateSale) at 1 RPS -\u003e owner 200 20/20, non-owner 403 80/80, 0 verdicts; report glue-economy-exhaustive-report.json"
+                          }
+}

@@ -1,0 +1,11 @@
+﻿import os, hashlib, json
+base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump'
+rows=[]
+for p in sorted(os.listdir(base)):
+    if p.endswith('.bin') or p.endswith('.so'):
+        fp=os.path.join(base,p); b=open(fp,'rb').read(); rows.append({'file':p,'size':len(b),'sha256':hashlib.sha256(b).hexdigest()})
+        if p.startswith('engine-rx'): m=hashlib.sha256(b).hexdigest()
+json.dump({'source':'Delta 2.750.2046 libzstd-jni-1.5.7-6.so renamed library; runtime dump from com.roblox.client on VMOS ARM64 Android 13 (Frida 16.7.19)' ,'note':'disk .data@0x614000 is high-entropy packed; runtime rx dump is unpacked ARM64 code; reconstructed ELF overwrites .data region with runtime bytes; original ELF header/sections preserved','files':rows}, open(os.path.join(base,'MANIFEST.json'),'w'), indent=1)
+# clean replace if bad
+if 'clean' in os.listdir(base): os.remove(os.path.join(base,'clean'))
+print('ok',len(rows))

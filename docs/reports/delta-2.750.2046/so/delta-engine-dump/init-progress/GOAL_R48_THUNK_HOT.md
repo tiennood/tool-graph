@@ -1,0 +1,4 @@
+﻿# Goal round 23/256 (round 48) - engine thunks hot indices + bionic-tagged pointers
+- Engine thunk table (base+0x123fe88): hooked first 160 entries (104 non-null attached); hot counts over 5s: idx21=11008, idx25=13824, idx30=12672, idx27=3200, idx28=3072, idx26=1152, idx33=1024, others ~128-768. First args x0 are bionic scudo-tagged pointers (0xb4000074d22fc5d0, 0xb4000075f245e7d0, 0xb4000074d22c0770). Dump at stripped address shows no obvious Luau lua_State (fields like 0x000102.. look like closure/env structs; at +0x60 has pointer 0x73e9f84d68, etc).
+- Interpretation: these CFunction thunks are actually called from Roblox's own Luau? Or engine hooks them into Roblox script executions (hookfunction etc wrappers)? Rates ~25k/5s match game script function calls. x0 candidates may be Closure objects (tagged), not lua_State.
+- Not yet identified engine lua_State; no autoexec marker. Delta pid 5976 alive in-game 1818; frida-server167 killed.

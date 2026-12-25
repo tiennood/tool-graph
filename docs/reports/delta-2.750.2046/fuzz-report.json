@@ -1,0 +1,251 @@
+{
+  "name": "fuzz",
+  "base_url": "http://127.0.0.1:18090",
+  "started_at": "2026-12-24T07:25:36.2833123Z",
+  "duration_ms": 3.998,
+  "observation_count": 8,
+  "verdicts": null,
+  "summary": {
+    "bola": 0,
+    "idor": 0,
+    "race": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "info": 0
+  },
+  "observations": [
+    {
+      "case_id": "cap-01-id-1",
+      "owner": "alice",
+      "request": "GET /android/v{{id}}/{{id}}a{{id}}f{{id}}f{{id}}d{{id}}bc{{id}}b{{id}}a{{id}}cd{{id}}c{{id}}e{{id}}aec{{id}}dfe{{id}}e{{id}}/settings",
+      "account": "alice",
+      "attempt": 1,
+      "method": "GET",
+      "url": "http://127.0.0.1:18090/android/v1/1a1f1f1d1bc1b1a1cd1c1e1aec1dfe1e1/settings",
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Length": [
+            "10"
+          ],
+          "Content-Type": [
+            "text/plain; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 07:25:36 GMT"
+          ],
+          "X-Content-Type-Options": [
+            "nosniff"
+          ]
+        },
+        "body": "not found\n",
+        "sha256_body": "709009e02c8e364113b28205aadde30cce270d709073f28153c85fdc5036c96d",
+        "latency_ms": 2.997
+      }
+    },
+    {
+      "case_id": "cap-01-id-1",
+      "owner": "alice",
+      "request": "GET /android/v{{id}}/{{id}}a{{id}}f{{id}}f{{id}}d{{id}}bc{{id}}b{{id}}a{{id}}cd{{id}}c{{id}}e{{id}}aec{{id}}dfe{{id}}e{{id}}/settings",
+      "account": "bob",
+      "attempt": 1,
+      "method": "GET",
+      "url": "http://127.0.0.1:18090/android/v1/1a1f1f1d1bc1b1a1cd1c1e1aec1dfe1e1/settings",
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Length": [
+            "10"
+          ],
+          "Content-Type": [
+            "text/plain; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 07:25:36 GMT"
+          ],
+          "X-Content-Type-Options": [
+            "nosniff"
+          ]
+        },
+        "body": "not found\n",
+        "sha256_body": "709009e02c8e364113b28205aadde30cce270d709073f28153c85fdc5036c96d",
+        "latency_ms": 0
+      }
+    },
+    {
+      "case_id": "cap-01-id-2",
+      "owner": "alice",
+      "request": "GET /android/v{{id}}/{{id}}a{{id}}f{{id}}f{{id}}d{{id}}bc{{id}}b{{id}}a{{id}}cd{{id}}c{{id}}e{{id}}aec{{id}}dfe{{id}}e{{id}}/settings",
+      "account": "alice",
+      "attempt": 1,
+      "method": "GET",
+      "url": "http://127.0.0.1:18090/android/v2/2a2f2f2d2bc2b2a2cd2c2e2aec2dfe2e2/settings",
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Length": [
+            "10"
+          ],
+          "Content-Type": [
+            "text/plain; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 07:25:36 GMT"
+          ],
+          "X-Content-Type-Options": [
+            "nosniff"
+          ]
+        },
+        "body": "not found\n",
+        "sha256_body": "709009e02c8e364113b28205aadde30cce270d709073f28153c85fdc5036c96d",
+        "latency_ms": 0
+      }
+    },
+    {
+      "case_id": "cap-01-id-2",
+      "owner": "alice",
+      "request": "GET /android/v{{id}}/{{id}}a{{id}}f{{id}}f{{id}}d{{id}}bc{{id}}b{{id}}a{{id}}cd{{id}}c{{id}}e{{id}}aec{{id}}dfe{{id}}e{{id}}/settings",
+      "account": "bob",
+      "attempt": 1,
+      "method": "GET",
+      "url": "http://127.0.0.1:18090/android/v2/2a2f2f2d2bc2b2a2cd2c2e2aec2dfe2e2/settings",
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Length": [
+            "10"
+          ],
+          "Content-Type": [
+            "text/plain; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 07:25:36 GMT"
+          ],
+          "X-Content-Type-Options": [
+            "nosniff"
+          ]
+        },
+        "body": "not found\n",
+        "sha256_body": "709009e02c8e364113b28205aadde30cce270d709073f28153c85fdc5036c96d",
+        "latency_ms": 1
+      }
+    },
+    {
+      "case_id": "cap-02-id-1",
+      "owner": "alice",
+      "request": "POST /api/v{{id}}.{{id}}/androidevent?app_id=com.roblox.client\u0026buildnumber={{id}}.{{id}}.{{id}}",
+      "account": "alice",
+      "attempt": 1,
+      "method": "POST",
+      "url": "http://127.0.0.1:18090/api/v1.1/androidevent?app_id=com.roblox.client\u0026buildnumber=1.1.1",
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Length": [
+            "10"
+          ],
+          "Content-Type": [
+            "text/plain; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 07:25:36 GMT"
+          ],
+          "X-Content-Type-Options": [
+            "nosniff"
+          ]
+        },
+        "body": "not found\n",
+        "sha256_body": "709009e02c8e364113b28205aadde30cce270d709073f28153c85fdc5036c96d",
+        "latency_ms": 0
+      }
+    },
+    {
+      "case_id": "cap-02-id-1",
+      "owner": "alice",
+      "request": "POST /api/v{{id}}.{{id}}/androidevent?app_id=com.roblox.client\u0026buildnumber={{id}}.{{id}}.{{id}}",
+      "account": "bob",
+      "attempt": 1,
+      "method": "POST",
+      "url": "http://127.0.0.1:18090/api/v1.1/androidevent?app_id=com.roblox.client\u0026buildnumber=1.1.1",
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Length": [
+            "10"
+          ],
+          "Content-Type": [
+            "text/plain; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 07:25:36 GMT"
+          ],
+          "X-Content-Type-Options": [
+            "nosniff"
+          ]
+        },
+        "body": "not found\n",
+        "sha256_body": "709009e02c8e364113b28205aadde30cce270d709073f28153c85fdc5036c96d",
+        "latency_ms": 0
+      }
+    },
+    {
+      "case_id": "cap-02-id-2",
+      "owner": "alice",
+      "request": "POST /api/v{{id}}.{{id}}/androidevent?app_id=com.roblox.client\u0026buildnumber={{id}}.{{id}}.{{id}}",
+      "account": "alice",
+      "attempt": 1,
+      "method": "POST",
+      "url": "http://127.0.0.1:18090/api/v2.2/androidevent?app_id=com.roblox.client\u0026buildnumber=2.2.2",
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Length": [
+            "10"
+          ],
+          "Content-Type": [
+            "text/plain; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 07:25:36 GMT"
+          ],
+          "X-Content-Type-Options": [
+            "nosniff"
+          ]
+        },
+        "body": "not found\n",
+        "sha256_body": "709009e02c8e364113b28205aadde30cce270d709073f28153c85fdc5036c96d",
+        "latency_ms": 0
+      }
+    },
+    {
+      "case_id": "cap-02-id-2",
+      "owner": "alice",
+      "request": "POST /api/v{{id}}.{{id}}/androidevent?app_id=com.roblox.client\u0026buildnumber={{id}}.{{id}}.{{id}}",
+      "account": "bob",
+      "attempt": 1,
+      "method": "POST",
+      "url": "http://127.0.0.1:18090/api/v2.2/androidevent?app_id=com.roblox.client\u0026buildnumber=2.2.2",
+      "response": {
+        "status": 404,
+        "headers": {
+          "Content-Length": [
+            "10"
+          ],
+          "Content-Type": [
+            "text/plain; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 07:25:36 GMT"
+          ],
+          "X-Content-Type-Options": [
+            "nosniff"
+          ]
+        },
+        "body": "not found\n",
+        "sha256_body": "709009e02c8e364113b28205aadde30cce270d709073f28153c85fdc5036c96d",
+        "latency_ms": 0
+      }
+    }
+  ]
+}

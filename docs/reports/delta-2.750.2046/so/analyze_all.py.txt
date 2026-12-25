@@ -1,0 +1,28 @@
+﻿import os, glob, struct, subprocess, json, re, hashlib
+out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+nm=r'C:\Users\Tein\AppData\Local\Android\Sdk\ndk\27.0.12077973\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
+os.makedirs(os.path.join(out,'analysis'),exist_ok=True)
+summary=[]
+for p in sorted(glob.glob(os.path.join(out,'*.so'))):
+    name=os.path.basename(p); d=open(p,'rb').read()
+    exports=[l.strip().split()[-1].split('@')[0] for l in subprocess.run([nm,'-D','--defined-only',p],capture_output=True,text=True,errors='replace').stdout.splitlines() if l.strip()]
+    imports=[l.strip().split()[-1].split('@')[0] for l in subprocess.run([nm,'-D','--undefined-only',p],capture_output=True,text=True,errors='replace').stdout.splitlines() if l.strip()]
+    def cat(x):
+        if x.startswith('Java_'): return 'JNI'
+        if re.match(r'^(SSL_|EVP_|X509_|BIO_|OPENSSL_|CRYPTO_|ERR_|X509V3_|PKCS|EC_|RSA_|ECDSA_|SHA|HMAC_|MD5_|AES_|DES_|BN_|ASN1_|OBJ_|OPENSSL_)',x): return 'OpenSSL/BoringSSL'
+        if x.startswith('curl_') or x.startswith('CURL'): return 'curl'
+        if x.startswith('__cxa') or x.startswith('_Z'): return 'C++'
+        return 'other'
+    from collections import Counter
+    ec=Counter(cat(x) for x in exports); ic=Counter(cat(x) for x in imports)
+    strings=re.findall(rb'[\x20-\x7e]{8,}', d)
+    urls=sorted(set(m.decode('latin1') for s in strings for m in re.findall(rb'https?://[^\s"\'<>\\)\]]{4,120}', s)))[:40]
+    jni=[x for x in exports if x.startswith('Java_')][:80]
+    prof={}
+    for pat,label in [(b'JNI_OnLoad','has_JNI_OnLoad'),(b'DobbyHook','Dobby'),(b'ptrace','ptrace'),(b'rustc','rustc'),(b'imgui','imgui'),(b'luau-lifter','luau_lifter'),(b'crashpad','crashpad'),(b'BoringSSL','BoringSSL'),(b'zstd','zstd')]:
+        prof[label]=d.count(pat)
+    obj={'name':name,'size':len(d),'sha256':hashlib.sha256(d).hexdigest(),'export_count':len(exports),'import_count':len(imports),'export_categories':dict(ec),'import_categories':dict(ic),'jni_exports_sample':jni,'urls_sample':urls,'markers':prof}
+    json.dump(obj, open(os.path.join(out,'analysis',name+'.json'),'w'), ensure_ascii=False, indent=1)
+    summary.append(obj)
+print('done', len(summary))
+for s in summary: print(f"{s['name']:32s} exports={s['export_count']:5d} imports={s['import_count']:4d} cats={s['export_categories']} urls={len(s['urls_sample'])} markers={ {k:v for k,v in s['markers'].items() if v} }")

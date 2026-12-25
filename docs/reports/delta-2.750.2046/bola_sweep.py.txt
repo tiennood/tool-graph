@@ -1,0 +1,36 @@
+﻿import requests, json, os, glob, re, time
+UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/138.0.0.0 Safari/537.36'
+accts=[]
+for p in sorted(glob.glob(os.path.expanduser(r'~\.vmoscloud\roblox\accounts\*.json'))):
+    j=json.load(open(p,encoding='utf-8-sig')); s=requests.Session(); s.headers.update({'Cookie':'.ROBLOSECURITY='+j['cookie'],'User-Agent':UA,'Accept':'application/json'}); accts.append((j['name'],j['id'],s))
+A=accts[0]; uid=A[1]
+# candidate object-scoped endpoints (all read-only GET), host + path with {id}
+cands=[
+ ('economy','https://economy.roblox.com',[f'/v1/users/{uid}/currency',f'/v2/users/{uid}/transactions?limit=10&transactionType=Purchase',f'/v2/users/{uid}/transactions?limit=10&transactionType=Sale',f'/v2/users/{uid}/transactions?limit=10&transactionType=AffiliateSale',f'/v1/users/{uid}/transaction-summary',f'/v1/users/{uid}/robux-transfer',f'/v2/users/{uid}/transactions?limit=10&transactionType=Purchase&currencyType=Robux']),
+ ('inventory','https://inventory.roblox.com',[f'/v1/users/{uid}/assets/collectibles?limit=10',f'/v1/users/{uid}/assets/collectibles?limit=10&cursor=',f'/v2/users/{uid}/inventory/1?limit=10',f'/v1/users/{uid}/inventory/1?limit=10',f'/v1/users/{uid}/assets/collectibles?limit=10&assetTypes=1']),
+ ('trades','https://trades.roblox.com',[f'/v1/users/{uid}/trades/sent?limit=10',f'/v1/users/{uid}/trades/received?limit=10',f'/v1/users/{uid}/trades/sent?limit=10&sortBy=Status',f'/v1/users/{uid}/trade-settings',f'/v1/trades/inbound?limit=10',f'/v1/trades/outbound?limit=10']),
+ ('friends','https://friends.roblox.com',[f'/v1/users/{uid}/friends?limit=10',f'/v1/users/{uid}/followings?limit=10',f'/v1/users/{uid}/followers?limit=10',f'/v1/user/friend-requests/count',f'/v1/users/{uid}/friends/status']),
+ ('privatemessages','https://privatemessages.roblox.com',[f'/v1/messages?pageNumber=0&pageSize=10',f'/v1/messages?pageNumber=0&pageSize=10&messageTab=Inbox',f'/v1/messages/unread/count',f'/v1/messages?pageNumber=0&pageSize=10&isArchived=false']),
+ ('accountsettings','https://accountsettings.roblox.com',[f'/v1/email',f'/v1/email/verified',f'/v1/phone',f'/v1/two-step',f'/v1/two-step/enabled',f'/v1/account-settings',f'/v1/users/{uid}/settings']),
+ ('users','https://users.roblox.com',[f'/v1/users/{uid}',f'/v1/users/{uid}/username-history?limit=10',f'/v1/users/{uid}/validate-password',f'/v1/users/authenticated',f'/v1/description',f'/v1/birthdate',f'/v1/gender',f'/v1/locale']),
+ ('avatar','https://avatar.roblox.com',[f'/v1/users/{uid}/avatar',f'/v1/users/{uid}/currently-wearing',f'/v1/users/{uid}/avatar-metadata',f'/v1/users/{uid}/avatar/bust-thumbnail',f'/v1/users/{uid}/outfits?limit=10',f'/v1/users/{uid}/avatar-rules']),
+ ('groups','https://groups.roblox.com',[f'/v1/users/{uid}/groups/primary/0?limit=10',f'/v1/users/{uid}/groups/roles',f'/v1/groups?groupId=1',f'/v1/groups/1/memberships/{uid}']),
+ ('game','https://games.roblox.com',[f'/v1/games?universeIds=1',f'/v1/users/{uid}/games?limit=10',f'/v1/users/{uid}/creations?limit=10',f'/v1/games/votes?universeIds=1']),
+ ('apisauth','https://apis.roblox.com',[f'/account-switcher/v1/getLoggedInUsersMetadata',f'/user-heartbeats-api/pulse',f'/authentication/v1/identity',f'/user-features-api/v1/user-features',f'/two-step-verification/v1/status',f'/account-settings-api/v1/account-settings',f'/account-settings-api/v1/users/{uid}/account-settings']),
+]
+res=[]
+for group,host,paths in cands:
+    for p in paths:
+        out={}
+        for label,(name,acc_id,s) in [('owner',A),('other',accts[1])]:
+            try:
+                r=s.get(host+p,timeout=15,allow_redirects=False); out[label]=(r.status_code,r.text[:160].replace('\n',' '))
+            except Exception as e: out[label]=('ERR',repr(e)[:80])
+        flag='*** NON-OWNER 2xx ***' if str(out['other'][0]).startswith('2') and str(out['owner'][0]).startswith('2') else ''
+        print(f'{group:16s} {out["owner"][0]!s:4s} {out["other"][0]!s:4s} {flag:20s} {host}{p[:90]}')
+        print(f'    owner={out["owner"][1][:120]}')
+        if flag: print(f'    other={out["other"][1][:120]}')
+        res.append({'group':group,'url':host+p,'owner':out['owner'],'other':out['other'],'flag':flag})
+        time.sleep(0.15)
+json.dump(res, open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\bola-sweep-probe.json','w',encoding='utf-8'), ensure_ascii=False, indent=1)
+print('probed',len(res))

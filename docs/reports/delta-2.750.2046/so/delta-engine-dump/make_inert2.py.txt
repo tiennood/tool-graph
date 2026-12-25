@@ -1,0 +1,14 @@
+﻿import struct
+src=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump\libzstd-runtime-reconstructed.so'
+out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump\libzstd-runtime-inert2.so'
+d=bytearray(open(src,'rb').read())
+e_shoff=struct.unpack_from('<Q',d,0x28)[0]; es=struct.unpack_from('<H',d,0x3A)[0]; en=struct.unpack_from('<H',d,0x3C)[0]; esi=struct.unpack_from('<H',d,0x3E)[0]
+shstr=struct.unpack_from('<Q',d,e_shoff+esi*es+0x18)[0]
+for i in range(en):
+    b=e_shoff+i*es; typ=struct.unpack_from('<I',d,b+4)[0]; off,size=struct.unpack_from('<QQ',d,b+0x18)
+    if typ==6:
+        for j in range(0,size,16):
+            tag,val=struct.unpack_from('<QQ',d,off+j)
+            if tag in (27,28): # INIT_ARRAYSZ, FINI_ARRAYSZ -> zero size only
+                struct.pack_into('<Q',d,off+j+8,0); print('zeroed size tag',tag)
+open(out,'wb').write(d); print('wrote inert2')

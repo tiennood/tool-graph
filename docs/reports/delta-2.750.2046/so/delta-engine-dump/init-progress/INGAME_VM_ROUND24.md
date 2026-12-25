@@ -1,0 +1,6 @@
+﻿# Round 24 (goal round 1/256) API-only in-game executor progress:
+- Delta pid 24527 still alive in Adopt Me; frida-server167 alive.
+- Backtrace from live VM handler entry 0x31c7328: [0x31c1578, 0x300a4d8, 0x1c04c44, 0x31c0ec8, 0x2275230, ...] (fuzzy, callers inside libroblox).
+- Tried to locate lua_pcall by pattern from our NDK Luau 0.751 build: our lua_pcall has distinctive mov w,#0x1f40 + stack-limit checks; libroblox has no direct matching 0x1f40 (Roblox compiler differs); our luau_load(0x5 args) build vs libroblox 0x31bd280 is internal bytecode reader taking >=6 args (x5 offset ptr, x6 out buffer, x7 ??); confirmed 0x31bd280 contains both 'bytecode type version mismatch' (0x31bd3c8) and 'bytecode corrupted' (0x31bd424) xrefs and has no BL/B callers found (likely jumped via tail/branch from wrapper).
+- Candidate VM entry from handler prologue: x27=lua_State*, x25=dispatch table base, x26=base, x28=pc. Live state captured 0x783d64dc50 / 0x784240d350.
+- No custom Lua execution achieved yet; next: trace caller of 0x31bd27c via Frida backtrace when hit during game loading, or identify luaD_call/lua_pcall through cross-references of runtime error handling; then call closure in live state.

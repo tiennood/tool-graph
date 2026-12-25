@@ -1,0 +1,19 @@
+package com.glue.deltaloader;
+import android.app.Activity;
+import android.os.Bundle;
+import android.util.Log;
+public class MainActivity extends Activity {
+    static { System.loadLibrary("deltaloader"); }
+    static native String loadEngine(String libPath, String rwPath);
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        String r;
+        try {
+            String dir = getApplicationInfo().nativeLibraryDir;
+            Log.i("DeltaLoader","nativeLibraryDir="+dir);
+            r = loadEngine(dir+"/libzstd-inert2.so", dir+"/libglue_rw.so");
+            Log.i("DeltaLoader","RESULT:\n"+r);
+        } catch (Throwable t) { r = "ERR " + Log.getStackTraceString(t); Log.e("DeltaLoader", r); }
+        try { java.io.FileOutputStream fos = new java.io.FileOutputStream(getFilesDir()+"/deltaloader.log"); fos.write(r.getBytes("UTF-8")); fos.close(); } catch(Exception e){}
+    }
+}

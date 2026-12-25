@@ -1,0 +1,36 @@
+{
+ "name": "librenderscript-toolkit.so",
+ "size": 394112,
+ "sha256": "84a2c8fc0fcd917cfd8e0b7ad7b6dc8ba60dfa7e398bf1ee924909051200bd27",
+ "export_count": 730,
+ "import_count": 89,
+ "export_categories": {
+  "JNI": 4,
+  "C++": 716,
+  "other": 10
+ },
+ "import_categories": {
+  "other": 87,
+  "C++": 2
+ },
+ "jni_exports_sample": [
+  "Java_com_google_android_renderscript_Toolkit_createNative",
+  "Java_com_google_android_renderscript_Toolkit_destroyNative",
+  "Java_com_google_android_renderscript_Toolkit_nativeConvolve",
+  "Java_com_google_android_renderscript_Toolkit_nativeConvolveBitmap"
+ ],
+ "urls_sample": [
+  "https://android.googlesource.com/toolchain/llvm-project"
+ ],
+ "markers": {
+  "has_JNI_OnLoad": 0,
+  "Dobby": 0,
+  "ptrace": 0,
+  "rustc": 0,
+  "imgui": 0,
+  "luau_lifter": 0,
+  "crashpad": 0,
+  "BoringSSL": 0,
+  "zstd": 0
+ }
+}

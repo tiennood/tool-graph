@@ -1,0 +1,11 @@
+﻿import re, math, collections, os, hashlib
+base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\runtime-dump'
+orig=open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so','rb').read()
+o_data=orig[0x614000:0x614000+11771440]
+d=open(os.path.join(base,'rx_0.bin'),'rb').read()
+print('lens',len(o_data),len(d),'identical',o_data==d)
+c=collections.Counter(d); H=-sum(v/len(d)*math.log2(v/len(d)) for v in c.values()); print('runtime rx_0 entropy',round(H,3),'zero%',round(d.count(0)/len(d)*100,1),'printable%',round(sum(32<=x<127 for x in d)/len(d)*100,1))
+print('head',d[:64].hex())
+ss=re.findall(rb'[\x20-\x7e]{6,}', d); print('strings',len(ss));
+for pat in [b'luau-lifter',b'DobbyHook',b'ImGui',b'imgui',b'evaluateExpression',b'HTTP',b'roblox',b'delta',b'gate',b'key',b'verify',b'license',b'https://',b'key-check',b'KEY_UPDATE_ERROR']:
+    print(pat, d.count(pat))

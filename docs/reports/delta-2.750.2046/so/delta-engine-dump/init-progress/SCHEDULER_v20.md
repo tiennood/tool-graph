@@ -1,0 +1,14 @@
+﻿# delta-exec v20 (round 11): real cooperative coroutine scheduler for task.*
+- Binary rebuilt (12,100,096 B); pushed.
+- Architecture: main chunk now runs inside a coroutine thread T (lua_newthread + lua_xmove from L) driven by `run_scheduler(T)` in main loop. Scheduler keeps vector<SchedCo{registry ref, wake time, done, main, retval}>; each loop picks earliest wake (sleep diff capped 5s), resumes thread via `lua_resume(T2, g_L, narg)`, handles LUA_OK (done), LUA_YIELD (reschedule), error (print runtime error, rc 7).
+- task.wait(sec): if yieldable -> set wake=now+sec, store retval=sec & hasret, `return lua_yield(L,0)`; scheduler resumes with narg=1 pushing retval -> `task.wait` returns sec to script. Non-yieldable fallback: usleep (capped 5s). Wall-clock timeout checked both in interrupt and task.wait/scheduler.
+- task.spawn(fn,...): new thread, moves fn+args, resumes immediately; on finish returns thread object handle (type 'thread'); on yield registers in g_cos and returns thread handle; error propagates to caller as Lua error. task.defer/delay(fn,...)/delay(sec,fn,...): create thread, queue with wake now / now+sec, return nil; scheduler runs later.
+- Verified via helper:
+  - `local x = task.wait(0.05) print("b", x)` -> `b\t0.05`, then `c`; rc 0.
+  - `task.spawn(function(a) return a*2 end, 21)` -> `spawn\tthread\tthread: 0x...`.
+  - `task.defer(fn); print("after defer")` -> `after defer` then `deferred`; rc 0.
+  - `task.delay(0.05, fn); print("after delay"); t=tick(); task.wait(0.1); print("dt>=", tick()-t >= 0.04)` -> `after delay`, `delayed`, `dt>=\ttrue`.
+  - interleave: `task.spawn(c1 then wait then c2); print(m1); task.wait(0.05); print(m2)` -> order `c1, m1, c2, m2`.
+  - child error `task.spawn(function() error("childboom") end)` -> rc 7 `runtime error: executor:1: childboom`.
+  - timeout `for i=1,10 do task.wait(0.2) end --timeout-ms 300` -> rc 7 `wall-clock timeout exceeded (300 ms)`.
+- Ceiling: single-threaded cooperative scheduler; no OS threads, no coroutine prioritization beyond wake time; task.wait from non-yieldable context still blocks via usleep.

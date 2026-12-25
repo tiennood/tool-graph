@@ -1,0 +1,14 @@
+﻿import re, os, hashlib, base64
+base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+os.makedirs(os.path.join(base,'extracted'),exist_ok=True)
+d=open(os.path.join(base,'libroblox.so'),'rb').read()
+keys=list(re.finditer(rb'-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]{100,}?-----END PUBLIC KEY-----', d))
+for i,m in enumerate(keys):
+    block=m.group(0); fn=os.path.join(base,'extracted',f'libroblox-rsa-pubkey-{i+1}.pem')
+    open(fn,'wb').write(block+b'\n')
+    body=block.split(b'\n',1)[1].rsplit(b'\n',1)[0].replace(b'\n',b''); der=base64.b64decode(body)
+    import struct
+    # SPKI: SEQUENCE { SEQUENCE rsaEncryption... BITSTRING ... INTEGER n ...}
+    print(f'key{i+1}: offset {hex(m.start())} sha256={hashlib.sha256(block).hexdigest()} derlen={len(der)} modulus_bits={(len(der)-38)*8}')
+# Also extract the first 8 CA certs? not needed; they are system CA bundle (OpenSSL)
+print('PUBLIC KEY blocks extracted:',len(keys))

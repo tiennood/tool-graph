@@ -1,0 +1,28 @@
+﻿--------- beginning of main
+12-24 18:34:52.519 30922 30922 I DeltaLoader: nativeLibraryDir=/data/app/~~ZR0SfVVYTZ-md-sRsq-kiw==/com.glue.deltaloader-uDkv40Y8MB948RgXUMZGng==/lib/arm64
+12-24 18:34:52.524 30922 30922 I DeltaLoader: RESULT len=1010
+12-24 18:34:52.524 30922 30922 I DeltaLoader: == deltaloader v3 pid=30922 rw=/data/app/~~ZR0SfVVYTZ-md-sRsq-kiw==/com.glue.deltaloader-uDkv40Y8MB948RgXUMZGng==/lib/arm64/libglue_rw_full.so
+12-24 18:34:52.524 30922 30922 I DeltaLoader: dlopen OK handle=0x4d313544578592b5 base=0x725fd35000
+12-24 18:34:52.524 30922 30922 I DeltaLoader: word@ed9dd4 before=0xd0001b88 seed@1249618=0000000000000000
+12-24 18:34:52.524 30922 30922 I DeltaLoader: rw mprotect=0 errno_ok=1
+12-24 18:34:52.524 30922 30922 I DeltaLoader: rw restored 299008 bytes rebased=506 delta=0xfffffffffdc75000
+12-24 18:34:52.524 30922 30922 I DeltaLoader: ctor 0 @0x114e058 ok
+12-24 18:34:52.524 30922 30922 I DeltaLoader: ctor 100 @0x7ddb70 ok
+12-24 18:34:52.524 30922 30922 I DeltaLoader: ctor 200 @0x83a670 ok
+12-24 18:34:52.524 30922 30922 I DeltaLoader: ctor 300 @0x8a207c ok
+12-24 18:34:52.524 30922 30922 I DeltaLoader: ctor 400 @0x98235c ok
+12-24 18:34:52.524 30922 30922 I DeltaLoader: ctor 500 @0xa06eec ok
+12-24 18:34:52.524 30922 30922 I DeltaLoader: ctor 600 @0xa586ac ok
+12-24 18:34:52.524 30922 30922 I DeltaLoader: ctor 700 @0xbe2bf4 ok
+12-24 18:34:52.524 30922 30922 I DeltaLoader: CTOR 721 @0xbe66f0 FAULT sig=11 fault=0x53530072657573 (off=0x53528e12922573)
+12-24 18:34:52.524 30922 30922 I DeltaLoader: CTOR 725 @0xc1bd6c FAULT sig=11 fault=0x53530072657573 (off=0x53528e12922573)
+12-24 18:34:52.524 30922 30922 I DeltaLoader: CTOR 732 @0xc38b18 FAULT sig=11 fault=0x53530072657573 (off=0x53528e12922573)
+12-24 18:34:52.524 30922 30922 I DeltaLoader: DONE ok=747 fail=3 firstfail=721
+12-24 18:34:52.524 30922 30922 I DeltaLoader: word@ed9dd4 after=0xd0001b88
+12-24 18:34:52.524 30922 30922 I DeltaLoader: probe fn 0x102a56c ret=0x4f8d1d80
+12-24 18:34:52.524 30922 30922 I DeltaLoader: dlsym JNI_OnLoad=0x0
+12-24 18:34:52.524 30922 30922 I DeltaLoader: dlsym zstd native=0x0
+12-24 18:34:52.524 30922 30922 I DeltaLoader: dlopen N
+12-24 18:34:52.524 30922 30922 I DeltaLoader: OLOAD=0x4d313544578592b5 (h=0x4d313544578592b5)
+12-24 18:34:52.524 30922 30922 I DeltaLoader: probe done
+12-24 18:34:52.524 30922 30922 I DeltaLoader: word@ed9dd4 final=0xd0001b88 seed=70f4b625de8179d1

@@ -1,0 +1,15 @@
+﻿import re, os, json
+d=open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libroblox.so','rb').read()
+urls=sorted(set(m.group(0).decode('latin1').rstrip('.,);\'"') for m in re.finditer(rb'https?://[^\x00-\x20"\'<>]+', d)))
+print('urls',len(urls))
+pat={}
+for u in urls:
+    if any(k in u.lower() for k in ('roblox','rbx','simulprod')):
+        try:
+            h=u.split('://',1)[1].split('/',1)[0]; p='/'+u.split('://',1)[1].split('/',1)[1] if '/' in u.split('://',1)[1] else '/'
+        except: continue
+        p2=re.sub(r'/\d{2,}(?=/|$|\?)','/{id}',p.split('?')[0]); pat.setdefault(h,set()).add(p2[:130])
+for h in sorted(pat):
+    if any(x in h for x in ('api','economy','users','auth','accounts','avatar','inventory','friends','groups','trades','privatemessages','clientsettings','locale','notifications','www.roblox','game','payments','commerce')):
+        ps=sorted(pat[h]); print('###',h,len(ps));
+        for p in ps[:20]: print('  ',p)

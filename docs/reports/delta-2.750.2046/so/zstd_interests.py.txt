@@ -1,0 +1,14 @@
+﻿import re, os
+p=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so'
+d=open(p,'rb').read()
+strings=re.findall(rb'[\x20-\x7e]{8,}', d)
+def find(pat, n=8):
+    r=[]; rx=re.compile(pat, re.I)
+    for s in strings:
+        t=s.decode('latin1')
+        if rx.search(t) and t not in r: r.append(t)
+        if len(r)>=n: break
+    return r
+for label,pat in [('URLs',r'https?://'),('delta',r'delta'),('luau',r'luau|lua'),('imGui',r'imgui|imgl'),('JNI/hook',r'jni|hook|inject'),('roblox',r'roblox'),('key/auth',r'keyless|gatekeeper|platoboost|license|licence|auth|token')]:
+    print('==',label); 
+    for t in find(pat,10): print('  ',t[:170])

@@ -1,0 +1,2190 @@
+[
+ {
+  "ev": "hooked"
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x78729136d0 libroblox.so!0x2bb16d0",
+   "0x78729136e4 libroblox.so!0x2bb16e4",
+   "0x7872913984 libroblox.so!0x2bb1984",
+   "0x78723f4ee8 libroblox.so!0x2692ee8",
+   "0x7872adc780 libroblox.so!0x2d7a780"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x7871d3366c libroblox.so!0x1fd166c",
+   "0x7871d33594 libroblox.so!0x1fd1594",
+   "0x7871964f10 libroblox.so!0x1c02f10"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 139,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d21ab4 libroblox.so!0x1fbfab4",
+   "0x7871966aac libroblox.so!0x1c04aac",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x7871cfd428 libroblox.so!0x1f9b428",
+   "0x7871d1fd00 libroblox.so!0x1fbdd00"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x7871d3366c libroblox.so!0x1fd166c",
+   "0x7871d33594 libroblox.so!0x1fd1594",
+   "0x7871964f10 libroblox.so!0x1c02f10"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x7871d3366c libroblox.so!0x1fd166c",
+   "0x7871d33594 libroblox.so!0x1fd1594",
+   "0x7871964f10 libroblox.so!0x1c02f10"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x7871964b6c libroblox.so!0x1c02b6c",
+   "0x787197f424 libroblox.so!0x1c1d424",
+   "0x7871964f10 libroblox.so!0x1c02f10"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 60,
+  "len": 59,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7bd849d430 libc.so!android_getaddrinfo_proxy+0x140",
+   "0x7bd849d0c4 libc.so!android_getaddrinfofornetcontext+0x624",
+   "0x7bd849cd98 libc.so!android_getaddrinfofornetcontext+0x2f8",
+   "0x7871d43d30 libroblox.so!0x1fe1d30",
+   "0x7bd849ca1c libc.so!getaddrinfo+0x38",
+   "0x7871d471d4 libroblox.so!0x1fe51d4"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 4,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d47154 libroblox.so!0x1fe5154",
+   "0x78729f780c libroblox.so!0x2c9580c",
+   "0x7bd84e77f4 libc.so!_ZL15__pthread_startPv+0xd4",
+   "0x7bd84833a0 libc.so!__start_thread+0x44",
+   "0x7bd84e7720 libc.so!_ZL15__pthread_startPv"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 71,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b3f14 boot-framework.oat!android.os.Handler.post+0x84",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce0a258 libart.so!nterp_helper+0xf58",
+   "0x792ce0a258 libart.so!nterp_helper+0xf58"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x7871d3366c libroblox.so!0x1fd166c",
+   "0x7871d33594 libroblox.so!0x1fd1594",
+   "0x7871964f10 libroblox.so!0x1c02f10"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x7871964b6c libroblox.so!0x1c02b6c",
+   "0x787197f424 libroblox.so!0x1c1d424",
+   "0x7871964f10 libroblox.so!0x1c02f10"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x7871d3366c libroblox.so!0x1fd166c",
+   "0x7871d33594 libroblox.so!0x1fd1594",
+   "0x7871964f10 libroblox.so!0x1c02f10"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x78719603cc libroblox.so!0x1bfe3cc",
+   "0x78761e4c68 libroblox.so!0x6482c68",
+   "0x7872735be0 libroblox.so!0x29d3be0"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x78719603cc libroblox.so!0x1bfe3cc",
+   "0x78761e4c68 libroblox.so!0x6482c68",
+   "0x7872735be0 libroblox.so!0x29d3be0"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x78719603cc libroblox.so!0x1bfe3cc",
+   "0x78761e4c68 libroblox.so!0x6482c68",
+   "0x7872735be0 libroblox.so!0x29d3be0"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x78719603cc libroblox.so!0x1bfe3cc",
+   "0x78761e4c68 libroblox.so!0x6482c68",
+   "0x7872735be0 libroblox.so!0x29d3be0"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 446,
+  "len": 43,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7bd849d430 libc.so!android_getaddrinfo_proxy+0x140",
+   "0x7bd849d0c4 libc.so!android_getaddrinfofornetcontext+0x624",
+   "0x7bd849cd98 libc.so!android_getaddrinfofornetcontext+0x2f8",
+   "0x7871d43d30 libroblox.so!0x1fe1d30",
+   "0x7bd849ca1c libc.so!getaddrinfo+0x38",
+   "0x7871d471d4 libroblox.so!0x1fe51d4"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd287a68 libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy20loadSystemPropertiesEv+0x128",
+   "0x7bd84739c4 libc.so!_ZN5scudo9AllocatorINS_13AndroidConfigEXadL_Z21scudo_malloc_postinitEEE10deallocateEPvNS_5Chunk6OriginEmm+0xd8",
+   "0x7bcd2637d4 libhwui.so!_ZN7androidL50android_view_ThreadedRenderer_loadSystemPropertiesEP7_JNIEnvP8_jobjectl+0x10",
+   "0x72470968 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x728ebafc boot-framework.oat!android.view.ViewRootImpl$7.run+0xdc",
+   "0x727b3518 boot-framework.oat!android.os.Handler.dispatchMessage+0x58",
+   "0x727b68bc boot-framework.oat!android.os.Looper.loopOnce+0x40c"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 92,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d21ab4 libroblox.so!0x1fbfab4",
+   "0x7876180ec0 libroblox.so!0x641eec0",
+   "0x7871d13340 libroblox.so!0x1fb1340",
+   "0x792d1512dc libart.so!_ZN3art7Monitor11MonitorExitEPNS_6ThreadENS_6ObjPtrINS_6mirror6ObjectEEE+0x110",
+   "0x7871d48118 libroblox.so!Java_com_roblox_engine_jni_NativeGLInterface_nativeInitClientSettings+0x78",
+   "0x792d262464 libart.so!_ZN3art22FetchStackTraceVisitor10VisitFrameEv+0x284"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 100,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d47154 libroblox.so!0x1fe5154",
+   "0x78729f780c libroblox.so!0x2c9580c",
+   "0x7bd84e77f4 libc.so!_ZL15__pthread_startPv+0xd4",
+   "0x7bd84833a0 libc.so!__start_thread+0x44",
+   "0x7bd84e7720 libc.so!_ZL15__pthread_startPv"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd28a708 libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy18notifyFramePendingEv+0xd0",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x729cdbb0 boot-framework.oat!android.view.ViewRootImpl.scheduleTraversals+0x100",
+   "0x729cb520 boot-framework.oat!android.view.ViewRootImpl.handleAppVisibility+0x100",
+   "0x729b6958 boot-framework.oat!android.view.ViewRootImpl$ViewRootHandler.handleMessageImpl+0x1088",
+   "0x7bdc1ec4cc libutils.so!_ZN7android12uptimeMillisEv+0x10",
+   "0x729b73b4 boot-framework.oat!android.view.ViewRootImpl$ViewRootHandler.handleMessage+0xc4"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 120,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7872751b50 libroblox.so!0x29efb50",
+   "0x7871d6178c libroblox.so!0x1fff78c",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7871966aac libroblox.so!0x1c04aac",
+   "0x7876180d98 libroblox.so!0x641ed98"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8",
+   "0x7871d38c30 libroblox.so!0x1fd6c30"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd288628 libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy10setStoppedEb+0x104",
+   "0x72471a3c boot-framework.oat!art_jni_trampoline+0x7c",
+   "0x729d0c20 boot-framework.oat!android.view.ViewRootImpl.setWindowStopped+0x90",
+   "0x728fa2bc boot-framework.oat!android.view.WindowManagerGlobal.setStoppedState+0x1ac",
+   "0x7274adec boot-framework.oat!android.app.Activity.performStop+0x2bc",
+   "0x725859e4 boot-framework.oat!android.app.ActivityThread.callActivityOnStop+0x1b4",
+   "0x7259ad4c boot-framework.oat!android.app.ActivityThread.performStopActivityInner+0x42c"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8",
+   "0x7871d38c30 libroblox.so!0x1fd6c30"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd289b0c libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy24destroyHardwareResourcesEv+0x100",
+   "0x72a24164 boot-framework.oat!android.view.ViewGroup.destroyHardwareResources+0xe4",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x729d0c84 boot-framework.oat!android.view.ViewRootImpl.setWindowStopped+0xf4",
+   "0x728fa2bc boot-framework.oat!android.view.WindowManagerGlobal.setStoppedState+0x1ac",
+   "0x7274adec boot-framework.oat!android.app.Activity.performStop+0x2bc",
+   "0x725859e4 boot-framework.oat!android.app.ActivityThread.callActivityOnStop+0x1b4"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 267,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7872735ffc libroblox.so!0x29d3ffc",
+   "0x7872735fc8 libroblox.so!0x29d3fc8",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7871d60514 libroblox.so!0x1ffe514"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd2880a8 libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy17setSurfaceControlEP15ASurfaceControl+0x13c",
+   "0x7924a1fb64 libandroid.so!ASurfaceControl_unregisterSurfaceStatsListener",
+   "0x7924a1fbe8 libandroid.so!ASurfaceControlStats_getAcquireTime",
+   "0x7924a1fc4c libandroid.so!ASurfaceControlStats_getFrameNumber",
+   "0x7924a20228 libandroid.so!ASurfaceTransaction_reparent",
+   "0x7924a20328 libandroid.so!ASurfaceTransaction_setVisibility",
+   "0x7924a20430 libandroid.so!ASurfaceTransaction_setZOrder"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 269,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7871d60514 libroblox.so!0x1ffe514",
+   "0x7871966aac libroblox.so!0x1c04aac",
+   "0x7871d1b82c libroblox.so!0x1fb982c"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd28b764 libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy30setASurfaceTransactionCallbackERKNSt3__18functionIFblllEEE+0x1b4",
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd264100 libhwui.so!_ZN7androidL60android_view_ThreadedRenderer_setASurfaceTransactionCallbackEP7_JNIEnvP8_jobjectlS3_+0xfc",
+   "0x7924a1fc4c libandroid.so!ASurfaceControlStats_getFrameNumber",
+   "0x7924a20228 libandroid.so!ASurfaceTransaction_reparent",
+   "0x7924a20328 libandroid.so!ASurfaceTransaction_setVisibility",
+   "0x7bbe749b30 libandroid_runtime.so!_ZN7androidL13nativeReleaseEP7_JNIEnvP7_jclassl+0x68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 269,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7871d60514 libroblox.so!0x1ffe514",
+   "0x7871966aac libroblox.so!0x1c04aac",
+   "0x7871d1b82c libroblox.so!0x1fb982c"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd28b9d8 libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy42setPrepareSurfaceControlForWebviewCallbackERKNSt3__18functionIFvvEEE+0x1b4",
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd2642a8 libhwui.so!_ZN7androidL72android_view_ThreadedRenderer_setPrepareSurfaceControlForWebviewCallbackEP7_JNIEnvP8_jobjectlS3_+0xfc",
+   "0x7924a1fc4c libandroid.so!ASurfaceControlStats_getFrameNumber",
+   "0x7924a20228 libandroid.so!ASurfaceTransaction_reparent",
+   "0x7924a20328 libandroid.so!ASurfaceTransaction_setVisibility",
+   "0x7bbe749b30 libandroid_runtime.so!_ZN7androidL13nativeReleaseEP7_JNIEnvP7_jclassl+0x68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 67,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x792d30be10 libart.so!artLockObjectFromCode+0x28",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x724d48cc boot-framework.oat!android.app.QueuedWork.queue+0x14c",
+   "0x725dc934 boot-framework.oat!android.app.SharedPreferencesImpl$EditorImpl.commitToMemory+0x654",
+   "0x725de294 boot-framework.oat!android.app.SharedPreferencesImpl.enqueueDiskWrite+0x154"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 447,
+  "len": 44,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7bd849d430 libc.so!android_getaddrinfo_proxy+0x140",
+   "0x7bd849d0c4 libc.so!android_getaddrinfofornetcontext+0x624",
+   "0x7bd849cd98 libc.so!android_getaddrinfofornetcontext+0x2f8",
+   "0x7bd849ca7c libc.so!android_getaddrinfofornet+0x3c",
+   "0x79229a2564 libjavacore.so!_ZL25Linux_android_getaddrinfoP7_JNIEnvP8_jobjectP8_jstringS2_i+0x154",
+   "0x7121c7b4 boot-core-libart.oat!art_jni_trampoline+0x94"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 449,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x728444d0 boot-framework.oat!android.os.Handler$MessengerImpl.send+0x80",
+   "0x725688b8 boot-framework.oat![DEDUPED] ?.createFromParcel+0x38",
+   "0x72830ccc boot-framework.oat!android.os.IMessenger$Stub.onTransact+0x1ac",
+   "0x72805b70 boot-framework.oat!android.os.Binder.execTransactInternal+0x3f0"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 448,
+  "len": 3376,
+  "bt": [
+   "0x79229af57c libjavacore.so!_ZL16Linux_writeBytesP7_JNIEnvP8_jobjectS2_S2_ii+0xb0",
+   "0x7121c3f4 boot-core-libart.oat!art_jni_trampoline+0x94",
+   "0x71253074 boot-core-libart.oat!libcore.io.ForwardingOs.write+0x154",
+   "0x72cc9c30 boot-core-icu4j.oat!com.android.icu.charset.CharsetEncoderICU.encodeLoop+0x200",
+   "0x71232d78 boot-core-libart.oat!libcore.io.IoBridge.write+0xc8",
+   "0x7113bbc4 boot.oat!java.io.FileOutputStream.write+0xf4",
+   "0x72a9794c boot-framework.oat!com.android.internal.util.FastXmlSerializer.flush+0x24c",
+   "0x72a974b0 boot-framework.oat!com.android.internal.util.FastXmlSerializer.endDocument+0x30"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd289b0c libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy24destroyHardwareResourcesEv+0x100",
+   "0x72a24164 boot-framework.oat!android.view.ViewGroup.destroyHardwareResources+0xe4",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x729c8424 boot-framework.oat!android.view.ViewRootImpl.destroyHardwareResources+0x154",
+   "0x729c2084 boot-framework.oat!android.view.ViewRootImpl.performTraversals+0x5b4",
+   "0x7be4256d50 libbase.so!0x1f416d50",
+   "0x7bdd255824 liblog.so!__android_log_buf_write+0x74"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd288dbc libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy7destroyEv+0x100",
+   "0x72a24164 boot-framework.oat!android.view.ViewGroup.destroyHardwareResources+0xe4",
+   "0x7247407c boot-framework.oat!art_jni_trampoline+0x7c",
+   "0x729c8450 boot-framework.oat!android.view.ViewRootImpl.destroyHardwareResources+0x180",
+   "0x729c2084 boot-framework.oat!android.view.ViewRootImpl.performTraversals+0x5b4",
+   "0x7be4256d50 libbase.so!0x1f416d50",
+   "0x7bdd255824 liblog.so!__android_log_buf_write+0x74"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd288384 libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy5pauseEv+0x128",
+   "0x70f57c00 boot.oat!java.util.Arrays.equals+0xe0",
+   "0x7bcd2638f0 libhwui.so!_ZN7androidL35android_view_ThreadedRenderer_pauseEP7_JNIEnvP8_jobjectl+0x10",
+   "0x72470968 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x7253bb68 boot-framework.oat!android.graphics.HardwareRenderer.pause+0x38",
+   "0x729c659c boot-framework.oat!android.view.ViewRootImpl.relayoutWindow+0xa6c",
+   "0x70f26ac8 boot.oat!java.lang.ThreadLocal.get+0x48"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd288384 libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy5pauseEv+0x128",
+   "0x70f57c00 boot.oat!java.util.Arrays.equals+0xe0",
+   "0x7bcd2638f0 libhwui.so!_ZN7androidL35android_view_ThreadedRenderer_pauseEP7_JNIEnvP8_jobjectl+0x10",
+   "0x72470968 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x7253bb68 boot-framework.oat!android.graphics.HardwareRenderer.pause+0x38",
+   "0x729c685c boot-framework.oat!android.view.ViewRootImpl.relayoutWindow+0xd2c",
+   "0x70f26ac8 boot.oat!java.lang.ThreadLocal.get+0x48"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd2880a8 libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy17setSurfaceControlEP15ASurfaceControl+0x13c",
+   "0x7924a1fb64 libandroid.so!ASurfaceControl_unregisterSurfaceStatsListener",
+   "0x7924a1fbe8 libandroid.so!ASurfaceControlStats_getAcquireTime",
+   "0x7924a1fc4c libandroid.so!ASurfaceControlStats_getFrameNumber",
+   "0x7924a20228 libandroid.so!ASurfaceTransaction_reparent",
+   "0x7924a20328 libandroid.so!ASurfaceTransaction_setVisibility",
+   "0x7924a20430 libandroid.so!ASurfaceTransaction_setZOrder"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 96,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b4764 boot-framework.oat!android.os.Handler.sendMessage+0x54",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce0a258 libart.so!nterp_helper+0xf58",
+   "0x724f021c boot-framework.oat!android.content.ComponentCallbacksController$$ExternalSyntheticLambda1.accept+0x9c"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 88,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7bcd289ce0 libhwui.so!_ZN7android10uirenderer12renderthread11RenderProxy10trimMemoryEi+0xf8",
+   "0x72477268 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x728fa6b4 boot-framework.oat!android.view.WindowManagerGlobal.trimMemory+0x204",
+   "0x72594978 boot-framework.oat!android.app.ActivityThread.handleTrimMemory+0x188",
+   "0x72b54d70 boot-framework.oat!com.android.internal.policy.DecorView.getCaptionInsetsHeight+0x70",
+   "0x724aa2a8 boot-framework.oat!android.app.ActivityThread$ApplicationThread$$ExternalSyntheticLambda2.accept+0x98",
+   "0x72b3eae0 boot-framework.oat!com.android.internal.util.function.pooled.PooledLambdaImpl.doInvoke+0x3380"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 119,
+  "len": 8,
+  "bt": [
+   "0x7905352a68 libGLES_mali.so!0x1724a68",
+   "0x7905437244 libGLES_mali.so!0x1809244",
+   "0x7905435844 libGLES_mali.so!0x1807844",
+   "0x7905435674 libGLES_mali.so!0x1807674",
+   "0x79054356a0 libGLES_mali.so!0x18076a0",
+   "0x7bd84e77f4 libc.so!_ZL15__pthread_startPv+0xd4",
+   "0x7bd84e7798 libc.so!_ZL15__pthread_startPv+0x78",
+   "0x7bd84833a0 libc.so!__start_thread+0x44"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 113,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180ec0 libroblox.so!0x641eec0",
+   "0x7871d13340 libroblox.so!0x1fb1340",
+   "0x7871d66618 libroblox.so!Java_com_roblox_engine_jni_NativeGLInterface_nativePostClientSettingsLoadedInitialization3+0x50"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 67,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x792d30be10 libart.so!artLockObjectFromCode+0x28",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x724d48cc boot-framework.oat!android.app.QueuedWork.queue+0x14c",
+   "0x725dc934 boot-framework.oat!android.app.SharedPreferencesImpl$EditorImpl.commitToMemory+0x654",
+   "0x725de294 boot-framework.oat!android.app.SharedPreferencesImpl.enqueueDiskWrite+0x154"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 111,
+  "len": 8,
+  "bt": [
+   "0x7905434098 libGLES_mali.so!0x1806098",
+   "0x7905433a10 libGLES_mali.so!0x1805a10",
+   "0x790536733c libGLES_mali.so!0x173933c",
+   "0x79043ec460 libGLES_mali.so!0x7be460",
+   "0x790441f588 libGLES_mali.so!0x7f1588",
+   "0x79043ad83c libGLES_mali.so!0x77f83c",
+   "0x7bcd5a3614 libhwui.so!_ZN7GrGLGpu13onSubmitToGpuEb+0x3c",
+   "0x7bcd52e4c8 libhwui.so!_ZN5GrGpu11submitToGpuEb+0x6c"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 123,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871d1fd88 libroblox.so!0x1fbdd88",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x787196674c libroblox.so!0x1c0474c",
+   "0x7871969d90 libroblox.so!0x1c07d90"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x7871964b6c libroblox.so!0x1c02b6c",
+   "0x787197f424 libroblox.so!0x1c1d424",
+   "0x7871964f10 libroblox.so!0x1c02f10"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 107,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871d1fd88 libroblox.so!0x1fbdd88",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x787196674c libroblox.so!0x1c0474c",
+   "0x7871969d90 libroblox.so!0x1c07d90"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 93,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871d1fd88 libroblox.so!0x1fbdd88",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x787196674c libroblox.so!0x1c0474c",
+   "0x7871969d90 libroblox.so!0x1c07d90"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 129,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7871966aac libroblox.so!0x1c04aac",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 113,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 96,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 91,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 88,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 97,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 99,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 96,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 101,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 102,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 106,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 98,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 105,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 102,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 101,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 96,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 105,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 99,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 95,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 99,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 90,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 93,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 95,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 113,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 97,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 101,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 98,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 111,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 102,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 96,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 97,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 93,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 102,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 97,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 101,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 101,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 101,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 102,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 98,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 101,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 92,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 96,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 103,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 99,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 112,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 89,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x7871d1fd00 libroblox.so!0x1fbdd00"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 122,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x7871d1fd00 libroblox.so!0x1fbdd00"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 87,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x7871d1fd00 libroblox.so!0x1fbdd00"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 118,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x787273ad68 libroblox.so!0x29d8d68"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 188,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x7871d1fd00 libroblox.so!0x1fbdd00"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 224,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x78719646d0 libroblox.so!0x1c026d0"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 315,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x7871d1fd00 libroblox.so!0x1fbdd00"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 129,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x7bd84dfd88 libc.so!_ZL12__FILE_closeP7__sFILE+0x1ac"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 121,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x7871d1fd00 libroblox.so!0x1fbdd00"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 71,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b3f14 boot-framework.oat!android.os.Handler.post+0x84",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce0a258 libart.so!nterp_helper+0xf58",
+   "0x792ce0a258 libart.so!nterp_helper+0xf58"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 67,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x710fe830 boot.oat!java.util.HashMap.putVal+0x250",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x724d48cc boot-framework.oat!android.app.QueuedWork.queue+0x14c",
+   "0x725dc934 boot-framework.oat!android.app.SharedPreferencesImpl$EditorImpl.commitToMemory+0x654",
+   "0x725de294 boot-framework.oat!android.app.SharedPreferencesImpl.enqueueDiskWrite+0x154"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 71,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b3f14 boot-framework.oat!android.os.Handler.post+0x84",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x724bdf54 boot-framework.oat!android.app.LoadedApk$ServiceDispatcher.doConnected+0x5d4",
+   "0x724bd0b8 boot-framework.oat!android.app.LoadedApk$ServiceDispatcher$RunConnection.run+0x78"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x7871dba3b0 libroblox.so!0x20583b0",
+   "0x787619508c libroblox.so!0x643308c",
+   "0x7871964f10 libroblox.so!0x1c02f10"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 119,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b4764 boot-framework.oat!android.os.Handler.sendMessage+0x54",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce10970 libart.so!art_quick_invoke_stub+0x230",
+   "0x792ce10970 libart.so!art_quick_invoke_stub+0x230"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 125,
+  "len": 16786,
+  "bt": [
+   "0x79229af57c libjavacore.so!_ZL16Linux_writeBytesP7_JNIEnvP8_jobjectS2_S2_ii+0xb0",
+   "0x7121c3f4 boot-core-libart.oat!art_jni_trampoline+0x94",
+   "0x71253074 boot-core-libart.oat!libcore.io.ForwardingOs.write+0x154",
+   "0x72cc9c30 boot-core-icu4j.oat!com.android.icu.charset.CharsetEncoderICU.encodeLoop+0x200",
+   "0x71232d78 boot-core-libart.oat!libcore.io.IoBridge.write+0xc8",
+   "0x7113bbc4 boot.oat!java.io.FileOutputStream.write+0xf4",
+   "0x72a9794c boot-framework.oat!com.android.internal.util.FastXmlSerializer.flush+0x24c",
+   "0x72a974b0 boot-framework.oat!com.android.internal.util.FastXmlSerializer.endDocument+0x30"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 449,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x728444d0 boot-framework.oat!android.os.Handler$MessengerImpl.send+0x80",
+   "0x725688b8 boot-framework.oat![DEDUPED] ?.createFromParcel+0x38",
+   "0x72830ccc boot-framework.oat!android.os.IMessenger$Stub.onTransact+0x1ac",
+   "0x72805b70 boot-framework.oat!android.os.Binder.execTransactInternal+0x3f0"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 127,
+  "len": 64,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7bd849d430 libc.so!android_getaddrinfo_proxy+0x140",
+   "0x7bd849d0c4 libc.so!android_getaddrinfofornetcontext+0x624",
+   "0x7bd849cd98 libc.so!android_getaddrinfofornetcontext+0x2f8",
+   "0x792d07f618 libart.so!_ZN3art3JNIILb0EE11GetIntFieldEP7_JNIEnvP8_jobjectP9_jfieldID+0x258",
+   "0x7bd849ca7c libc.so!android_getaddrinfofornet+0x3c",
+   "0x79229a2564 libjavacore.so!_ZL25Linux_android_getaddrinfoP7_JNIEnvP8_jobjectP8_jstringS2_i+0x154"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 125,
+  "len": 424,
+  "bt": [
+   "0x79229af57c libjavacore.so!_ZL16Linux_writeBytesP7_JNIEnvP8_jobjectS2_S2_ii+0xb0",
+   "0x7121c3f4 boot-core-libart.oat!art_jni_trampoline+0x94",
+   "0x71253074 boot-core-libart.oat!libcore.io.ForwardingOs.write+0x154",
+   "0x72cc9c30 boot-core-icu4j.oat!com.android.icu.charset.CharsetEncoderICU.encodeLoop+0x200",
+   "0x71232d78 boot-core-libart.oat!libcore.io.IoBridge.write+0xc8",
+   "0x7113bbc4 boot.oat!java.io.FileOutputStream.write+0xf4",
+   "0x72a9794c boot-framework.oat!com.android.internal.util.FastXmlSerializer.flush+0x24c",
+   "0x72a974b0 boot-framework.oat!com.android.internal.util.FastXmlSerializer.endDocument+0x30"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 53,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x725a5588 boot-framework.oat!android.app.ActivityThread.releaseProvider+0x538",
+   "0x792d129188 libart.so!_ZN3art6mirror5Class15FindClassMethodENS_6ObjPtrINS0_8DexCacheEEEjNS_11PointerSizeE+0x348",
+   "0x726b6910 boot-framework.oat!android.app.ContextImpl$ApplicationContentResolver.releaseUnstableProvider+0x50"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c",
+   "0x7871d392b8 libroblox.so!0x1fd72b8"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 53,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x792d30be10 libart.so!artLockObjectFromCode+0x28",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x72804c44 boot-framework.oat!android.os.AsyncTask$3.call+0x324",
+   "0x71113884 boot.oat!java.util.concurrent.FutureTask.run+0x124",
+   "0x711841a0 boot.oat!java.util.concurrent.ThreadPoolExecutor.runWorker+0x430"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 125,
+  "len": 1182,
+  "bt": [
+   "0x79229af57c libjavacore.so!_ZL16Linux_writeBytesP7_JNIEnvP8_jobjectS2_S2_ii+0xb0",
+   "0x7121c3f4 boot-core-libart.oat!art_jni_trampoline+0x94",
+   "0x71253074 boot-core-libart.oat!libcore.io.ForwardingOs.write+0x154",
+   "0x72cc9c30 boot-core-icu4j.oat!com.android.icu.charset.CharsetEncoderICU.encodeLoop+0x200",
+   "0x71232d78 boot-core-libart.oat!libcore.io.IoBridge.write+0xc8",
+   "0x7113bbc4 boot.oat!java.io.FileOutputStream.write+0xf4",
+   "0x72a9794c boot-framework.oat!com.android.internal.util.FastXmlSerializer.flush+0x24c",
+   "0x72a974b0 boot-framework.oat!com.android.internal.util.FastXmlSerializer.endDocument+0x30"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7872912c54 libroblox.so!0x2bb0c54",
+   "0x7872912cd8 libroblox.so!0x2bb0cd8",
+   "0x7871a0c340 libroblox.so!0x1caa340",
+   "0x7871a0c17c libroblox.so!0x1caa17c",
+   "0x787619508c libroblox.so!0x643308c"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 53,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x792d30be10 libart.so!artLockObjectFromCode+0x28",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x724bd75c boot-framework.oat!android.app.LoadedApk$ServiceDispatcher.connected+0x18c",
+   "0x72753274 boot-framework.oat!android.app.LoadedApk$ServiceDispatcher$InnerConnection.connected+0x94",
+   "0x726e76f0 boot-framework.oat!android.app.IServiceConnection$Stub.onTransact+0x220"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 133,
+  "len": 43,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7bd849d430 libc.so!android_getaddrinfo_proxy+0x140",
+   "0x7bd849d0c4 libc.so!android_getaddrinfofornetcontext+0x624",
+   "0x7bd849cd98 libc.so!android_getaddrinfofornetcontext+0x2f8",
+   "0x7871d43d30 libroblox.so!0x1fe1d30",
+   "0x7bd849ca1c libc.so!getaddrinfo+0x38",
+   "0x7871d471d4 libroblox.so!0x1fe51d4"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 125,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d47154 libroblox.so!0x1fe5154",
+   "0x78729f780c libroblox.so!0x2c9580c",
+   "0x78729f7804 libroblox.so!0x2c95804",
+   "0x7bd84e77f4 libc.so!_ZL15__pthread_startPv+0xd4",
+   "0x7bd84833a0 libc.so!__start_thread+0x44",
+   "0x7bd84e7720 libc.so!_ZL15__pthread_startPv"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 119,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b4764 boot-framework.oat!android.os.Handler.sendMessage+0x54",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce0a258 libart.so!nterp_helper+0xf58",
+   "0x792ce0b078 libart.so!nterp_helper+0x1d78"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 119,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b3f14 boot-framework.oat!android.os.Handler.post+0x84",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce0b078 libart.so!nterp_helper+0x1d78",
+   "0x792ce0b124 libart.so!nterp_helper+0x1e24"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 53,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x792d30be10 libart.so!artLockObjectFromCode+0x28",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b3f14 boot-framework.oat!android.os.Handler.post+0x84",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce0b078 libart.so!nterp_helper+0x1d78"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 87,
+  "len": 8,
+  "bt": [
+   "0x7871d36784 libroblox.so!0x1fd4784",
+   "0x7871d36728 libroblox.so!0x1fd4728",
+   "0x7871d366dc libroblox.so!0x1fd46dc",
+   "0x7871df2554 libroblox.so!0x2090554",
+   "0x78719609b8 libroblox.so!0x1bfe9b8",
+   "0x7871d396b8 libroblox.so!0x1fd76b8",
+   "0x7871d60e74 libroblox.so!0x1ffee74",
+   "0x7871d3935c libroblox.so!0x1fd735c"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 53,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x792d30be10 libart.so!artLockObjectFromCode+0x28",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b3f14 boot-framework.oat!android.os.Handler.post+0x84",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce0b078 libart.so!nterp_helper+0x1d78"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 53,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x792d30be10 libart.so!artLockObjectFromCode+0x28",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b3f14 boot-framework.oat!android.os.Handler.post+0x84",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce0b078 libart.so!nterp_helper+0x1d78"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 53,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x792d30be10 libart.so!artLockObjectFromCode+0x28",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b3f14 boot-framework.oat!android.os.Handler.post+0x84",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce10970 libart.so!art_quick_invoke_stub+0x230"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 53,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x792d30be10 libart.so!artLockObjectFromCode+0x28",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x792d262e44 libart.so!_ZZN3art12StackVisitor9WalkStackILNS0_16CountTransitionsE0EZNKS_6Thread16GetCurrentMethodEPjbbE4$_76EEvRKT0_PS3_PNS_7ContextENS0_13StackWalkKindEbbEN18LambdaStackVisitor10VisitFrameEv.f62ca6196f98fcdd9ffb483d058a3243+0x14",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x7296003c boot-framework.oat!android.view.Choreographer$FrameDisplayEventReceiver.onVsync+0x37c",
+   "0x792d202edc libart.so!_ZN3art17InvokeWithVarArgsIPNS_9ArtMethodEEENS_6JValueERKNS_33ScopedObjectAccessAlreadyRunnableEP8_jobjectT_St9__va_list+0x1c4"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 71,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b3f14 boot-framework.oat!android.os.Handler.post+0x84",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce0a258 libart.so!nterp_helper+0xf58",
+   "0x792ce0a258 libart.so!nterp_helper+0xf58"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 53,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x792d30be10 libart.so!artLockObjectFromCode+0x28",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b3f14 boot-framework.oat!android.os.Handler.post+0x84",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce0b078 libart.so!nterp_helper+0x1d78"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 128,
+  "len": 105,
+  "bt": [
+   "0x7bd84ded04 libc.so!__swrite+0x30",
+   "0x7bd84e2c20 libc.so!fflush+0x1ac",
+   "0x7871d61be0 libroblox.so!0x1fffbe0",
+   "0x7871964e38 libroblox.so!0x1c02e38",
+   "0x7871d21e58 libroblox.so!0x1fbfe58",
+   "0x7876180d98 libroblox.so!0x641ed98",
+   "0x7871d25bd0 libroblox.so!0x1fc3bd0",
+   "0x7871d1fd00 libroblox.so!0x1fbdd00"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 53,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x727b3f14 boot-framework.oat!android.os.Handler.post+0x84",
+   "0x792ce0a2b4 libart.so!nterp_helper+0xfb4",
+   "0x792ce10970 libart.so!art_quick_invoke_stub+0x230",
+   "0x792ce79760 libart.so!_ZN3art9ArtMethod6InvokeEPNS_6ThreadEPjjPNS_6JValueEPKc+0xbc"
+  ]
+ },
+ {
+  "ev": "write",
+  "fd": 67,
+  "len": 8,
+  "bt": [
+   "0x7bdc1f1340 libutils.so!_ZN7android6Looper4wakeEv+0x3c",
+   "0x7246fe48 boot-framework.oat!art_jni_trampoline+0x78",
+   "0x792d14fabc libart.so!_ZN3art7Monitor6UnlockEPNS_6ThreadE+0x15c",
+   "0x727b889c boot-framework.oat!android.os.MessageQueue.enqueueMessage+0x1bc",
+   "0x727b4b54 boot-framework.oat!android.os.Handler.sendMessageAtTime+0x1d4",
+   "0x724d48cc boot-framework.oat!android.app.QueuedWork.queue+0x14c",
+   "0x725dc934 boot-framework.oat!android.app.SharedPreferencesImpl$EditorImpl.commitToMemory+0x654",
+   "0x725de294 boot-framework.oat!android.app.SharedPreferencesImpl.enqueueDiskWrite+0x154"
+  ]
+ }
+]

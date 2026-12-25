@@ -1,0 +1,27 @@
+[
+ {
+  "ev": "hooked"
+ },
+ {
+  "ev": "w",
+  "n": 307,
+  "data": "GET /android/v2/495386794a3f12755f39601784d376bc6b3326a22769cd08c7e81aec0dfe5e78/settings HTTP/1.1\r\nContent-Type: application/json\r\nUser-Agent: Dalvik/2.1.0 (Linux; U; Android 13; 2201117PG Build/TP1A.220624.014)\r\nHost: otpi0g.cdn-settings.appsflyersdk.com\r\nConnection: Keep-Alive\r\nAccept-Encoding: gzip\r\n\r\n"
+ },
+ {
+  "ev": "r",
+  "n": 443,
+  "data": "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 45\r\nConnection: keep-alive\r\nServer: awselb/2.0\r\nDate: Fri, 18 Dec 2026 19:52:18 GMT\r\nX-Amz-Meta-Af-Auth-V1: d509a205680c\r\nVia: 1.1 b6dbda254a39d6fcade7be323534f7ea.cloudfront.net (CloudFront)\r\nAge: 468391\r\nX-Cache: Hit from cloudfront\r\nX-Amz-Cf-Pop: HKG62-P1\r\nX-Amz-Cf-Id: b9ggYGLMNXLyaQ65oQ0soPOpYiiKMQXM_ZANtmv66txBCsc17K9m9A==\r\n\r\n{\"features\":{},\"ver\":\"default.v1.1637149529\"}"
+ },
+ {
+  "ev": "err",
+  "msg": "Error: can't decode byte 0x00 in position 0"
+ },
+ {
+  "ev": "err",
+  "msg": "Error: can't decode byte 0x00 in position 0"
+ },
+ {
+  "ev": "err",
+  "msg": "Error: can't decode byte 0x00 in position 0"
+ }
+]

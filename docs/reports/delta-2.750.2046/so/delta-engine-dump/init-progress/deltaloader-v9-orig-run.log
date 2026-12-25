@@ -1,0 +1,9 @@
+﻿--------- beginning of main
+12-24 18:48:18.289 33969 33969 I DeltaLoader: nativeLibraryDir=/data/app/~~Ze2EshzbiDk585K3ZijGuQ==/com.glue.deltaloader-QmviqFymgbGhm4A1MEP7Rw==/lib/arm64
+12-24 18:48:19.753 33969 33969 I DeltaLoader: RESULT len=286
+12-24 18:48:19.753 33969 33969 I DeltaLoader: == deltaloader v9 orig-packed pid=33969
+12-24 18:48:19.753 33969 33969 I DeltaLoader: dlopen OK base=0x7265885000
+12-24 18:48:19.753 33969 33969 I DeltaLoader: entries: ed9dd4=0xd0001b88  rx_head=d503245f 90005b20 91000000 142d87ad
+12-24 18:48:19.753 33969 33969 I DeltaLoader: init_array[0..3]=00000072669d3058 000000726688f07c 000000726688f32c 00000072669927f4
+12-24 18:48:19.753 33969 33969 I DeltaLoader: dlsym JNI_OnLoad=0x7265f0db38
+12-24 18:48:19.753 33969 33969 I DeltaLoader: probe 0x102a56c ret=0x4f8d3950

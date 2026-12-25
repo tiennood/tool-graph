@@ -1,0 +1,7 @@
+﻿import struct
+p=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so'
+d=open(p,'rb').read(); e_shoff=struct.unpack_from('<Q',d,0x28)[0]; e_shentsize=struct.unpack_from('<H',d,0x3A)[0]; e_shnum=struct.unpack_from('<H',d,0x3C)[0]; e_shstrndx=struct.unpack_from('<H',d,0x3E)[0]
+shstr=struct.unpack_from('<Q',d,e_shoff+e_shstrndx*e_shentsize+0x18)[0]
+for i in range(e_shnum):
+    b=e_shoff+i*e_shentsize; no,typ=struct.unpack_from('<II',d,b); off,size=struct.unpack_from('<QQ',d,b+0x18)
+    nm=d[shstr+no:d.find(b'\0',shstr+no)].decode('latin1'); print(nm,hex(off),size)

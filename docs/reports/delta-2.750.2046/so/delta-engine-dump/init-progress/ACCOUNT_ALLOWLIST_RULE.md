@@ -1,0 +1,5 @@
+﻿# RULE from He (2026-12-24 22:1x): ONLY use the 6 clone accounts He provided (SwiftSolar9g5y, HunterJelly201785, Plasma_Titanzhj, MightyCyber201387, JamesCircuit33455, IrisBlade71359). FORBIDDEN to use any other account (including endfu from MuMu cookie.txt).
+- Saved allowlist: ~/.vmoscloud/roblox/allowed-accounts.json (6 usernames + ids).
+- Actions taken: overwrote native+WebView cookie with allowlisted HunterJelly201785; killed frida; restarted Delta pid 32558 -> logcat shows "User is moderated" (fresh clone accounts all moderated; web API also 403 User is moderated for all 5; SwiftSolar9g5y cookie invalidated and password login hits captcha Challenge required).
+- Removed non-allowed endfu cookie from native store: nativeSetMultipleCookies(".roblox.com", expired .ROBLOSECURITY header) -> real .ROBLOSECURITY removed (remaining junk cookie names Max-Age=0 etc); WebView removeAllCookies; killed frida; restarted Delta pid 33247.
+# Result: no usable allowlisted account currently able to login (clones moderated, SwiftSolar invalidated+captcha). Cannot play/join game until He provides working cookie/password for an allowlisted account (or unmoderation).

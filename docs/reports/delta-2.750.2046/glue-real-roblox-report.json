@@ -1,0 +1,94 @@
+{
+  "name": "delta-2.750.2046-live-roblox-identity",
+  "base_url": "https://users.roblox.com",
+  "started_at": "2026-12-24T07:37:31.9572059Z",
+  "duration_ms": 412.44,
+  "observation_count": 1,
+  "verdicts": null,
+  "summary": {
+    "bola": 0,
+    "idor": 0,
+    "race": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "info": 0
+  },
+  "observations": [
+    {
+      "case_id": "identity",
+      "owner": "SwiftSolar9g5y",
+      "request": "GET /v1/users/authenticated",
+      "account": "SwiftSolar9g5y",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://users.roblox.com/v1/users/authenticated",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 07:37:32 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "aebfcd4d-6a3e-e2c2-780e-dfebe513cd80"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Set-Cookie": [
+            "\u003credacted\u003e"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "Vary": [
+            "Accept-Encoding"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "8"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "200, 300;w=60, 200;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "199"
+          ],
+          "X-Ratelimit-Reset": [
+            "27"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"id\":12244916561,\"name\":\"SwiftSolar9g5y\",\"displayName\":\"SwiftSolar9g5y\"}",
+        "sha256_body": "97a1bb22ae0c3492c6d9be181d96187396b315f0fb113e719c5c2cea86b51ea9",
+        "latency_ms": 412.44
+      }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+﻿import struct, glob, os
+for p in sorted(glob.glob(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\*.so')):
+    d=open(p,'rb').read()
+    if d[:4]!=b'\x7fELF': print(os.path.basename(p),'NOT ELF'); continue
+    cls=d[4]; e_machine=struct.unpack_from('<H',d,0x12)[0]
+    e_shoff=struct.unpack_from('<Q',d,0x28)[0]; e_shnum=struct.unpack_from('<H',d,0x3C)[0]
+    print(f'{os.path.basename(p):32s} size={len(d):9d} {64 if cls==2 else 32}bit machine={e_machine} sections={e_shnum}')

@@ -1,0 +1,6 @@
+﻿# Goal round 2/256: crash cause found: hooking bytecode reader 0x31bd27c while re-joining game crashed Delta with SIGTRAP (tombstone RBX_Worker_B-TRAP), backtrace shows libroblox script loader; our Interceptor on 0x31bd27c hit an internal trap/udf expected path? Not a safe hook site.
+- Recovered: killed frida-server (zygote had only main thread), relaunched Delta -> pid 26646, userDidLogin at 21:50:49, deep link intent placeId 920587237 -> Joining game, Handshake complete 128.116.33.33:59560, Connection accepted, serverId set, world loading (IceGolemIdle animations, CorePackages.LuauForgeChunks); not yet saw onGameLoaded line by 21:51:21 but game data loading.
+- Recovery path proven: cookie persists -> auto login endfu; deep-link intent rejoins Adopt Me. No screenshots/click.
+# Next safe hooks: do NOT hook 0x31bd27c; use 0x31c7328 (interpreter handler) only reads context, no trap. Need identify safe callable Lua C function; maybe use the game's own CorePackages execution function? Or call already-running handler? Continue.
+
+- After relaunch pid 26646: userDidLogin, deep link Joining place 920587237, Handshake complete 128.116.33.33:59560, Connection accepted, Loading step Done 21:50:55. Game running; frida-server stopped (killed to keep zygote clean).

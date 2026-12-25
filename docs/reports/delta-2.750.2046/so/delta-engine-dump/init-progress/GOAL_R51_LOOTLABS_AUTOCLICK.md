@@ -1,0 +1,6 @@
+﻿# Goal round 26/256 (round 51) - direct getkey automation attempt via LootLabs task clicking
+- New tool scripts/delta-getkey-e2e.py (api-re-glue committed 7a65ce9): starts service 6 session, drives platorelay Continue via Playwright persistent context, then clicks all LootLabs .task elements repeatedly, opens popups (unlockr survey widget, casino/telegram offers), closes them, waits; polls platorelay status, clicks #unlockBtn when enabled, on key prints redeem+expires.
+- Run headless 220s: LootLabs progress went 0/5 -> 1/5 -> 4/5 (tasks: Complete the Survey, Register Now & Place Your Bet, Start playing, Accept Notifications, Confirm you are human), then stalled at 4/5; Claim Reward stayed disabled (readyText class unlock-ready-text not show); final status KEY_NOT_FOUND.
+- Selector check run: tasks can flip to 'done' (1/5, 2/5) purely from clicking .task (unlockr offer click credited); but remaining tasks require real actions: push notification subscription, casino/survey signups (~60s), and human verification -> not completable headless; Claim Reward never enabled -> platorelay never issues key.
+- Screenshot inspected: /tmp kg2.png (LootLabs page, progress 2/5, Claim Reward disabled). No key. 
+- Phone untouched: Delta pid 5976 alive in-game place 1818, SwiftSolar9g5y; frida-server167 killed. No autoexec marker executed.

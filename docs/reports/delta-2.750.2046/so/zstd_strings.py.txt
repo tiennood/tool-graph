@@ -1,0 +1,11 @@
+﻿import re
+p=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so'
+d=open(p,'rb').read()
+# extract printable strings >8 containing interesting keywords
+strings=re.findall(rb'[\x20-\x7e]{10,}', d)
+print('total strings',len(strings))
+keys=['http','api','key','sign','verify','licen','gate','delta','roblox','script','luau','execute','inject','hook','frida','hyper','rustls','token','auth','main']
+for s in strings:
+    sl=s.decode('latin1').lower()
+    if any(k in sl for k in ['gateway','platoboost','keyless','key system','verif','licen','auth.']):
+        print(s[:200]); 

@@ -1,0 +1,4 @@
+﻿# Goal round 26 (23:11-23:13) - startLib with real activity still no JNI
+- Delta pid 12489 logged in SwiftSolar9g5y; startLib called via Frida on Loader singleton (activity stored = ActivitySplash@29d420e) -> returned without crash; showToast suppressed?; getDownloadUrl still UnsatisfiedLinkError (no Java_com_roblox_gloop_Loader symbols in either libroblox.so or libzstd-jni).
+- Verified libzstd-jni 2.750 exports: 490 dynsyms = zstd JNI only + JNI_OnLoad; no ZSTD_ exports; 750 init_array entries all zero in file. .data ~11.7MB entropy ~8.0 (packed/encrypted engine blob), but JNI_OnLoad registers only com.github.luben.zstd natives in this environment; libtrampoline never mapped even though ActivitySplash.onCreate calls Loader.get().startLib(this).
+- Conclusion unchanged: shipped 2.750 APK engine loader not wired (likely needs vendor hook/server activation not present); Autoexecute never fires. Only login+join verified E2E.

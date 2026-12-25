@@ -1,0 +1,312 @@
+[
+ {
+  "ev": "hm",
+  "mod": "libjavacrypto.so",
+  "cnt": 6
+ },
+ {
+  "ev": "hm",
+  "mod": "libssl.so",
+  "cnt": 2
+ },
+ {
+  "ev": "hm",
+  "mod": "libbacktrace-native.so",
+  "cnt": 4
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL36NativeCrypto_ENGINE_SSL_write_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_write"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL39NativeCrypto_ENGINE_SSL_read_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL39NativeCrypto_ENGINE_SSL_read_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL39NativeCrypto_ENGINE_SSL_read_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL39NativeCrypto_ENGINE_SSL_read_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL39NativeCrypto_ENGINE_SSL_read_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL36NativeCrypto_ENGINE_SSL_write_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_write"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL39NativeCrypto_ENGINE_SSL_read_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL36NativeCrypto_ENGINE_SSL_write_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_write"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL39NativeCrypto_ENGINE_SSL_read_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL36NativeCrypto_ENGINE_SSL_write_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_write"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL39NativeCrypto_ENGINE_SSL_read_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL36NativeCrypto_ENGINE_SSL_write_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_write"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL39NativeCrypto_ENGINE_SSL_read_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL36NativeCrypto_ENGINE_SSL_write_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_write"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL39NativeCrypto_ENGINE_SSL_read_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL40NativeCrypto_ENGINE_SSL_write_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL35NativeCrypto_ENGINE_SSL_read_directP7_JNIEnvP7_jclasslP8_jobjectliS4_"
+ },
+ {
+  "ev": "hit",
+  "mod": "libssl.so",
+  "fn": "SSL_read"
+ },
+ {
+  "ev": "hit",
+  "mod": "libjavacrypto.so",
+  "fn": "_ZL39NativeCrypto_ENGINE_SSL_read_BIO_directP7_JNIEnvP7_jclasslP8_jobjectlliS4_"
+ }
+]

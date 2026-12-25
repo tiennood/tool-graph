@@ -1,0 +1,46 @@
+{
+ "name": "libbacktrace-native.so",
+ "size": 5339704,
+ "sha256": "f59fcb7eb6c77439676c38a43a2c1a09734b5314456c896807d62dc7609577d4",
+ "export_count": 10994,
+ "import_count": 315,
+ "export_categories": {
+  "other": 2866,
+  "OpenSSL/BoringSSL": 2777,
+  "JNI": 10,
+  "C++": 5341
+ },
+ "import_categories": {
+  "other": 313,
+  "C++": 2
+ },
+ "jni_exports_sample": [
+  "Java_backtraceio_library_BacktraceDatabase_addAttribute",
+  "Java_backtraceio_library_BacktraceDatabase_disable",
+  "Java_backtraceio_library_BacktraceDatabase_initialize",
+  "Java_backtraceio_library_BacktraceDatabase_initializeJavaCrashHandler",
+  "Java_backtraceio_library_base_BacktraceBase_crash",
+  "Java_backtraceio_library_base_BacktraceBase_dumpWithoutCrash__Ljava_lang_String_2",
+  "Java_backtraceio_library_base_BacktraceBase_dumpWithoutCrash__Ljava_lang_String_2Z",
+  "Java_backtraceio_library_nativeCalls_BacktraceCrashHandler_handleCrash",
+  "Java_backtraceio_library_nativeCalls_BacktraceCrashHandler_initializeCrashHandler",
+  "Java_backtraceio_library_nativeCalls_BacktraceCrashHandler_initializeJavaCrashHandler"
+ ],
+ "urls_sample": [
+  "https://android.googlesource.com/toolchain/llvm-project",
+  "https://crashpad.chromium.org/",
+  "https://crashpad.chromium.org/bug/new",
+  "https://hg.mozilla.org/releases/mozilla-release/raw-file/default/security/nss/lib/ckfw/builtins/certdata.txt"
+ ],
+ "markers": {
+  "has_JNI_OnLoad": 1,
+  "Dobby": 0,
+  "ptrace": 11,
+  "rustc": 0,
+  "imgui": 0,
+  "luau_lifter": 0,
+  "crashpad": 2709,
+  "BoringSSL": 0,
+  "zstd": 0
+ }
+}

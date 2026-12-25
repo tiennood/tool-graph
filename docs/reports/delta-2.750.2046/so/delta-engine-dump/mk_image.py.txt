@@ -1,0 +1,10 @@
+﻿import os
+dump=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\runtime-dump'; out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump\engine-memory-image.bin'
+parts=[('seg_r_0.bin',0),('seg_r_1.bin',0x5000),('seg_r_2.bin',0x614000),('seg_r_3.bin',0x114e000),('seg_r_4.bin',0x1178000),('seg_r_5.bin',0x1205000)]
+img=bytearray()
+for fn,off in parts:
+    if len(img)<off: img.extend(b'\x00'*(off-len(img)))
+    b=open(os.path.join(dump,fn),'rb').read()
+    if len(img)==off: img.extend(b)
+    else: img[off:off+len(b)]=b
+open(out,'wb').write(img); print('image size',hex(len(img)),len(img))

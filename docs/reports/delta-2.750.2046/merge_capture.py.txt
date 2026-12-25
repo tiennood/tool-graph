@@ -1,0 +1,17 @@
+﻿import json, os
+out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046'
+a=json.load(open(os.path.join(out,'delta-capture.json'),encoding='utf-8'))
+b=json.load(open(os.path.join(out,'delta-h2-transactions.json'),encoding='utf-8'))
+tx=a['transactions']
+for t in b:
+    if t['dir']=='request':
+        tx.append({'frame':len(tx),'time_ns':0,'tcp_stream':2,'http2_stream_id':str(t['sid']),'protocol':'http2','direction':'request','method':t.get('method'),'scheme':'https','host':t.get('host'),'path':t.get('path'),'http_version':'2','headers':t.get('headers',{}),'body':t.get('body','')})
+    else:
+        tx.append({'frame':len(tx),'time_ns':0,'tcp_stream':2,'http2_stream_id':str(t.get('sid')),'protocol':'http2','direction':'response','http_version':'2','status':t.get('status'),'headers':t.get('headers',{}),'body':t.get('body','')})
+a['transactions']=tx
+a['schema']='rewb.api_re_glue.capture.v1'
+a['source']='Delta 2.750.2046 / com.roblox.client on VMOS ARM64 Android 13; Frida 16.7.19 SSL_read/SSL_write on libssl.so + hpack decode'
+json.dump(a, open(os.path.join(out,'delta-capture.json'),'w',encoding='utf-8'), ensure_ascii=False, indent=1)
+print('total tx',len(tx), 'requests',sum(1 for x in tx if x['direction']=='request'), 'responses',sum(1 for x in tx if x['direction']=='response'))
+for x in tx:
+    if x['direction']=='request': print(' REQ', x['protocol'], x['method'], x['host']+x['path'][:90])

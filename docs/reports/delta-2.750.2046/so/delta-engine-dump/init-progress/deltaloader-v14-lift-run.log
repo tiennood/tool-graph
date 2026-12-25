@@ -1,0 +1,6 @@
+﻿--------- beginning of main
+12-24 19:11:00.974 40124 40124 I DeltaLoader: nativeLibraryDir=/data/app/~~eaYOuvb5xG8VlJAr_ylvGA==/com.glue.deltaloader-AImujuZmGlQet9G3OGOrXg==/lib/arm64
+12-24 19:11:02.450 40124 40124 I DeltaLoader: RESULT len=111
+12-24 19:11:02.450 40124 40124 I DeltaLoader: engine base=0x726c684000
+12-24 19:11:02.450 40124 40124 I DeltaLoader: lift returned ptr=0xb4000072ef8a8cd0 len=9
+12-24 19:11:02.450 40124 40124 I DeltaLoader: LIFTED[9] hex: 70 72 69 6e 74 28 33 29 00 

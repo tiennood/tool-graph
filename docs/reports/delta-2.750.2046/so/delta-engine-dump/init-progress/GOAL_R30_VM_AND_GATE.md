@@ -1,0 +1,7 @@
+﻿# Goal round 5/256 (round 30) - 23:55-00:10
+- VM handler probe pid 18174: L=0x77121986f0 or 0x773cf4ac10 per sample; layout matches prior: top@0x28=0x772d79f620, base@0x20=0x772d79f0a0, ci@0x30, global@0x18. Handler hit ~8.5k/3s.
+- Located real TString "dispatch": header/base = 0x770a668250 (data 0x770a668268, hash 0xf064de4c, len 8) inside mimalloc 1GB heap. Scanning refs -> 2669 pointers, 86 with preceding TValue tt=6 (table); candidates table structs at 0x7702cd8e40, 0x7702cd8f60, 0x7702fd83c0, 0x7708ef4510, 0x7702f04870 etc (Table header 46 06 ... node ptr at +0x10/+0x20). dispatch table itself not yet singled out; is_unlocked TString 0x7730157310 is separate.
+- Gate script watchdog checkkey closure defined in main chunk; GrantAccess assigned by Function(?) around line 17249 that first sets is_unlocked=false then defines GrantAccess; Function 311 validator can call GrantAccess on checkkey true / boolean true / keyless upvalue.
+- Setting dispatch.is_unlocked true did NOT trigger LoadAutoRuns (only GrantAccess calls LoadAutoRuns at end: NAMECALL K35 'LoadAutoRuns'), so autoexec still silent.
+- Alternative next: invoke Luau functions via luaD_call at libroblox+0x31c0ae8 (from earlier round) inside VM handler onEnter with a forged TValue closure on top of stack pointing to gate's GrantAccess/LoadAutoRuns closure; or call engine-native autoexec runner. Or patch checkkey/watchdog so gate calls GrantAccess at startup with autoexec file present.
+- Current pid 18174 alive, frida-server167 pid 23345 running, adb forward 27043 active.

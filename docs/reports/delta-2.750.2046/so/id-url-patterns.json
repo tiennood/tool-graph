@@ -1,0 +1,22 @@
+{
+ "/5087cd04a0ddd0208b4d3aabd558afa2/{id}/{id}/Image/Png": {
+  "host": "tr.rbxcdn.com",
+  "path": "/5087cd04a0ddd0208b4d3aabd558afa2/{id}/{id}/Image/Png",
+  "sample_query": ""
+ },
+ "/t/action-needed-upcoming-changes-to-asset-privacy-for-audio/{id}": {
+  "host": "devforum.roblox.com",
+  "path": "/t/action-needed-upcoming-changes-to-asset-privacy-for-audio/{id}",
+  "sample_query": ""
+ },
+ "/t/updates-to-collision-groups/{id}": {
+  "host": "devforum.roblox.com",
+  "path": "/t/updates-to-collision-groups/{id}",
+  "sample_query": ""
+ },
+ "/t/deprecating-text-filtering-from-localscripts/{id}": {
+  "host": "devforum.roblox.com",
+  "path": "/t/deprecating-text-filtering-from-localscripts/{id}",
+  "sample_query": ""
+ }
+}

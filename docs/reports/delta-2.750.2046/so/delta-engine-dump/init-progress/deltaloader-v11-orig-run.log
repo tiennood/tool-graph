@@ -1,0 +1,21 @@
+﻿--------- beginning of main
+12-24 18:58:49.504 36604 36604 I DeltaLoader: nativeLibraryDir=/data/app/~~7u9digGy4-4MGwIWGR7nig==/com.glue.deltaloader-iOmUDqy9X113fAhrzHwevw==/lib/arm64
+12-24 18:58:50.963 36604 36604 I DeltaLoader: RESULT len=336
+12-24 18:58:50.963 36604 36604 I DeltaLoader: engine base=0x7264e71000
+12-24 18:58:50.963 36604 36604 I DeltaLoader: init_array nonzero: 750
+12-24 18:58:50.963 36604 36604 I DeltaLoader: Java_com_github_luben_zstd_Zstd_magicNumber() = 4247762216 (0xfd2fb528)
+12-24 18:58:50.963 36604 36604 I DeltaLoader: Java_com_github_luben_zstd_Zstd_errNoError() = 0 (0x0)
+12-24 18:58:50.963 36604 36604 I DeltaLoader: Java_com_github_luben_zstd_Zstd_maxCompressionLevel() = 22 (0x16)
+12-24 18:58:50.963 36604 36604 I DeltaLoader: getErrorName(1)="No error detected"
+12-24 18:58:50.963 36604 36604 I DeltaLoader: compressBound(1024)=1091
+12-24 18:58:50.963 36604 36604 I DeltaLoader: dlsym Zstd_compressByteArray=0x0
+12-24 19:00:23.673 37009 37009 I DeltaLoader: nativeLibraryDir=/data/app/~~7u9digGy4-4MGwIWGR7nig==/com.glue.deltaloader-iOmUDqy9X113fAhrzHwevw==/lib/arm64
+12-24 19:00:25.134 37009 37009 I DeltaLoader: RESULT len=336
+12-24 19:00:25.134 37009 37009 I DeltaLoader: engine base=0x7267b48000
+12-24 19:00:25.134 37009 37009 I DeltaLoader: init_array nonzero: 750
+12-24 19:00:25.134 37009 37009 I DeltaLoader: Java_com_github_luben_zstd_Zstd_magicNumber() = 4247762216 (0xfd2fb528)
+12-24 19:00:25.134 37009 37009 I DeltaLoader: Java_com_github_luben_zstd_Zstd_errNoError() = 0 (0x0)
+12-24 19:00:25.134 37009 37009 I DeltaLoader: Java_com_github_luben_zstd_Zstd_maxCompressionLevel() = 22 (0x16)
+12-24 19:00:25.134 37009 37009 I DeltaLoader: getErrorName(1)="No error detected"
+12-24 19:00:25.134 37009 37009 I DeltaLoader: compressBound(1024)=1091
+12-24 19:00:25.134 37009 37009 I DeltaLoader: dlsym Zstd_compressByteArray=0x0

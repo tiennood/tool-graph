@@ -1,0 +1,821 @@
+[
+ {
+  "group": "economy",
+  "url": "https://economy.roblox.com/v1/users/12280479978/currency",
+  "owner": [
+   200,
+   "{\"robux\":0}"
+  ],
+  "other": [
+   403,
+   "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}"
+  ],
+  "flag": ""
+ },
+ {
+  "group": "economy",
+  "url": "https://economy.roblox.com/v2/users/12280479978/transactions?limit=10&transactionType=Purchase",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   403,
+   "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}"
+  ],
+  "flag": ""
+ },
+ {
+  "group": "economy",
+  "url": "https://economy.roblox.com/v2/users/12280479978/transactions?limit=10&transactionType=Sale",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   403,
+   "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}"
+  ],
+  "flag": ""
+ },
+ {
+  "group": "economy",
+  "url": "https://economy.roblox.com/v2/users/12280479978/transactions?limit=10&transactionType=AffiliateSale",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   403,
+   "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}"
+  ],
+  "flag": ""
+ },
+ {
+  "group": "economy",
+  "url": "https://economy.roblox.com/v1/users/12280479978/transaction-summary",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "economy",
+  "url": "https://economy.roblox.com/v1/users/12280479978/robux-transfer",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "economy",
+  "url": "https://economy.roblox.com/v2/users/12280479978/transactions?limit=10&transactionType=Purchase&currencyType=Robux",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   403,
+   "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}"
+  ],
+  "flag": ""
+ },
+ {
+  "group": "inventory",
+  "url": "https://inventory.roblox.com/v1/users/12280479978/assets/collectibles?limit=10",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "inventory",
+  "url": "https://inventory.roblox.com/v1/users/12280479978/assets/collectibles?limit=10&cursor=",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "inventory",
+  "url": "https://inventory.roblox.com/v2/users/12280479978/inventory/1?limit=10",
+  "owner": [
+   400,
+   "{\"errors\":[{\"code\":2,\"message\":\"Invalid asset type Id.\"}]}"
+  ],
+  "other": [
+   400,
+   "{\"errors\":[{\"code\":2,\"message\":\"Invalid asset type Id.\"}]}"
+  ],
+  "flag": ""
+ },
+ {
+  "group": "inventory",
+  "url": "https://inventory.roblox.com/v1/users/12280479978/inventory/1?limit=10",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "inventory",
+  "url": "https://inventory.roblox.com/v1/users/12280479978/assets/collectibles?limit=10&assetTypes=1",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "trades",
+  "url": "https://trades.roblox.com/v1/users/12280479978/trades/sent?limit=10",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "trades",
+  "url": "https://trades.roblox.com/v1/users/12280479978/trades/received?limit=10",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "trades",
+  "url": "https://trades.roblox.com/v1/users/12280479978/trades/sent?limit=10&sortBy=Status",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "trades",
+  "url": "https://trades.roblox.com/v1/users/12280479978/trade-settings",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "trades",
+  "url": "https://trades.roblox.com/v1/trades/inbound?limit=10",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "trades",
+  "url": "https://trades.roblox.com/v1/trades/outbound?limit=10",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "friends",
+  "url": "https://friends.roblox.com/v1/users/12280479978/friends?limit=10",
+  "owner": [
+   200,
+   "{\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "friends",
+  "url": "https://friends.roblox.com/v1/users/12280479978/followings?limit=10",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "friends",
+  "url": "https://friends.roblox.com/v1/users/12280479978/followers?limit=10",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "friends",
+  "url": "https://friends.roblox.com/v1/user/friend-requests/count",
+  "owner": [
+   200,
+   "{\"count\":0}"
+  ],
+  "other": [
+   200,
+   "{\"count\":0}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "friends",
+  "url": "https://friends.roblox.com/v1/users/12280479978/friends/status",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "privatemessages",
+  "url": "https://privatemessages.roblox.com/v1/messages?pageNumber=0&pageSize=10",
+  "owner": [
+   200,
+   "{\"collection\":[{\"id\":148395601358884,\"idString\":\"148395601358884\",\"sender\":{\"hasVerifiedBadge\":true,\"id\":1,\"name\":\"Roblox\",\"displayName\":\"Roblox\"},\"recipient\":{"
+  ],
+  "other": [
+   200,
+   "{\"collection\":[{\"id\":2171141082464261,\"idString\":\"2171141082464261\",\"sender\":{\"hasVerifiedBadge\":true,\"id\":1,\"name\":\"Roblox\",\"displayName\":\"Roblox\"},\"recipient\""
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "privatemessages",
+  "url": "https://privatemessages.roblox.com/v1/messages?pageNumber=0&pageSize=10&messageTab=Inbox",
+  "owner": [
+   200,
+   "{\"collection\":[{\"id\":148395601358884,\"idString\":\"148395601358884\",\"sender\":{\"hasVerifiedBadge\":true,\"id\":1,\"name\":\"Roblox\",\"displayName\":\"Roblox\"},\"recipient\":{"
+  ],
+  "other": [
+   200,
+   "{\"collection\":[{\"id\":2171141082464261,\"idString\":\"2171141082464261\",\"sender\":{\"hasVerifiedBadge\":true,\"id\":1,\"name\":\"Roblox\",\"displayName\":\"Roblox\"},\"recipient\""
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "privatemessages",
+  "url": "https://privatemessages.roblox.com/v1/messages/unread/count",
+  "owner": [
+   200,
+   "{\"count\":1}"
+  ],
+  "other": [
+   200,
+   "{\"count\":1}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "privatemessages",
+  "url": "https://privatemessages.roblox.com/v1/messages?pageNumber=0&pageSize=10&isArchived=false",
+  "owner": [
+   200,
+   "{\"collection\":[{\"id\":148395601358884,\"idString\":\"148395601358884\",\"sender\":{\"hasVerifiedBadge\":true,\"id\":1,\"name\":\"Roblox\",\"displayName\":\"Roblox\"},\"recipient\":{"
+  ],
+  "other": [
+   200,
+   "{\"collection\":[{\"id\":2171141082464261,\"idString\":\"2171141082464261\",\"sender\":{\"hasVerifiedBadge\":true,\"id\":1,\"name\":\"Roblox\",\"displayName\":\"Roblox\"},\"recipient\""
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "accountsettings",
+  "url": "https://accountsettings.roblox.com/v1/email",
+  "owner": [
+   200,
+   "{\"emailAddress\":null,\"verified\":false,\"canBypassPasswordForEmailUpdate\":true}"
+  ],
+  "other": [
+   200,
+   "{\"emailAddress\":null,\"verified\":false,\"canBypassPasswordForEmailUpdate\":true}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "accountsettings",
+  "url": "https://accountsettings.roblox.com/v1/email/verified",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "accountsettings",
+  "url": "https://accountsettings.roblox.com/v1/phone",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "accountsettings",
+  "url": "https://accountsettings.roblox.com/v1/two-step",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "accountsettings",
+  "url": "https://accountsettings.roblox.com/v1/two-step/enabled",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "accountsettings",
+  "url": "https://accountsettings.roblox.com/v1/account-settings",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "accountsettings",
+  "url": "https://accountsettings.roblox.com/v1/users/12280479978/settings",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "users",
+  "url": "https://users.roblox.com/v1/users/12280479978",
+  "owner": [
+   200,
+   "{\"created\":\"2026-12-24T08:29:29.176Z\",\"isBanned\":false,\"externalAppDisplayName\":null,\"hasVerifiedBadge\":false,\"id\":12280479978,\"name\":\"HunterJelly201785\",\"displ"
+  ],
+  "other": [
+   200,
+   "{\"created\":\"2026-12-24T08:29:29.176Z\",\"isBanned\":false,\"externalAppDisplayName\":null,\"hasVerifiedBadge\":false,\"id\":12280479978,\"name\":\"HunterJelly201785\",\"displ"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "users",
+  "url": "https://users.roblox.com/v1/users/12280479978/username-history?limit=10",
+  "owner": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "users",
+  "url": "https://users.roblox.com/v1/users/12280479978/validate-password",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "users",
+  "url": "https://users.roblox.com/v1/users/authenticated",
+  "owner": [
+   200,
+   "{\"id\":12280479978,\"name\":\"HunterJelly201785\",\"displayName\":\"HunterJelly201785\"}"
+  ],
+  "other": [
+   200,
+   "{\"id\":12280464660,\"name\":\"IrisBlade71359\",\"displayName\":\"IrisBlade71359\"}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "users",
+  "url": "https://users.roblox.com/v1/description",
+  "owner": [
+   200,
+   "{}"
+  ],
+  "other": [
+   200,
+   "{}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "users",
+  "url": "https://users.roblox.com/v1/birthdate",
+  "owner": [
+   200,
+   "{\"birthMonth\":8,\"birthDay\":2,\"birthYear\":1990}"
+  ],
+  "other": [
+   200,
+   "{\"birthMonth\":5,\"birthDay\":7,\"birthYear\":2003}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "users",
+  "url": "https://users.roblox.com/v1/gender",
+  "owner": [
+   200,
+   "{\"gender\":2}"
+  ],
+  "other": [
+   200,
+   "{\"gender\":3}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "users",
+  "url": "https://users.roblox.com/v1/locale",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "avatar",
+  "url": "https://avatar.roblox.com/v1/users/12280479978/avatar",
+  "owner": [
+   200,
+   "{\"scales\":{\"height\":1.0,\"width\":1.0,\"head\":1.0,\"depth\":1.00,\"proportion\":0.0,\"bodyType\":0.0},\"playerAvatarType\":\"R15\",\"bodyColors\":{\"headColorId\":1,\"torsoColorI"
+  ],
+  "other": [
+   200,
+   "{\"scales\":{\"height\":1.0,\"width\":1.0,\"head\":1.0,\"depth\":1.00,\"proportion\":0.0,\"bodyType\":0.0},\"playerAvatarType\":\"R15\",\"bodyColors\":{\"headColorId\":1,\"torsoColorI"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "avatar",
+  "url": "https://avatar.roblox.com/v1/users/12280479978/currently-wearing",
+  "owner": [
+   200,
+   "{\"assetIds\":[63690008,86500008,86500036,86500054,86500064,86500078,144076358,144076760,10638267973,10647852134]}"
+  ],
+  "other": [
+   200,
+   "{\"assetIds\":[63690008,86500008,86500036,86500054,86500064,86500078,144076358,144076760,10638267973,10647852134]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "avatar",
+  "url": "https://avatar.roblox.com/v1/users/12280479978/avatar-metadata",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "avatar",
+  "url": "https://avatar.roblox.com/v1/users/12280479978/avatar/bust-thumbnail",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "avatar",
+  "url": "https://avatar.roblox.com/v1/users/12280479978/outfits?limit=10",
+  "owner": [
+   200,
+   "{\"filteredCount\":0,\"data\":[{\"id\":11155772506,\"name\":\"Stevie Standard\",\"isEditable\":false,\"outfitType\":null},{\"id\":131830044,\"name\":\"ROBLOX Boy\",\"isEditable\":fal"
+  ],
+  "other": [
+   200,
+   "{\"filteredCount\":0,\"data\":[{\"id\":11155772506,\"name\":\"Stevie Standard\",\"isEditable\":false,\"outfitType\":null},{\"id\":131830044,\"name\":\"ROBLOX Boy\",\"isEditable\":fal"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "avatar",
+  "url": "https://avatar.roblox.com/v1/users/12280479978/avatar-rules",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "groups",
+  "url": "https://groups.roblox.com/v1/users/12280479978/groups/primary/0?limit=10",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "groups",
+  "url": "https://groups.roblox.com/v1/users/12280479978/groups/roles",
+  "owner": [
+   200,
+   "{\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "groups",
+  "url": "https://groups.roblox.com/v1/groups?groupId=1",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "groups",
+  "url": "https://groups.roblox.com/v1/groups/1/memberships/12280479978",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"NotFound\"}]}"
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"NotFound\"}]}"
+  ],
+  "flag": ""
+ },
+ {
+  "group": "game",
+  "url": "https://games.roblox.com/v1/games?universeIds=1",
+  "owner": [
+   200,
+   "{\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "game",
+  "url": "https://games.roblox.com/v1/users/12280479978/games?limit=10",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "game",
+  "url": "https://games.roblox.com/v1/users/12280479978/creations?limit=10",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "game",
+  "url": "https://games.roblox.com/v1/games/votes?universeIds=1",
+  "owner": [
+   200,
+   "{\"data\":[]}"
+  ],
+  "other": [
+   200,
+   "{\"data\":[]}"
+  ],
+  "flag": "*** NON-OWNER 2xx ***"
+ },
+ {
+  "group": "apisauth",
+  "url": "https://apis.roblox.com/account-switcher/v1/getLoggedInUsersMetadata",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "apisauth",
+  "url": "https://apis.roblox.com/user-heartbeats-api/pulse",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "apisauth",
+  "url": "https://apis.roblox.com/authentication/v1/identity",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "apisauth",
+  "url": "https://apis.roblox.com/user-features-api/v1/user-features",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "apisauth",
+  "url": "https://apis.roblox.com/two-step-verification/v1/status",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "apisauth",
+  "url": "https://apis.roblox.com/account-settings-api/v1/account-settings",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ },
+ {
+  "group": "apisauth",
+  "url": "https://apis.roblox.com/account-settings-api/v1/users/12280479978/account-settings",
+  "owner": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "other": [
+   404,
+   "{\"errors\":[{\"code\":0,\"message\":\"\"}]} "
+  ],
+  "flag": ""
+ }
+]

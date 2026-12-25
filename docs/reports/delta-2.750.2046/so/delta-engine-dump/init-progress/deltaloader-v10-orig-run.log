@@ -1,0 +1,11 @@
+﻿--------- beginning of main
+12-24 18:49:19.390 34344 34344 I DeltaLoader: nativeLibraryDir=/data/app/~~eIDH0wef1_vN4faLqfhmLQ==/com.glue.deltaloader-2s6WGW9-DIiwjt9n7Vkcjw==/lib/arm64
+12-24 18:49:20.857 34344 34344 I DeltaLoader: RESULT len=287
+12-24 18:49:20.857 34344 34344 I DeltaLoader: == deltaloader v10 orig-packed pid=34344
+12-24 18:49:20.857 34344 34344 I DeltaLoader: dlopen OK base=0x7266fb2000
+12-24 18:49:20.857 34344 34344 I DeltaLoader: init_array nonzero=750 in_rx=750
+12-24 18:49:20.857 34344 34344 I DeltaLoader: seed@1249618=3788d4f3a596fb7e word@ed9dd4=d0001b88 word@614000=d503245f
+12-24 18:49:20.857 34344 34344 I DeltaLoader: bss@1248f00=DebugLuauTimeTracing
+12-24 18:49:20.857 34344 34344 I DeltaLoader: dlsym JNI_OnLoad=0x726763ab38
+12-24 18:49:20.857 34344 34344 I DeltaLoader: dlsym Zstd_isError=0x72681271ac
+12-24 18:49:20.857 34344 34344 I DeltaLoader: Zstd_isError(1)=0

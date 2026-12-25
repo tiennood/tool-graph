@@ -1,0 +1,33 @@
+[
+ {
+  "ev": "class_ok",
+  "name": "com.android.okhttp.internal.huc.HttpsURLConnectionImpl"
+ },
+ {
+  "ev": "class_ok",
+  "name": "com.android.okhttp.internal.huc.HttpURLConnectionImpl"
+ },
+ {
+  "ev": "class_ok",
+  "name": "com.android.okhttp.internal.io.RealConnection"
+ },
+ {
+  "ev": "class_ok",
+  "name": "com.android.okhttp.internal.http.HttpEngine"
+ },
+ {
+  "ev": "hooked",
+  "cls": "HttpEngine"
+ },
+ {
+  "ev": "hooked",
+  "cls": "RealConnection"
+ },
+ {
+  "ev": "hooked",
+  "cls": "HttpsURLConnection.connect"
+ },
+ {
+  "ev": "armed"
+ }
+]

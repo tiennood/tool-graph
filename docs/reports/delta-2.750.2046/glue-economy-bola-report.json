@@ -1,0 +1,1644 @@
+{
+  "name": "roblox-5accounts-economy-transactions-BOLA",
+  "base_url": "https://economy.roblox.com",
+  "started_at": "2026-12-24T08:34:32.8137072Z",
+  "duration_ms": 7067.042,
+  "observation_count": 25,
+  "verdicts": null,
+  "summary": {
+    "bola": 0,
+    "idor": 0,
+    "race": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "info": 0
+  },
+  "observations": [
+    {
+      "case_id": "tx-HunterJelly201785",
+      "owner": "HunterJelly201785",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "HunterJelly201785",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280479978/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Length": [
+            "59"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:33 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "fe92a2a8-41cd-530b-a635-b175dd686376"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "29"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "9"
+          ],
+          "X-Ratelimit-Reset": [
+            "26"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}",
+        "sha256_body": "9bb6474287329824aec7fa9d10e47df2cba979530acc2ee03121b14e6ded4e2d",
+        "latency_ms": 399.117
+      }
+    },
+    {
+      "case_id": "tx-HunterJelly201785",
+      "owner": "HunterJelly201785",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "IrisBlade71359",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280479978/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:33 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "647007c7-7766-cbcd-494a-73f45454d23f"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "10"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "9"
+          ],
+          "X-Ratelimit-Reset": [
+            "26"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 292.676
+      }
+    },
+    {
+      "case_id": "tx-HunterJelly201785",
+      "owner": "HunterJelly201785",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "JamesCircuit33455",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280479978/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:34 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "4a804ed3-7289-90b7-14ab-0eb84237a600"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "5"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "9"
+          ],
+          "X-Ratelimit-Reset": [
+            "26"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 257.308
+      }
+    },
+    {
+      "case_id": "tx-HunterJelly201785",
+      "owner": "HunterJelly201785",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "MightyCyber201387",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280479978/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:34 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "ef5d80c0-64d0-d93f-279f-3866b49c0ec8"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "10"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "9"
+          ],
+          "X-Ratelimit-Reset": [
+            "26"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 251.492
+      }
+    },
+    {
+      "case_id": "tx-HunterJelly201785",
+      "owner": "HunterJelly201785",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "Plasma_Titanzhj",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280479978/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:35 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "2347640d-4ba7-9ae3-3906-dcf0f43b80fb"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "11"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "9"
+          ],
+          "X-Ratelimit-Reset": [
+            "25"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 270.58
+      }
+    },
+    {
+      "case_id": "tx-IrisBlade71359",
+      "owner": "IrisBlade71359",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "HunterJelly201785",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280464660/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:34 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "d4a1c23b-abdf-67ad-bce5-2f1d48e1581f"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "8"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "8"
+          ],
+          "X-Ratelimit-Reset": [
+            "25"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 259.486
+      }
+    },
+    {
+      "case_id": "tx-IrisBlade71359",
+      "owner": "IrisBlade71359",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "IrisBlade71359",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280464660/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Length": [
+            "59"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:35 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "cb877c4f-41e9-8f14-4ae5-81db97379f68"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "31"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "8"
+          ],
+          "X-Ratelimit-Reset": [
+            "25"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}",
+        "sha256_body": "9bb6474287329824aec7fa9d10e47df2cba979530acc2ee03121b14e6ded4e2d",
+        "latency_ms": 285.559
+      }
+    },
+    {
+      "case_id": "tx-IrisBlade71359",
+      "owner": "IrisBlade71359",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "JamesCircuit33455",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280464660/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:35 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "3346c7fb-ca0c-c86a-bae4-cfce8359da42"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "8"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "8"
+          ],
+          "X-Ratelimit-Reset": [
+            "25"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 265.297
+      }
+    },
+    {
+      "case_id": "tx-IrisBlade71359",
+      "owner": "IrisBlade71359",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "MightyCyber201387",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280464660/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:35 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "cb877c4f-41e9-8f14-4ae5-81db97379f68"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "6"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "8"
+          ],
+          "X-Ratelimit-Reset": [
+            "24"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 278.84
+      }
+    },
+    {
+      "case_id": "tx-IrisBlade71359",
+      "owner": "IrisBlade71359",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "Plasma_Titanzhj",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280464660/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:35 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "d60927d3-af61-b37d-ee40-caf50dc40c80"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "10"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "8"
+          ],
+          "X-Ratelimit-Reset": [
+            "24"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 282.421
+      }
+    },
+    {
+      "case_id": "tx-JamesCircuit33455",
+      "owner": "JamesCircuit33455",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "HunterJelly201785",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280449889/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:36 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "ef5d80c0-64d0-d93f-279f-3866b49c0ec8"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "10"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "7"
+          ],
+          "X-Ratelimit-Reset": [
+            "24"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 261.494
+      }
+    },
+    {
+      "case_id": "tx-JamesCircuit33455",
+      "owner": "JamesCircuit33455",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "IrisBlade71359",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280449889/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:36 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "2347640d-4ba7-9ae3-3906-dcf0f43b80fb"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "9"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "7"
+          ],
+          "X-Ratelimit-Reset": [
+            "23"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 275.54
+      }
+    },
+    {
+      "case_id": "tx-JamesCircuit33455",
+      "owner": "JamesCircuit33455",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "JamesCircuit33455",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280449889/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Length": [
+            "59"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:36 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "3346c7fb-ca0c-c86a-bae4-cfce8359da42"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "28"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "7"
+          ],
+          "X-Ratelimit-Reset": [
+            "23"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}",
+        "sha256_body": "9bb6474287329824aec7fa9d10e47df2cba979530acc2ee03121b14e6ded4e2d",
+        "latency_ms": 290.897
+      }
+    },
+    {
+      "case_id": "tx-JamesCircuit33455",
+      "owner": "JamesCircuit33455",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "MightyCyber201387",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280449889/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:36 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "b1d2a219-989b-0131-3d3a-4f1d85d3848b"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "10"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "7"
+          ],
+          "X-Ratelimit-Reset": [
+            "23"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 281.955
+      }
+    },
+    {
+      "case_id": "tx-JamesCircuit33455",
+      "owner": "JamesCircuit33455",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "Plasma_Titanzhj",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280449889/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:37 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "9a004a02-0e72-e31c-726f-6d245082c66f"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "9"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "7"
+          ],
+          "X-Ratelimit-Reset": [
+            "23"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 292.103
+      }
+    },
+    {
+      "case_id": "tx-MightyCyber201387",
+      "owner": "MightyCyber201387",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "HunterJelly201785",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280452901/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:37 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "ea08aa5a-2421-39fe-58ed-58b176aadd32"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "10"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "6"
+          ],
+          "X-Ratelimit-Reset": [
+            "22"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 270.041
+      }
+    },
+    {
+      "case_id": "tx-MightyCyber201387",
+      "owner": "MightyCyber201387",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "IrisBlade71359",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280452901/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:37 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "9a004a02-0e72-e31c-726f-6d245082c66f"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "8"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "6"
+          ],
+          "X-Ratelimit-Reset": [
+            "22"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 290.731
+      }
+    },
+    {
+      "case_id": "tx-MightyCyber201387",
+      "owner": "MightyCyber201387",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "JamesCircuit33455",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280452901/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:38 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "69fb7e35-708d-98e9-0073-96c31032f44d"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "10"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "6"
+          ],
+          "X-Ratelimit-Reset": [
+            "22"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 291.324
+      }
+    },
+    {
+      "case_id": "tx-MightyCyber201387",
+      "owner": "MightyCyber201387",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "MightyCyber201387",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280452901/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Length": [
+            "59"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:38 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "9a004a02-0e72-e31c-726f-6d245082c66f"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "28"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "6"
+          ],
+          "X-Ratelimit-Reset": [
+            "21"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}",
+        "sha256_body": "9bb6474287329824aec7fa9d10e47df2cba979530acc2ee03121b14e6ded4e2d",
+        "latency_ms": 290.994
+      }
+    },
+    {
+      "case_id": "tx-MightyCyber201387",
+      "owner": "MightyCyber201387",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "Plasma_Titanzhj",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280452901/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:39 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "999d9023-193d-6205-eb93-0e035e91bb92"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "11"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "6"
+          ],
+          "X-Ratelimit-Reset": [
+            "21"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 283.213
+      }
+    },
+    {
+      "case_id": "tx-Plasma_Titanzhj",
+      "owner": "Plasma_Titanzhj",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "HunterJelly201785",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280442474/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:39 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "d4a1c23b-abdf-67ad-bce5-2f1d48e1581f"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "10"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "5"
+          ],
+          "X-Ratelimit-Reset": [
+            "21"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 258.435
+      }
+    },
+    {
+      "case_id": "tx-Plasma_Titanzhj",
+      "owner": "Plasma_Titanzhj",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "IrisBlade71359",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280442474/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:39 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "3e65de4a-0f50-e4eb-fac5-678ded814fdc"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "8"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "5"
+          ],
+          "X-Ratelimit-Reset": [
+            "21"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 278.11
+      }
+    },
+    {
+      "case_id": "tx-Plasma_Titanzhj",
+      "owner": "Plasma_Titanzhj",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "JamesCircuit33455",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280442474/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:39 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "cbe9f00b-c8a1-9830-a12a-33484c06cc2b"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "9"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "5"
+          ],
+          "X-Ratelimit-Reset": [
+            "20"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 283.343
+      }
+    },
+    {
+      "case_id": "tx-Plasma_Titanzhj",
+      "owner": "Plasma_Titanzhj",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "MightyCyber201387",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280442474/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Content-Length": [
+            "61"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:40 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "32a491ce-5c32-b2c9-eb2b-cefc5fb66c87"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "9"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "5"
+          ],
+          "X-Ratelimit-Reset": [
+            "20"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":3,\"message\":\"Insufficient permissions.\"}]}",
+        "sha256_body": "0cff5864c4047d7fe29d6b161e91b67e964386c25fe664b3a3a331ea6e5a6212",
+        "latency_ms": 275.035
+      }
+    },
+    {
+      "case_id": "tx-Plasma_Titanzhj",
+      "owner": "Plasma_Titanzhj",
+      "request": "GET /v2/users/{{id}}/transactions?limit=10\u0026transactionType=Purchase",
+      "account": "Plasma_Titanzhj",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v2/users/12280442474/transactions?limit=10\u0026transactionType=Purchase",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Length": [
+            "59"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:34:39 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "647007c7-7766-cbcd-494a-73f45454d23f"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "30"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "10, 100;w=60, 10;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "5"
+          ],
+          "X-Ratelimit-Reset": [
+            "20"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"previousPageCursor\":null,\"nextPageCursor\":null,\"data\":[]}",
+        "sha256_body": "9bb6474287329824aec7fa9d10e47df2cba979530acc2ee03121b14e6ded4e2d",
+        "latency_ms": 301.04
+      }
+    }
+  ]
+}

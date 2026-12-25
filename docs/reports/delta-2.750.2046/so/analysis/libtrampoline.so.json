@@ -1,0 +1,27 @@
+{
+ "name": "libtrampoline.so",
+ "size": 5104,
+ "sha256": "50506346d08f40a483df80025b62246298816ebf344ec3ccdb854a14582bdd35",
+ "export_count": 0,
+ "import_count": 7,
+ "export_categories": {},
+ "import_categories": {
+  "other": 6,
+  "C++": 1
+ },
+ "jni_exports_sample": [],
+ "urls_sample": [
+  "https://android.googlesource.com/toolchain/llvm-project"
+ ],
+ "markers": {
+  "has_JNI_OnLoad": 0,
+  "Dobby": 0,
+  "ptrace": 0,
+  "rustc": 0,
+  "imgui": 0,
+  "luau_lifter": 0,
+  "crashpad": 1,
+  "BoringSSL": 0,
+  "zstd": 0
+ }
+}

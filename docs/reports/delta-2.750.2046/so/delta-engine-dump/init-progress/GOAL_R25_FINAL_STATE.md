@@ -1,0 +1,5 @@
+﻿# Round 25 final state (23:10)
+- SwiftSolar9g5y re-login solved via PoW; fresh cookie saved in ~/.vmoscloud/roblox/accounts/SwiftSolar9g5y.json; Delta logged in DID_LOG_IN SwiftSolar9g5y (pid 12489, frida killed).
+- Joined place 1818 (Classic Crossroads) OK: Joining -> Handshake complete -> Connection accepted -> onGameLoaded placeId=1818. Place 920587237 (Adopt Me) is captchav2 gated for this account.
+- Autoexecute marker still not executed: /sdcard/Delta/Autoexecute/marker.lua exists; no stdout/logcat/internal log marker; no new Crash file.
+- Engine load puzzle: Loader.startLib called from ActivitySplash.onCreate -> nativeStart(activity, this). JNI native methods throw UnsatisfiedLinkError in running process -> libzstd-jni 2.750 JNI_OnLoad does NOT register com.roblox.gloop.Loader natives; libtrampoline never mapped. Probably this 2.750 APK build does not have functioning Delta engine hook for this Android/VMOS environment or the native gloop bridging was removed/changed in 2.750. Not solved.

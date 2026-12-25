@@ -1,0 +1,19 @@
+﻿--------- beginning of main
+12-24 19:14:30.353 41172 41172 I DeltaLoader: nativeLibraryDir=/data/app/~~LMmWh5dUrBPRkckSiZGPAA==/com.glue.deltaloader-RKSZuSh0AaNy7QdDkoIk7Q==/lib/arm64
+12-24 19:14:31.819 41172 41172 I DeltaLoader: ENGINE:
+12-24 19:14:31.819 41172 41172 I DeltaLoader: engine base=0x726865a000
+12-24 19:14:31.819 41172 41172 I DeltaLoader: lift returned ptr=0xb4000072ef8a8d90 len=9
+12-24 19:14:31.819 41172 41172 I DeltaLoader: LIFTED[9] hex: 70 72 69 6e 74 28 33 29 00 
+12-24 19:14:31.820 41172 41172 I DeltaLoader: EXEC:
+12-24 19:14:31.820 41172 41172 I DeltaLoader: executor: source=133 bytes
+12-24 19:14:31.820 41172 41172 I DeltaLoader: compile: bytecode=297 bytes
+12-24 19:14:31.820 41172 41172 I DeltaLoader: lifter: ptr=0xb40000734f8abae0 len=102
+12-24 19:14:31.820 41172 41172 I DeltaLoader: lifted_lua[102]:
+12-24 19:14:31.820 41172 41172 I DeltaLoader: local v1 = 0 + 1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9 + 10
+12-24 19:14:31.820 41172 41172 I DeltaLoader: print("sum", v1)
+12-24 19:14:31.820 41172 41172 I DeltaLoader: print("add", v1 + 5)
+12-24 19:14:31.820 41172 41172 I DeltaLoader: return v1
+12-24 19:14:31.820 41172 41172 I DeltaLoader: lua_pcall OK
+12-24 19:14:31.820 41172 41172 I DeltaLoader: OUTPUT:
+12-24 19:14:31.820 41172 41172 I DeltaLoader: sum	55
+12-24 19:14:31.820 41172 41172 I DeltaLoader: add	60

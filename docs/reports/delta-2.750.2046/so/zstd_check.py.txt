@@ -1,0 +1,8 @@
+﻿import re
+p=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so'
+d=open(p,'rb').read()
+for pat in [b'rustc',b'cargo',b'rustls',b'hyper',b'tokio',b'Zstandard',b'zstd-jni',b'luben',b'com.github.luben',b'Delta',b'roblox',b'Luau',b'ImGui',b'gatekeeper',b'key',b'sign']:
+    print(pat, d.count(pat))
+# find strings around rustc occurrence
+for m in list(re.finditer(rb'rustc|cargo', d))[:6]:
+    i=m.start(); print(hex(i), repr(d[max(0,i-60):i+120]))

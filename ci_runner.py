@@ -51,6 +51,7 @@ CI_CHECKS: list[str] = [
     "verify/verify_vmoscloud_cloudphone.py",
     "verify/verify_re_workflow_docs.py",
     "verify/verify_delta_reports_docs.py",
+    "verify/verify_delta_evidence_dump.py",
 ]
 
 # Hardware/fixture-coupled or slow oracle verification scripts (explicitly accounted for by Gate #8).

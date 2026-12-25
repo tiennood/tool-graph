@@ -1,0 +1,50 @@
+[
+ {
+  "name": "libroblox.so",
+  "member": "lib/arm64-v8a/libroblox.so",
+  "size": 111912920,
+  "sha256": "5249f241dcc63dc2ea573355ec3a1526a694a84206d2ab2a39ef489d5e44bf28"
+ },
+ {
+  "name": "libbacktrace-native.so",
+  "member": "lib/arm64-v8a/libbacktrace-native.so",
+  "size": 5339704,
+  "sha256": "f59fcb7eb6c77439676c38a43a2c1a09734b5314456c896807d62dc7609577d4"
+ },
+ {
+  "name": "libsurface_util_jni.so",
+  "member": "lib/arm64-v8a/libsurface_util_jni.so",
+  "size": 4896,
+  "sha256": "6cb2eac3c68e6a82ce2a5ea5aba86749eb8c609914392e125f6cdfbc208992f8"
+ },
+ {
+  "name": "libtrampoline.so",
+  "member": "lib/arm64-v8a/libtrampoline.so",
+  "size": 5104,
+  "sha256": "50506346d08f40a483df80025b62246298816ebf344ec3ccdb854a14582bdd35"
+ },
+ {
+  "name": "libzstd-jni-1.5.7-6.so",
+  "member": "lib/arm64-v8a/libzstd-jni-1.5.7-6.so",
+  "size": 19128424,
+  "sha256": "cfb099726fe2aa72a25671af78e5b5159251d7b294e5c6818098463f69855550"
+ },
+ {
+  "name": "librenderscript-toolkit.so",
+  "member": "lib/arm64-v8a/librenderscript-toolkit.so",
+  "size": 394112,
+  "sha256": "84a2c8fc0fcd917cfd8e0b7ad7b6dc8ba60dfa7e398bf1ee924909051200bd27"
+ },
+ {
+  "name": "libimage_processing_util_jni.so",
+  "member": "lib/arm64-v8a/libimage_processing_util_jni.so",
+  "size": 32544,
+  "sha256": "f0e4611db0d6b68942d8ba6977519f3dd1cdbffa87b7fc16d8006696ba954af4"
+ },
+ {
+  "name": "libdatastore_shared_counter.so",
+  "member": "lib/arm64-v8a/libdatastore_shared_counter.so",
+  "size": 7112,
+  "sha256": "d3e48717c9aa147e0ab21063ba0e8e0211cabf8bf40b222640829519edbf58e1"
+ }
+]

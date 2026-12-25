@@ -1,0 +1,35 @@
+﻿import json, base64, re, struct, gzip, zlib, os, hashlib
+out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046'
+raw=json.load(open(os.path.join(out,'frida-https-plaintext-raw.json'),encoding='utf-8'))
+tx=[]; seq=0
+def parse_http1(buf):
+    head, _, body = buf.partition(b'\r\n\r\n')
+    lines=head.split(b'\r\n'); first=lines[0].decode('latin1')
+    headers={}
+    for l in lines[1:]:
+        if b':' in l:
+            k,v=l.split(b':',1); headers[k.decode('latin1').strip()]=v.decode('latin1').strip()
+    return first,headers,body
+for i,e in enumerate(raw):
+    b=base64.b64decode(e['b64'])
+    if b.startswith((b'GET ',b'POST ',b'PUT ',b'DELETE ')):
+        first,headers,body=parse_http1(b); m=re.match(r'(\w+) (\S+) HTTP/([\d.]+)',first); method,path,ver=m.groups(); host=headers.get('Host','')
+        clean={k:v for k,v in headers.items() if k.lower() not in ('authorization','cookie','set-cookie','x-csrf-token')}
+        ctype=headers.get('Content-Type','')
+        if not body: body_repr=''
+        elif headers.get('Content-Encoding','').lower()=='gzip' or body[:2]==b'\x1f\x8b':
+            try: body_repr=gzip.decompress(body).decode('utf-8','replace')
+            except Exception: body_repr='<gzip/binary %d bytes>'%len(body)
+        elif ctype.startswith('text') or ctype.startswith('application/json'): body_repr=body.decode('utf-8','replace')[:4000]
+        else: body_repr='<octet-stream/encrypted %d bytes>'%len(body)
+        tx.append({'frame':seq,'time_ns':0,'tcp_stream':1,'protocol':'http','direction':'request','method':method,'scheme':'https','host':host,'path':path,'http_version':ver,'headers':clean,'body':body_repr[:4000]}); seq+=1; print('REQ',method,host,path[:100],'clen',headers.get('Content-Length'))
+    elif b.startswith(b'HTTP/1.'):
+        first,headers,body=parse_http1(b); m=re.match(r'HTTP/([\d.]+) (\d+)',first); ver,status=m.groups(); ctype=headers.get('Content-Type','')
+        if headers.get('Content-Encoding','').lower()=='gzip' or body[:2]==b'\x1f\x8b':
+            try: body_repr=gzip.decompress(body).decode('utf-8','replace')
+            except Exception: body_repr='<gzip/binary %d bytes>'%len(body)
+        else: body_repr=body.decode('utf-8','replace')[:4000]
+        clean={k:v for k,v in headers.items() if k.lower() not in ('set-cookie',)}
+        tx.append({'frame':seq,'time_ns':0,'tcp_stream':1,'protocol':'http','direction':'response','http_version':ver,'status':int(status),'headers':clean,'body':body_repr[:4000]}); seq+=1; print('RESP',status,'clen',headers.get('Content-Length'))
+json.dump({'schema':'rewb.api_re_glue.capture.v1','pcapng':'frida-https-plaintext-raw.json (Delta 2.750 on VMOS ARM64; SSL_read/SSL_write plaintext)','transactions':tx}, open(os.path.join(out,'delta-capture.json'),'w',encoding='utf-8'), ensure_ascii=False, indent=1)
+print('wrote delta-capture.json tx',len(tx))

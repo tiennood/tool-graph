@@ -1,0 +1,439 @@
+{
+  "name": "roblox-5accounts-auth-diff",
+  "base_url": "https://users.roblox.com",
+  "started_at": "2026-12-24T08:33:07.6068518Z",
+  "duration_ms": 1662.346,
+  "observation_count": 5,
+  "verdicts": [
+    {
+      "kind": "bola",
+      "case_id": "own-identity",
+      "request": "GET /v1/users/authenticated",
+      "victim_owner": "HunterJelly201785",
+      "attacker": "IrisBlade71359",
+      "severity": "high",
+      "rule": "bola.cross_account_read",
+      "detail": "non-owner IrisBlade71359 received 200 on object owned by HunterJelly201785 with a different body hash (object-level authorization bypass)",
+      "confidence": "confirmed"
+    },
+    {
+      "kind": "bola",
+      "case_id": "own-identity",
+      "request": "GET /v1/users/authenticated",
+      "victim_owner": "HunterJelly201785",
+      "attacker": "JamesCircuit33455",
+      "severity": "high",
+      "rule": "bola.cross_account_read",
+      "detail": "non-owner JamesCircuit33455 received 200 on object owned by HunterJelly201785 with a different body hash (object-level authorization bypass)",
+      "confidence": "confirmed"
+    },
+    {
+      "kind": "bola",
+      "case_id": "own-identity",
+      "request": "GET /v1/users/authenticated",
+      "victim_owner": "HunterJelly201785",
+      "attacker": "MightyCyber201387",
+      "severity": "high",
+      "rule": "bola.cross_account_read",
+      "detail": "non-owner MightyCyber201387 received 200 on object owned by HunterJelly201785 with a different body hash (object-level authorization bypass)",
+      "confidence": "confirmed"
+    },
+    {
+      "kind": "bola",
+      "case_id": "own-identity",
+      "request": "GET /v1/users/authenticated",
+      "victim_owner": "HunterJelly201785",
+      "attacker": "Plasma_Titanzhj",
+      "severity": "high",
+      "rule": "bola.cross_account_read",
+      "detail": "non-owner Plasma_Titanzhj received 200 on object owned by HunterJelly201785 with a different body hash (object-level authorization bypass)",
+      "confidence": "confirmed"
+    }
+  ],
+  "summary": {
+    "bola": 4,
+    "idor": 0,
+    "race": 0,
+    "high": 4,
+    "medium": 0,
+    "low": 0,
+    "info": 0
+  },
+  "observations": [
+    {
+      "case_id": "own-identity",
+      "owner": "HunterJelly201785",
+      "request": "GET /v1/users/authenticated",
+      "account": "HunterJelly201785",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://users.roblox.com/v1/users/authenticated",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:33:08 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "4888c646-2c1b-91d5-bdbb-aeb46fab1a33"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Set-Cookie": [
+            "\u003credacted\u003e"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "Vary": [
+            "Accept-Encoding"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "2"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "200, 300;w=60, 200;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "199"
+          ],
+          "X-Ratelimit-Reset": [
+            "52"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"id\":12280479978,\"name\":\"HunterJelly201785\",\"displayName\":\"HunterJelly201785\"}",
+        "sha256_body": "bbab4ab0ca1893022972659bef3cc8bfd350bcfec54f980fa7c334b286f9df44",
+        "latency_ms": 401.637
+      }
+    },
+    {
+      "case_id": "own-identity",
+      "owner": "HunterJelly201785",
+      "request": "GET /v1/users/authenticated",
+      "account": "IrisBlade71359",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://users.roblox.com/v1/users/authenticated",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:33:08 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "277a5bd5-507b-c60a-40d9-bf678f4703f9"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Set-Cookie": [
+            "\u003credacted\u003e"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "Vary": [
+            "Accept-Encoding"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "2"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "200, 300;w=60, 200;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "199"
+          ],
+          "X-Ratelimit-Reset": [
+            "51"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"id\":12280464660,\"name\":\"IrisBlade71359\",\"displayName\":\"IrisBlade71359\"}",
+        "sha256_body": "d344460f31205be0b7970fded9cb9ef1ce9669136edb61d4b4764f269b52aa17",
+        "latency_ms": 273.91
+      }
+    },
+    {
+      "case_id": "own-identity",
+      "owner": "HunterJelly201785",
+      "request": "GET /v1/users/authenticated",
+      "account": "JamesCircuit33455",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://users.roblox.com/v1/users/authenticated",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:33:08 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "ac3671b5-4bfa-5ec8-2418-26a89725f918"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Set-Cookie": [
+            "\u003credacted\u003e"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "Vary": [
+            "Accept-Encoding"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "3"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "200, 300;w=60, 200;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "199"
+          ],
+          "X-Ratelimit-Reset": [
+            "51"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"id\":12280449889,\"name\":\"JamesCircuit33455\",\"displayName\":\"JamesCircuit33455\"}",
+        "sha256_body": "aeebc297ceab08a51a233d7c0ef04b886667a78459a8eed055e3e590ae1485e5",
+        "latency_ms": 329.063
+      }
+    },
+    {
+      "case_id": "own-identity",
+      "owner": "HunterJelly201785",
+      "request": "GET /v1/users/authenticated",
+      "account": "MightyCyber201387",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://users.roblox.com/v1/users/authenticated",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:33:09 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "901ceb28-8e9f-faba-93b3-205b0f27c03b"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Set-Cookie": [
+            "\u003credacted\u003e"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "Vary": [
+            "Accept-Encoding"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "3"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "200, 300;w=60, 200;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "199"
+          ],
+          "X-Ratelimit-Reset": [
+            "51"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"id\":12280452901,\"name\":\"MightyCyber201387\",\"displayName\":\"MightyCyber201387\"}",
+        "sha256_body": "06adf88916070f8db443b5786f4fbd3fb09c6c928ad092e6387b47e915596e11",
+        "latency_ms": 338.675
+      }
+    },
+    {
+      "case_id": "own-identity",
+      "owner": "HunterJelly201785",
+      "request": "GET /v1/users/authenticated",
+      "account": "Plasma_Titanzhj",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://users.roblox.com/v1/users/authenticated",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:33:09 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "dd0cd81b-2591-17de-6ea4-8d437532186a"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Set-Cookie": [
+            "\u003credacted\u003e"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "Vary": [
+            "Accept-Encoding"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "3"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "200, 300;w=60, 200;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "199"
+          ],
+          "X-Ratelimit-Reset": [
+            "50"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"id\":12280442474,\"name\":\"Plasma_Titanzhj\",\"displayName\":\"Plasma_Titanzhj\"}",
+        "sha256_body": "935bfea062a0e9134bb3bcebaf6e11631e2900224f8df1b87538e9116b39dd68",
+        "latency_ms": 319.059
+      }
+    }
+  ]
+}

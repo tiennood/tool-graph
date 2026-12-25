@@ -1,0 +1,12 @@
+[
+ {
+  "ev": "hooked_mod",
+  "mod": "libssl.so",
+  "count": 2
+ },
+ {
+  "ev": "hooked_mod",
+  "mod": "libbacktrace-native.so",
+  "count": 2
+ }
+]

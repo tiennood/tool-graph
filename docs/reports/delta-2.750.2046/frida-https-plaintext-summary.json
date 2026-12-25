@@ -1,0 +1,119 @@
+{
+ "target": "Delta 2.750.2046 on VMOS ARM64 Android 13",
+ "capture": "Frida 16.7.19 Interceptor on system libssl SSL_read/SSL_write (Roblox Java HttpsURLConnection -> Conscrypt -> system BoringSSL)",
+ "plaintext_blocks": 16,
+ "transactions": [
+  {
+   "seq": 0,
+   "direction": "request",
+   "bytes": 1578,
+   "sha256": "0abcc0006d33b56d",
+   "printable_text": "............b..j\n.q.................[\"evt\\u003dandroidNotificationsSettings\\u0026ctx\\u003donAppBackground\\u0026lt\\u003d2026-12-24T05:59:49.315Z\\u0026mdid\\u003d2c83c99da8aec5e5\\u0026idfv\\u003d2c83c99da8aec5e5\\u0026idfa\\u003dnull\\u0026notifications_enabled\\u003dtrue\\u0026post_notifications_permission_granted\\u003dtrue\\u0026channel_settings\\u003d{\\\"channel_general\\\":\\\"{\\\\\\\"enabled\\\\\\\":true,\\\\\\\"popup\\\\\\\":false,\\\\\\\"lock_screen\\\\\\\":true,\\\\\\\"badge\\\\\\\":true,\\\\\\\"sound\\\\\\\":true,\\\\\\\"vibration\\\\\\\":false}\\\",\\\"channel_medium\\\":\\\"{\\\\\\\"enabled\\\\\\\":true,\\\\\\\"popup\\\\\\\":false,\\\\\\\"lock_screen\\\\\\\":true,\\\\\\\"badge\\\\\\\":true,\\\\\\\"sound\\\\\\\":true,\\\\\\\"vibration\\\\\\\":false}\\\",\\\"channel_urgent\\\":\\\"{\\\\\\\"enabled\\\\\\\":true,\\\\\\\"popup\\\\\\\":true,\\\\\\\"lock_screen\\\\\\\":true,\\\\\\\"badge\\\\\\\":true,\\\\\\\"sound\\\\\\\":true,\\\\\\\"vibration\\\\\\\":false}\\\",\\\"channel_minimum\\\":\\\"{\\\\\\\"enabled\\\\\\\":true,\\\\\\\"popup\\\\\\\":false,\\\\\\\"lock_screen\\\\\\\":true,\\\\\\\"badge\\\\\\\":true,\\\\\\\"sound\\\\\\\":true,\\\\\\\"vibration\\\\\\\":false}\\\",\\\"channel_default\\\":\\\"{\\\\\\\"enabled\\\\\\\":true,\\\\\\\"popup\\\\\\\":false,\\\\\\\"lock_screen\\\\\\\":true,\\\\\\\"badge\\\\\\\":true,\\\\\\\"sound\\\\\\\":true,\\\\\\\"vibration\\\\\\\":false}\\\",\\\"channel_security\\\":\\\"{\\\\\\\"enabled\\\\\\\":true,\\\\\\\"popup\\\\\\\":true,\\\\\\\"lock_screen\\\\\\\":true,\\\\\\\"badge\\\\\\\":true,\\\\\\\"sound\\\\\\\":true,\\\\\\\"vibration\\\\\\\":false}\\\",\\\"channel_calls\\\":\\\"{\\\\\\\"enabled\\\\\\\":true,\\\\\\\"popup\\\\\\\":true,\\\\\\\"lock_screen\\\\\\\":true,\\\\\\\"badge\\\\\\\":true,\\\\\\\"sound\\\\\\\":true,\\\\\\\"vibration\\\\\\\":true}\\\",\\\"channel_recommended\\\":\\\"{\\\\\\\"enabled\\\\\\\":true,\\\\\\\"popup\\\\\\\":false,\\\\\\\"lock_screen\\\\\\\":true,\\\\\\\"badge\\\\\\\":true,\\\\\\\"sound\\\\\\\":false,\\\\\\\"vibration\\\\\\\":false}\\\"}\"]"
+  },
+  {
+   "seq": 1,
+   "direction": "response",
+   "bytes": 26,
+   "sha256": "248bf7e6754211ad",
+   "printable_text": ".........................."
+  },
+  {
+   "seq": 2,
+   "direction": "request",
+   "bytes": 24,
+   "sha256": "bd71964d35f553a9",
+   "printable_text": "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
+  },
+  {
+   "seq": 3,
+   "direction": "request",
+   "bytes": 15,
+   "sha256": "2357f3e966d6249a",
+   "printable_text": "..............."
+  },
+  {
+   "seq": 4,
+   "direction": "request",
+   "bytes": 13,
+   "sha256": "1231d6d0cd6c897c",
+   "printable_text": "............."
+  },
+  {
+   "seq": 5,
+   "direction": "response",
+   "bytes": 40,
+   "sha256": "97b1a2825d65cd2b",
+   "printable_text": "........................................"
+  },
+  {
+   "seq": 6,
+   "direction": "request",
+   "bytes": 9,
+   "sha256": "a9fd441cc14ae4b4",
+   "printable_text": "........."
+  },
+  {
+   "seq": 7,
+   "direction": "request",
+   "bytes": 242,
+   "sha256": "de52adfe51515bde",
+   "printable_text": "............c..AR.U2.!........]. .c..#.j.\rRXsI\ru.1.Y.u....h.:&...$.B....HW.l...dp@l.........)J...A.%.-IAR.U2\t%K.x.?..z..@....H...Q.3-.b...c.@.....[..\"...Y.....,...C......R...I!...|.+..BF..8 6.D.c.......P....z.?Y...mvW.h..Y>..*_).....f.!...b.."
+  },
+  {
+   "seq": 8,
+   "direction": "response",
+   "bytes": 9,
+   "sha256": "a9fd441cc14ae4b4",
+   "printable_text": "........."
+  },
+  {
+   "seq": 9,
+   "direction": "response",
+   "bytes": 941,
+   "sha256": "98ea8c222edf3add",
+   "printable_text": "............Al.[?....1..i/.....hJ..CJb...Y>..*_).....f.!...b......\r5CM..b.&.........n..V.......q...M...|...A}...Y$/.P...x9'.}y.v......_.Gl|n..k..........Bl1..l.H..%d...d...~V........?..Bl1..l.H..%d...d...~V..............z.c...........O......+R2Nj......[to..OH......O...8...Z.......j..K[Z.aGJ.-..B..R_.167....j..K\r)-5.b....1....Ke(Z.......[)B...=):SZ.0....r..../.....Ih5&J...'......@...>.@......Ih5&J.....U7.}..o.....Ih5&J...O.1.........Wa...M..........X.L_. ................a......T.=.V-....?_.#.../.q.4......+9.J?.......e....t..\\a....<t...=,[]...........nel.....Z.bbI....EO...b.a.G....?1.b.7..O.._.-!\n.E-.\"Lz...\\....(.E..)l..c.........i/..=.J\t./....q@7q..\t.1h... .9V!.M......1>...%k..t.A..JR?+.b..>.BGAV.9.*....4.I`g..vary...-i[.D<..o.....I...d.-..BP{d......via.\n.Q....$r\r.....L.B....c .\\...%..%z..?....0.z..........%Z.......[X........%X........3..0/r.w..3......r.....z<.3......%<q.4.......24...?+.J....4...aws..I.5S,:(?..a.5_.*..vary..a.5_"
+  },
+  {
+   "seq": 10,
+   "direction": "response",
+   "bytes": 521,
+   "sha256": "904dc8146f605e68",
+   "printable_text": ".........H.202a.Thu, 24 Dec 2026 05:59:49 GMT\\.0..x-envoy-upstream-service-time.2v.public-gateway..x-envoy-attempt-count.1..x-terms-message Terms apply https://rblx.co/TOU.x.max-age=3600..x-ratelimit-limit.3000, 3000;w=60..x-ratelimit-remaining.2999..x-ratelimit-reset.11..x-ingress-proxy.true.\rx-roblox-edge.c089.\treport-toa{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}..nel]{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+  },
+  {
+   "seq": 11,
+   "direction": "request",
+   "bytes": 128,
+   "sha256": "3c41b601c41fb53c",
+   "printable_text": "..n.....\t...c.W...mI-.c%D........f/..s.p...3..........v..l@.}.........t..j...E....W.....-..A.R.*..XY..`.?..=.&.................\t"
+  },
+  {
+   "seq": 12,
+   "direction": "response",
+   "bytes": 572,
+   "sha256": "70964f76bdc582b7",
+   "printable_text": "..3.....\t.\\.0a.Thu, 24 Dec 2026 05:59:49 GMTv.public-gateway..roblox-machine-id <redacted>ice-time.0..x-envoy-attempt-count.1..x-terms-message Terms apply https://rblx.co/TOU.x.max-age=3600..x-ratelimit-limit.1000, 1000;w=60..x-ratelimit-remaining.999..x-ratelimit-reset.11..x-ingress-proxy.true.\rx-roblox-edge.c090.\treport-toa{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}..nel]{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+  },
+  {
+   "seq": 13,
+   "direction": "request",
+   "bytes": 467,
+   "sha256": "2f93dce21179be3d",
+   "printable_text": "........\t...b..j\n.q................\t[\"lt=2026-12-24T05:58:49.686Z&mdid=2c83c99da8aec5e5&idfv=2c83c99da8aec5e5&idfa=72340f0f-15cd-41ba-ae3a-642520b83feb&evt=screenLoaded&ctx=splash\",\"lt=2026-12-24T05:58:49.703Z&mdid=2c83c99da8aec5e5&idfv=2c83c99da8aec5e5&idfa=72340f0f-15cd-41ba-ae3a-642520b83feb&evt=screenLoaded&ctx=main\",\"lt=2026-12-24T05:59:49.386Z&mdid=2c83c99da8aec5e5&idfv=2c83c99da8aec5e5&idfa=72340f0f-15cd-41ba-ae3a-642520b83feb&evt=screenLoaded&ctx=splash\"]"
+  },
+  {
+   "seq": 14,
+   "direction": "response",
+   "bytes": 26,
+   "sha256": "a6067a27bf7bbfc3",
+   "printable_text": "........\t................."
+  },
+  {
+   "seq": 15,
+   "direction": "response",
+   "bytes": 521,
+   "sha256": "0f0091dde2f21307",
+   "printable_text": "........\tH.202a.Thu, 24 Dec 2026 05:59:50 GMT\\.0..x-envoy-upstream-service-time.2v.public-gateway..x-envoy-attempt-count.1..x-terms-message Terms apply https://rblx.co/TOU.x.max-age=3600..x-ratelimit-limit.3000, 3000;w=60..x-ratelimit-remaining.2988..x-ratelimit-reset.10..x-ingress-proxy.true.\rx-roblox-edge.c089.\treport-toa{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}..nel]{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+  }
+ ]
+}

@@ -1,0 +1,53 @@
+﻿import json, base64, gzip, os, re
+from hpack import Decoder
+out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046'
+raw=json.load(open(os.path.join(out,'frida-https-plaintext-raw.json'),encoding='utf-8'))
+ev=[(e['dir'], base64.b64decode(e['b64'])) for e in raw]
+def frames(buf):
+    off=0; res=[]
+    while off+9<=len(buf):
+        ln=int.from_bytes(buf[off:off+3],'big'); typ=buf[off+3]; flags=buf[off+4]; sid=int.from_bytes(buf[off+5:off+9],'big')&0x7fffffff; payload=buf[off+9:off+9+ln]
+        if len(payload)<ln: break
+        res.append((typ,flags,sid,payload)); off+=9+ln
+    return res
+dec={'w':Decoder(),'r':Decoder()}
+# map (dir,stream) requests: headers & bodies; responses: headers & body
+streams={}
+pending_data={}
+for idx,(d,b) in enumerate(ev):
+    if b.startswith(b'PRI * HTTP/2.0'):
+        dec={'w':Decoder(),'r':Decoder()}; continue
+    for typ,flags,sid,payload in frames(b):
+        if typ==1:
+            p=payload
+            if flags&0x8: p=p[1+payload[0]:]
+            if flags&0x20: p=p[5:]
+            try: hdrs=dec[d].decode(p)
+            except Exception: continue
+            key=(d,sid)
+            streams.setdefault(key,{'headers':[], 'body':b''})['headers'].append(hdrs)
+        elif typ==0 and sid:
+            streams.setdefault((d,sid),{'headers':[], 'body':b''})['body']+=payload
+# output transactions: requests are dir w with :method; responses dir r with :status. Match by sid (but streams from separate connections share sids!). We reset on PRI but didn't track connection; add later.
+outtx=[]
+for (d,sid),v in streams.items():
+    for h in v['headers']:
+        hd=dict(h)
+        if ':method' in hd:
+            body=v['body']
+            # try gzip
+            if hd.get('content-encoding')=='gzip' or body[:2]==b'\x1f\x8b':
+                try: body=gzip.decompress(body)
+                except Exception: pass
+            outtx.append({'dir':'request','sid':sid,'method':hd[':method'],'scheme':hd.get(':scheme'),'host':hd.get(':authority'),'path':hd.get(':path'),'headers':{k:v for k,v in hd.items() if k not in (':method',':scheme',':authority',':path','cookie','authorization')},'body_len':len(body),'body':body.decode('utf-8','replace')[:3000]})
+        elif ':status' in hd:
+            body=v['body']
+            if hd.get('content-encoding')=='gzip' or body[:2]==b'\x1f\x8b':
+                try: body=gzip.decompress(body)
+                except Exception: pass
+            outtx.append({'dir':'response','sid':sid,'status':int(hd[':status']),'headers':{k:v for k,v in hd.items() if k not in ('cookie','set-cookie')},'body_len':len(body),'body':body.decode('utf-8','replace')[:3000]})
+for t in outtx:
+    print(t['dir'].upper(), t.get('method',''),t.get('status',''), t.get('host',''), t.get('path','')[:110], 'bodylen',t['body_len'])
+    if t['body_len'] and t['body_len']<700: print('   BODY',t['body'][:500].replace('\n',' '))
+json.dump(outtx, open(os.path.join(out,'delta-h2-transactions.json'),'w',encoding='utf-8'), ensure_ascii=False, indent=1)
+print('tx',len(outtx))

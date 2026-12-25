@@ -1,0 +1,1819 @@
+{
+  "name": "roblox-5accounts-currency-BOLA",
+  "base_url": "https://economy.roblox.com",
+  "started_at": "2026-12-24T08:37:33.185074Z",
+  "duration_ms": 6738.715,
+  "observation_count": 25,
+  "verdicts": null,
+  "summary": {
+    "bola": 0,
+    "idor": 0,
+    "race": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "info": 0
+  },
+  "observations": [
+    {
+      "case_id": "currency-HunterJelly201785",
+      "owner": "HunterJelly201785",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "HunterJelly201785",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280479978/currency",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "11"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:34 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "f5d96307-8da3-c905-9e9e-2332f3bd34ca"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "9"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "27"
+          ],
+          "X-Ratelimit-Reset": [
+            "26"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"robux\":0}",
+        "sha256_body": "7a3bb4ffcd359e2b64ae8d0655fcbcef79ec98975e8911533d683448f1687137",
+        "latency_ms": 380.013
+      }
+    },
+    {
+      "case_id": "currency-HunterJelly201785",
+      "owner": "HunterJelly201785",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "IrisBlade71359",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280479978/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:34 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "f97a60e5-75a7-8be4-4a0f-51168fcf95b3"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "29"
+          ],
+          "X-Ratelimit-Reset": [
+            "26"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 269.61
+      }
+    },
+    {
+      "case_id": "currency-HunterJelly201785",
+      "owner": "HunterJelly201785",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "JamesCircuit33455",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280479978/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:34 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "7d288f29-ba5d-cbb6-0181-e38b7d013957"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "29"
+          ],
+          "X-Ratelimit-Reset": [
+            "26"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 263.538
+      }
+    },
+    {
+      "case_id": "currency-HunterJelly201785",
+      "owner": "HunterJelly201785",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "MightyCyber201387",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280479978/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:34 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "bf083f72-56fe-40a5-c0ef-9f3cfb8e9e7a"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "29"
+          ],
+          "X-Ratelimit-Reset": [
+            "25"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 237.793
+      }
+    },
+    {
+      "case_id": "currency-HunterJelly201785",
+      "owner": "HunterJelly201785",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "Plasma_Titanzhj",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280479978/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:34 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "3b27b0c0-5735-4bdb-99d8-fa08f188c4c1"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "27"
+          ],
+          "X-Ratelimit-Reset": [
+            "25"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 284.854
+      }
+    },
+    {
+      "case_id": "currency-IrisBlade71359",
+      "owner": "IrisBlade71359",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "HunterJelly201785",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280464660/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:35 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "9ff10adc-69ba-0422-eeae-ca9cdf0e4cb5"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "26"
+          ],
+          "X-Ratelimit-Reset": [
+            "25"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 259.982
+      }
+    },
+    {
+      "case_id": "currency-IrisBlade71359",
+      "owner": "IrisBlade71359",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "IrisBlade71359",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280464660/currency",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "11"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:35 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "44d765ba-2c9c-f783-80be-59523b8c2b8f"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "7"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "28"
+          ],
+          "X-Ratelimit-Reset": [
+            "24"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"robux\":0}",
+        "sha256_body": "7a3bb4ffcd359e2b64ae8d0655fcbcef79ec98975e8911533d683448f1687137",
+        "latency_ms": 258.075
+      }
+    },
+    {
+      "case_id": "currency-IrisBlade71359",
+      "owner": "IrisBlade71359",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "JamesCircuit33455",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280464660/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:36 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "16cd4aad-f75e-a082-feb9-1e10002216f8"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "28"
+          ],
+          "X-Ratelimit-Reset": [
+            "24"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 254.478
+      }
+    },
+    {
+      "case_id": "currency-IrisBlade71359",
+      "owner": "IrisBlade71359",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "MightyCyber201387",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280464660/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:35 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "3b27b0c0-5735-4bdb-99d8-fa08f188c4c1"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "28"
+          ],
+          "X-Ratelimit-Reset": [
+            "24"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 252.489
+      }
+    },
+    {
+      "case_id": "currency-IrisBlade71359",
+      "owner": "IrisBlade71359",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "Plasma_Titanzhj",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280464660/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:36 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "ff768ad8-2e0c-a0a7-6061-5d4e5ad56a1d"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "26"
+          ],
+          "X-Ratelimit-Reset": [
+            "24"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 270.29
+      }
+    },
+    {
+      "case_id": "currency-JamesCircuit33455",
+      "owner": "JamesCircuit33455",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "HunterJelly201785",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280449889/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:36 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "ff0ec8a8-49c6-e593-e616-2c772ee7ec9d"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "25"
+          ],
+          "X-Ratelimit-Reset": [
+            "23"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 273.428
+      }
+    },
+    {
+      "case_id": "currency-JamesCircuit33455",
+      "owner": "JamesCircuit33455",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "IrisBlade71359",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280449889/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:37 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "58323fdd-d9b5-15ec-ac3f-7da1f8ab9a0d"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "27"
+          ],
+          "X-Ratelimit-Reset": [
+            "23"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 263.742
+      }
+    },
+    {
+      "case_id": "currency-JamesCircuit33455",
+      "owner": "JamesCircuit33455",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "JamesCircuit33455",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280449889/currency",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "11"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:37 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "edc91a86-870b-8443-b55e-7600b928e2d1"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "7"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "27"
+          ],
+          "X-Ratelimit-Reset": [
+            "23"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"robux\":0}",
+        "sha256_body": "7a3bb4ffcd359e2b64ae8d0655fcbcef79ec98975e8911533d683448f1687137",
+        "latency_ms": 246.447
+      }
+    },
+    {
+      "case_id": "currency-JamesCircuit33455",
+      "owner": "JamesCircuit33455",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "MightyCyber201387",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280449889/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:37 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "7eefa38b-4406-81a2-b055-68694e5da812"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "27"
+          ],
+          "X-Ratelimit-Reset": [
+            "23"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 272.258
+      }
+    },
+    {
+      "case_id": "currency-JamesCircuit33455",
+      "owner": "JamesCircuit33455",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "Plasma_Titanzhj",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280449889/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:37 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "1a0e8cb8-4a72-bc01-a30d-4510c80fef1c"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "25"
+          ],
+          "X-Ratelimit-Reset": [
+            "22"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 261.677
+      }
+    },
+    {
+      "case_id": "currency-MightyCyber201387",
+      "owner": "MightyCyber201387",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "HunterJelly201785",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280452901/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:37 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "295d0bdf-7262-4867-3d2d-ecafae1d86e6"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "24"
+          ],
+          "X-Ratelimit-Reset": [
+            "22"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 286.482
+      }
+    },
+    {
+      "case_id": "currency-MightyCyber201387",
+      "owner": "MightyCyber201387",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "IrisBlade71359",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280452901/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:38 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "edaf3c3e-6b60-d507-3442-45f0c1bc7c04"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "26"
+          ],
+          "X-Ratelimit-Reset": [
+            "22"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 256.154
+      }
+    },
+    {
+      "case_id": "currency-MightyCyber201387",
+      "owner": "MightyCyber201387",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "JamesCircuit33455",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280452901/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:38 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "c4b85542-3c91-6b1d-a346-510f0ae60188"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "26"
+          ],
+          "X-Ratelimit-Reset": [
+            "22"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 270.653
+      }
+    },
+    {
+      "case_id": "currency-MightyCyber201387",
+      "owner": "MightyCyber201387",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "MightyCyber201387",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280452901/currency",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "11"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:38 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "16cd4aad-f75e-a082-feb9-1e10002216f8"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "6"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "26"
+          ],
+          "X-Ratelimit-Reset": [
+            "21"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"robux\":0}",
+        "sha256_body": "7a3bb4ffcd359e2b64ae8d0655fcbcef79ec98975e8911533d683448f1687137",
+        "latency_ms": 249.857
+      }
+    },
+    {
+      "case_id": "currency-MightyCyber201387",
+      "owner": "MightyCyber201387",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "Plasma_Titanzhj",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280452901/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:39 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "21e4441e-7fbb-1f49-0d5f-9c627b5c098e"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "2"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "24"
+          ],
+          "X-Ratelimit-Reset": [
+            "21"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 278.195
+      }
+    },
+    {
+      "case_id": "currency-Plasma_Titanzhj",
+      "owner": "Plasma_Titanzhj",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "HunterJelly201785",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280442474/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:39 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "2c95def5-40a7-c8b0-09a2-f43a488dd17b"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "23"
+          ],
+          "X-Ratelimit-Reset": [
+            "21"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 280.118
+      }
+    },
+    {
+      "case_id": "currency-Plasma_Titanzhj",
+      "owner": "Plasma_Titanzhj",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "IrisBlade71359",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280442474/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:39 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "16cd4aad-f75e-a082-feb9-1e10002216f8"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "25"
+          ],
+          "X-Ratelimit-Reset": [
+            "21"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 251.267
+      }
+    },
+    {
+      "case_id": "currency-Plasma_Titanzhj",
+      "owner": "Plasma_Titanzhj",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "JamesCircuit33455",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280442474/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:39 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "fd5f2200-c422-7394-92f5-efe855c1b4fa"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "25"
+          ],
+          "X-Ratelimit-Reset": [
+            "20"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 263.254
+      }
+    },
+    {
+      "case_id": "currency-Plasma_Titanzhj",
+      "owner": "Plasma_Titanzhj",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "MightyCyber201387",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280442474/currency",
+      "response": {
+        "status": 403,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "56"
+          ],
+          "Content-Type": [
+            "application/json"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:40 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "16cd4aad-f75e-a082-feb9-1e10002216f8"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "25"
+          ],
+          "X-Ratelimit-Reset": [
+            "20"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"errors\":[{\"code\":1,\"message\":\"The user is invalid.\"}]}",
+        "sha256_body": "6196064ab0458a34865d46e2974d966fa22c78f9e93736ccc996f5f26c9bf01f",
+        "latency_ms": 274.249
+      }
+    },
+    {
+      "case_id": "currency-Plasma_Titanzhj",
+      "owner": "Plasma_Titanzhj",
+      "request": "GET /v1/users/{{id}}/currency",
+      "account": "Plasma_Titanzhj",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://economy.roblox.com/v1/users/12280442474/currency",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Cache-Control": [
+            "no-cache"
+          ],
+          "Content-Length": [
+            "11"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 08:37:40 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "16cd4aad-f75e-a082-feb9-1e10002216f8"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "7"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "30, 500;w=60, 30;w=60"
+          ],
+          "X-Ratelimit-Remaining": [
+            "23"
+          ],
+          "X-Ratelimit-Reset": [
+            "20"
+          ],
+          "X-Roblox-Edge": [
+            "c090"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "{\"robux\":0}",
+        "sha256_body": "7a3bb4ffcd359e2b64ae8d0655fcbcef79ec98975e8911533d683448f1687137",
+        "latency_ms": 278.801
+      }
+    }
+  ]
+}

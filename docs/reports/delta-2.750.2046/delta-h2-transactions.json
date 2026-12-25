@@ -1,0 +1,177 @@
+[
+ {
+  "dir": "request",
+  "sid": 3,
+  "method": "POST",
+  "scheme": "https",
+  "host": "ephemeralcounters.api.roblox.com",
+  "path": "/v1.1/Counters/Increment/?apiKey=76E5A40C-3AE1-4028-9F10-7C62520BD94F&counterName=Android-ROBLOXPlayer-Session-Inferred-Success&amount=1",
+  "headers": {
+   "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
+   "content-length": "0",
+   "accept-encoding": "gzip",
+   "user-agent": "Mozilla/5.0 (5459MB; 720x1280; 320x320; 320x568; POCO 2201117PG; 13) AppleWebKit/537.36 (KHTML, like Gecko)  ROBLOX Android App 2.750.2046 Phone Hybrid()  GooglePlayStore RobloxApp/2.750.2046 (GlobalDist; GooglePlayStore)"
+  },
+  "body_len": 0,
+  "body": ""
+ },
+ {
+  "dir": "request",
+  "sid": 3,
+  "method": "GET",
+  "scheme": "https",
+  "host": "locale.roblox.com",
+  "path": "/v1/locales/user-localization-locus-supported-locales",
+  "headers": {
+   "accept-language": "en-US",
+   "accept-encoding": "gzip",
+   "user-agent": "Mozilla/5.0 (5459MB; 720x1280; 320x320; 320x568; POCO 2201117PG; 13) AppleWebKit/537.36 (KHTML, like Gecko)  ROBLOX Android App 2.750.2046 Phone Hybrid()  GooglePlayStore RobloxApp/2.750.2046 (GlobalDist; GooglePlayStore)"
+  },
+  "body_len": 0,
+  "body": ""
+ },
+ {
+  "dir": "request",
+  "sid": 3,
+  "method": "GET",
+  "scheme": "https",
+  "host": "clientsettingscdn.roblox.com",
+  "path": "/v1/mobile-client-version?appVersion=AppAndroidV2.750.2046",
+  "headers": {
+   "accept-encoding": "gzip",
+   "user-agent": "Mozilla/5.0 (5459MB; 720x1280; 320x320; 320x568; POCO 2201117PG; 13) AppleWebKit/537.36 (KHTML, like Gecko)  ROBLOX Android App 2.750.2046 Phone Hybrid()  GooglePlayStore RobloxApp/2.750.2046 (GlobalDist; GooglePlayStore)"
+  },
+  "body_len": 0,
+  "body": ""
+ },
+ {
+  "dir": "response",
+  "sid": 3,
+  "status": 200,
+  "headers": {
+   ":status": "200",
+   "content-type": "application/json; charset=utf-8",
+   "date": "Thu, 24 Dec 2026 07:24:06 GMT",
+   "server": "public-gateway",
+   "cache-control": "no-cache",
+   "x-frame-options": "SAMEORIGIN",
+   "roblox-machine-id": "de3973b5-fd2f-a087-9f1c-92adcf960699",
+   "x-envoy-attempt-count": "1",
+   "x-envoy-upstream-service-time": "1",
+   "x-terms-message": "Terms apply https://rblx.co/TOU.",
+   "strict-transport-security": "max-age=3600",
+   "x-ratelimit-limit": "100, 100;w=60, 80000;w=1",
+   "x-ratelimit-remaining": "99",
+   "x-ratelimit-reset": "54",
+   "vary": "Accept-Encoding",
+   "content-encoding": "gzip",
+   "x-ingress-proxy": "true",
+   "x-roblox-edge": "c090",
+   "report-to": "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}",
+   "nel": "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+  },
+  "body_len": 876,
+  "body": "{\"signupAndLogin\":{\"id\":1,\"locale\":\"en_us\",\"name\":\"English (United States)\",\"nativeName\":\"English (United States)\",\"language\":{\"id\":41,\"name\":\"English\",\"nativeName\":\"English\",\"languageCode\":\"en\",\"isRightToLeft\":false}},\"generalExperience\":{\"id\":1,\"locale\":\"en_us\",\"name\":\"English (United States)\",\"nativeName\":\"English (United States)\",\"language\":{\"id\":41,\"name\":\"English\",\"nativeName\":\"English\",\"languageCode\":\"en\",\"isRightToLeft\":false}},\"ugc\":{\"id\":1,\"locale\":\"en_us\",\"name\":\"English (United States)\",\"nativeName\":\"English (United States)\",\"language\":{\"id\":41,\"name\":\"English\",\"nativeName\":\"English\",\"languageCode\":\"en\",\"isRightToLeft\":false}},\"showRobloxTranslations\":false}{\"activeVersion\":\"SomeRandomVersion\",\"upgradeSource\":\"https://setup.rbxcdn.qq.com/apkrelease/roblox_mobile_2.504.414.apk\",\"MD5Sum\":\"1ec0bbc0d9d9255cb0e62119e9197a12\",\"data\":{\"UpgradeAction\":\"None\"}}"
+ },
+ {
+  "dir": "response",
+  "sid": 3,
+  "status": 200,
+  "headers": {
+   ":status": "200",
+   "content-length": "0",
+   "date": "Thu, 24 Dec 2026 07:24:06 GMT",
+   "server": "public-gateway",
+   "roblox-machine-id": "2d85cca8-0282-fa8f-fd19-b9c50f5669ac",
+   "x-envoy-upstream-service-time": "1",
+   "x-envoy-attempt-count": "1",
+   "x-terms-message": "Terms apply https://rblx.co/TOU.",
+   "strict-transport-security": "max-age=3600",
+   "x-ratelimit-limit": "1000, 1000;w=60",
+   "x-ratelimit-remaining": "999",
+   "x-ratelimit-reset": "54",
+   "x-ingress-proxy": "true",
+   "x-roblox-edge": "c090",
+   "report-to": "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}",
+   "nel": "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+  },
+  "body_len": 876,
+  "body": "{\"signupAndLogin\":{\"id\":1,\"locale\":\"en_us\",\"name\":\"English (United States)\",\"nativeName\":\"English (United States)\",\"language\":{\"id\":41,\"name\":\"English\",\"nativeName\":\"English\",\"languageCode\":\"en\",\"isRightToLeft\":false}},\"generalExperience\":{\"id\":1,\"locale\":\"en_us\",\"name\":\"English (United States)\",\"nativeName\":\"English (United States)\",\"language\":{\"id\":41,\"name\":\"English\",\"nativeName\":\"English\",\"languageCode\":\"en\",\"isRightToLeft\":false}},\"ugc\":{\"id\":1,\"locale\":\"en_us\",\"name\":\"English (United States)\",\"nativeName\":\"English (United States)\",\"language\":{\"id\":41,\"name\":\"English\",\"nativeName\":\"English\",\"languageCode\":\"en\",\"isRightToLeft\":false}},\"showRobloxTranslations\":false}{\"activeVersion\":\"SomeRandomVersion\",\"upgradeSource\":\"https://setup.rbxcdn.qq.com/apkrelease/roblox_mobile_2.504.414.apk\",\"MD5Sum\":\"1ec0bbc0d9d9255cb0e62119e9197a12\",\"data\":{\"UpgradeAction\":\"None\"}}"
+ },
+ {
+  "dir": "response",
+  "sid": 3,
+  "status": 200,
+  "headers": {
+   ":status": "200",
+   "content-type": "application/json; charset=utf-8",
+   "server": "public-gateway",
+   "content-encoding": "gzip",
+   "strict-transport-security": "max-age=3600",
+   "x-frame-options": "SAMEORIGIN",
+   "roblox-machine-id": "5e37b8d8-527a-76cb-1ad6-60f402f445ac",
+   "x-envoy-upstream-service-time": "1",
+   "x-envoy-attempt-count": "1",
+   "x-terms-message": "Terms apply https://rblx.co/TOU.",
+   "x-ratelimit-limit": "5000, 5000;w=1",
+   "x-ratelimit-remaining": "4999",
+   "x-ratelimit-reset": "1",
+   "x-ingress-proxy": "true",
+   "x-roblox-edge": "c090",
+   "report-to": "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}",
+   "nel": "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}",
+   "content-length": "184",
+   "cache-control": "public, must-revalidate, max-age=600",
+   "expires": "Thu, 24 Dec 2026 07:34:07 GMT",
+   "date": "Thu, 24 Dec 2026 07:24:07 GMT",
+   "vary": "Accept-Encoding",
+   "access-control-expose-headers": "Rbx-Cdn-Provider,Akamai-Request-BC",
+   "rbx-cdn-provider": "ak",
+   "access-control-allow-methods": "GET,OPTIONS",
+   "timing-allow-origin": "*",
+   "access-control-allow-origin": "*"
+  },
+  "body_len": 876,
+  "body": "{\"signupAndLogin\":{\"id\":1,\"locale\":\"en_us\",\"name\":\"English (United States)\",\"nativeName\":\"English (United States)\",\"language\":{\"id\":41,\"name\":\"English\",\"nativeName\":\"English\",\"languageCode\":\"en\",\"isRightToLeft\":false}},\"generalExperience\":{\"id\":1,\"locale\":\"en_us\",\"name\":\"English (United States)\",\"nativeName\":\"English (United States)\",\"language\":{\"id\":41,\"name\":\"English\",\"nativeName\":\"English\",\"languageCode\":\"en\",\"isRightToLeft\":false}},\"ugc\":{\"id\":1,\"locale\":\"en_us\",\"name\":\"English (United States)\",\"nativeName\":\"English (United States)\",\"language\":{\"id\":41,\"name\":\"English\",\"nativeName\":\"English\",\"languageCode\":\"en\",\"isRightToLeft\":false}},\"showRobloxTranslations\":false}{\"activeVersion\":\"SomeRandomVersion\",\"upgradeSource\":\"https://setup.rbxcdn.qq.com/apkrelease/roblox_mobile_2.504.414.apk\",\"MD5Sum\":\"1ec0bbc0d9d9255cb0e62119e9197a12\",\"data\":{\"UpgradeAction\":\"None\"}}"
+ },
+ {
+  "dir": "request",
+  "sid": 5,
+  "method": "POST",
+  "scheme": "https",
+  "host": "locale.roblox.com",
+  "path": "/v1.1/Counters/Increment/?apiKey=76E5A40C-3AE1-4028-9F10-7C62520BD94F&counterName=Android-AppLogin-BrowserTracker-Success&amount=1",
+  "headers": {
+   "user-agent": "Mozilla/5.0 (5459MB; 720x1280; 320x320; 320x568; POCO 2201117PG; 13) AppleWebKit/537.36 (KHTML, like Gecko)  ROBLOX Android App 2.750.2046 Phone Hybrid()  GooglePlayStore RobloxApp/2.750.2046 (GlobalDist; GooglePlayStore)",
+   "accept-language": "en-US",
+   "accept-encoding": "gzip"
+  },
+  "body_len": 0,
+  "body": ""
+ },
+ {
+  "dir": "response",
+  "sid": 5,
+  "status": 200,
+  "headers": {
+   ":status": "200",
+   "content-length": "0",
+   "date": "Thu, 24 Dec 2026 07:24:07 GMT",
+   "server": "public-gateway",
+   "roblox-machine-id": "0d828218-d582-baf0-41c7-fac4e655a223",
+   "x-envoy-upstream-service-time": "1",
+   "x-envoy-attempt-count": "1",
+   "x-terms-message": "Terms apply https://rblx.co/TOU.",
+   "strict-transport-security": "max-age=3600",
+   "x-ratelimit-limit": "1000, 1000;w=60",
+   "x-ratelimit-remaining": "998",
+   "x-ratelimit-reset": "53",
+   "x-ingress-proxy": "true",
+   "x-roblox-edge": "c090",
+   "report-to": "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}",
+   "nel": "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+  },
+  "body_len": 0,
+  "body": ""
+ }
+]

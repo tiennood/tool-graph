@@ -1,0 +1,15 @@
+﻿import struct, os
+base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\runtime-dump'
+# seg_r_4.bin starts at module offset 0x1178000, contains relocated .data.rel.ro + init_array(0x1200f38..0x12026a8) probably entire r-- region 0x1178000..0x1205000 (577536 bytes). init_array size 0x1770 => 750 pointers?
+b=open(os.path.join(base,'seg_r_4.bin'),'rb').read(); base0=0x1178000
+mod=0x72620c0000
+for off in [0x1200f38]:
+    o=off-base0
+    ptrs=struct.unpack_from('<750Q',b,o) if len(b)>=o+6000 else []
+    vals=[p-mod for p in ptrs if p>=mod and p<mod+0x1250000]
+    print('init_array ptrs',len(ptrs),'in-module',len(vals), [hex(v) for v in vals[:20]])
+# print distribution of init ptrs; identify funcs in rx_0 (0x614000..0x1178000) vs .adi
+if vals:
+    import collections
+    c=collections.Counter('rx_0' if 0x614000<=v<0x1178000 else ('adi' if 0x114e000<=v<0x1171780 else ('text' if v>=0x1171780 else 'other')) for v in vals)
+    print(c)

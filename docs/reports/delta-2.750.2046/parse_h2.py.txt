@@ -1,0 +1,40 @@
+﻿import json, base64, struct, gzip, re, os, hashlib
+from hpack import Decoder
+out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046'
+raw=json.load(open(os.path.join(out,'frida-https-plaintext-raw.json'),encoding='utf-8'))
+ev=[(e['dir'], base64.b64decode(e['b64'])) for e in raw]
+# Identify H2 connections: each starts with PRI *; SSL_read/write events can be chunked across frames; buffer per direction and parse frames sequentially.
+print('total blocks',len(ev))
+# Print frame headers for each block that looks like h2
+def frames(buf):
+    off=0; res=[]
+    while off+9<=len(buf):
+        ln=int.from_bytes(buf[off:off+3],'big'); typ=buf[off+3]; flags=buf[off+4]; sid=int.from_bytes(buf[off+5:off+9],'big')&0x7fffffff
+        payload=buf[off+9:off+9+ln]
+        if len(payload)<ln: break
+        res.append((typ,flags,sid,payload)); off+=9+ln
+    return res,off
+# Decode HPACK headers with a fresh decoder per direction (server+client use separate dynamic tables)
+dec={'w':Decoder(),'r':Decoder()}
+for idx,(d,b) in enumerate(ev):
+    if b.startswith(b'PRI * HTTP/2.0'):
+        dec={'w':Decoder(),'r':Decoder()}; print('\n=== NEW H2 CONN at block',idx,'==='); continue
+    fs,consumed=frames(b)
+    if not fs: continue
+    for typ,flags,sid,payload in fs:
+        tname={0:'DATA',1:'HEADERS',2:'PRIORITY',3:'RST_STREAM',4:'SETTINGS',5:'PUSH_PROMISE',6:'PING',7:'GOAWAY',8:'WINDOW_UPDATE',9:'CONTINUATION'}.get(typ,str(typ))
+        if typ==1:
+            try:
+                # strip padding/priority if flags
+                p=payload
+                pad=flags&0x8; pri=flags&0x20
+                if pad: p=p[1:]; padlen=payload[0]; 
+                if pri: p=p[5:]
+                if pad: p=p[:-payload[0]] if payload[0] else p
+                hdrs=dec[d].decode(p)
+                print('block',idx,'dir',d,'stream',sid,'HEADERS',[(k, (v[:80] if k not in (':path',':authority','cookie','authorization','x-csrf-token') else v[:80])) for k,v in hdrs])
+            except Exception as e: print('block',idx,'dir',d,'stream',sid,'HEADERS DECODE ERR',repr(e), 'rawlen',len(payload))
+        elif typ==0 and sid:
+            print('block',idx,'dir',d,'stream',sid,'DATA len',len(payload),'preview',repr(payload[:60]))
+        elif typ in (7,):
+            print('block',idx,'dir',d,'stream',sid,tname,'len',len(payload))

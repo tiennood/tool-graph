@@ -1,0 +1,31 @@
+{
+ "source": "Delta 2.750.2046 libzstd-jni-1.5.7-6.so renamed library; runtime dump from com.roblox.client on VMOS ARM64 Android 13 (Frida 16.7.19)",
+ "note": "disk .data@0x614000 is high-entropy packed; runtime rx dump is unpacked ARM64 code; reconstructed ELF overwrites .data region with runtime bytes; original ELF header/sections preserved",
+ "files": [
+  {
+   "file": "adi-rx-0x114e000-172KB.bin",
+   "size": 172032,
+   "sha256": "0423494ff008eb522e928ceca8f23d1fce73b01309eb06019af1707b422f6f9d"
+  },
+  {
+   "file": "engine-rw-0x1205000-237KB.bin",
+   "size": 237568,
+   "sha256": "c544221cd4444ac163d1383e6045dbb5f442030263039402d48c220c607d21a1"
+  },
+  {
+   "file": "engine-rx-0x614000-11.77MB.bin",
+   "size": 11771904,
+   "sha256": "5f0aa8d9cb8c2818e8e625d0d81e2b307ce21d2394d4f51349e2a7d9d9a41752"
+  },
+  {
+   "file": "libzstd-runtime-reconstructed.so",
+   "size": 19128424,
+   "sha256": "a016f7a29034cc4eb7309f8767ae2e0abe1bbbe5796e4ef251ebe142aaecc2b0"
+  },
+  {
+   "file": "rodata-0x5000-6.35MB.bin",
+   "size": 6352896,
+   "sha256": "0bd80d99d646c3f49e3895f1ce2067916a4054a34f98e89f70e5169e33782924"
+  }
+ ]
+}

@@ -1,0 +1,5 @@
+﻿# Round 19 (API-only): native cookie store login injection
+- Used Frida Java reflection -> `com.roblox.engine.jni.NativeSettingsInterface.$new()` then `nativeSetMultipleCookies(".roblox.com", ".ROBLOSECURITY=<payload>")` with saved HunterJelly201785 cookie. Return undefined (success).
+- `nativeGetCookiesForDomain("roblox.com")` before: only RBXEventTrackerV2, GuestData. After: includes `#HttpOnly_.roblox.com TRUE / TRUE 0 .ROBLOSECURITY CAEQ...` -> native cookie store accepted our ROBLOSECURITY. Calling nativeSetMultipleCookies with https://www.roblox.com also accepted.
+- Also earlier injected WebView CookieManager cookie (2099 chars).
+- Restarted Delta (am force-stop + am start) -> process exited/not running after ~25s; logcat tail showed repeated FastPrintWriter stack traces from pid 49638 (need inspect to see whether crash from our changes or unrelated). App state not checked visually (screenshots forbidden). Next API-only: re-launch app and inspect logcat for fatal/why exit; then check whether native cookie leads to authenticated startup (log lines mentioning user id / home) or trigger auth-ticket flow via API.

@@ -1,0 +1,115 @@
+{
+  "name": "delta-2.750.2046-captured-path-live",
+  "base_url": "https://clientsettingscdn.roblox.com",
+  "started_at": "2026-12-24T07:37:42.0673891Z",
+  "duration_ms": 132.457,
+  "observation_count": 1,
+  "verdicts": null,
+  "summary": {
+    "bola": 0,
+    "idor": 0,
+    "race": 0,
+    "high": 0,
+    "medium": 0,
+    "low": 0,
+    "info": 0
+  },
+  "observations": [
+    {
+      "case_id": "captured-mobile-client-version",
+      "owner": "guest",
+      "request": "GET /v1/mobile-client-version?appVersion=AppAndroidV2.750.2046",
+      "account": "guest",
+      "attempt": 1,
+      "method": "GET",
+      "url": "https://clientsettingscdn.roblox.com/v1/mobile-client-version?appVersion=AppAndroidV2.750.2046",
+      "response": {
+        "status": 200,
+        "headers": {
+          "Access-Control-Allow-Methods": [
+            "GET,OPTIONS"
+          ],
+          "Access-Control-Allow-Origin": [
+            "*"
+          ],
+          "Access-Control-Expose-Headers": [
+            "Rbx-Cdn-Provider,Akamai-Request-BC"
+          ],
+          "Cache-Control": [
+            "public, must-revalidate, max-age=600"
+          ],
+          "Content-Encoding": [
+            "gzip"
+          ],
+          "Content-Length": [
+            "184"
+          ],
+          "Content-Type": [
+            "application/json; charset=utf-8"
+          ],
+          "Date": [
+            "Thu, 24 Dec 2026 07:37:43 GMT"
+          ],
+          "Expires": [
+            "Thu, 24 Dec 2026 07:47:43 GMT"
+          ],
+          "Nel": [
+            "{\"report_to\":\"network-errors\",\"max_age\":604800,\"success_fraction\":0.001,\"failure_fraction\":1}"
+          ],
+          "Rbx-Cdn-Provider": [
+            "ak"
+          ],
+          "Report-To": [
+            "{\"group\":\"network-errors\",\"max_age\":604800,\"endpoints\":[{\"url\":\"https://ncs.roblox.com/upload\"}]}"
+          ],
+          "Roblox-Machine-Id": [
+            "4015e5ca-efc4-81e8-b992-24e78de7f696"
+          ],
+          "Server": [
+            "public-gateway"
+          ],
+          "Strict-Transport-Security": [
+            "max-age=31536000",
+            "max-age=3600"
+          ],
+          "Timing-Allow-Origin": [
+            "*"
+          ],
+          "Vary": [
+            "Accept-Encoding"
+          ],
+          "X-Envoy-Attempt-Count": [
+            "1"
+          ],
+          "X-Envoy-Upstream-Service-Time": [
+            "1"
+          ],
+          "X-Frame-Options": [
+            "SAMEORIGIN"
+          ],
+          "X-Ingress-Proxy": [
+            "true"
+          ],
+          "X-Ratelimit-Limit": [
+            "5000, 5000;w=1"
+          ],
+          "X-Ratelimit-Remaining": [
+            "4999"
+          ],
+          "X-Ratelimit-Reset": [
+            "1"
+          ],
+          "X-Roblox-Edge": [
+            "c089"
+          ],
+          "X-Terms-Message": [
+            "Terms apply https://rblx.co/TOU."
+          ]
+        },
+        "body": "\u001f�\b\u0000\u0000\u0000\u0000\u0000\u0000\u00034α\n�0\u0010\u0000��Y�\u0011mI�B�v���\\��\u0015�\u0017c,���\u001d����\u0006hS��\u0017Ź�\u001144�遣c��\f������%Z\u0002\r��¬�|��\u0004\u0011�j�(�IX�9�\u003e�@8S\u001e�\f���M7P[���D%+���\fn׺Y\u003ch�d\u000bcl��Se][SЩ�R��ꌲ�\f\u001c\u0026\u0004����\\l:�w\u001e\t��\u0007\u0000\u0000��\u0003\u0000�,?��\u0000\u0000\u0000",
+        "sha256_body": "2b197de99709fd1d0d1b70b0e5740e9d0daab0902594d7d07b59bbfb2de5518f",
+        "latency_ms": 132.457
+      }
+    }
+  ]
+}

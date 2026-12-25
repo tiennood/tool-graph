@@ -1,0 +1,11 @@
+﻿import re, os, json
+d=open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libroblox.so','rb').read()
+ss=[s.decode('latin1') for s in re.findall(rb'[\x20-\x7e]{6,}', d)]
+pats=set()
+for s in ss:
+    for m in re.finditer(r'/(?:v\d+(?:\.\d+)?|apis|api|v1|v2)/[A-Za-z0-9_\-/{}.:]+', s):
+        p=m.group(0)
+        if any(k in p for k in ('{','user','account','session','email','password','private','message','friend','trade','transaction','currency','group','inventory','avatar','asset','game','place','universe','dev','team','role','commerce','purchase','payment','wallet','premium','subscription','notification','badge','pass','coupon','code','login','auth','signup','userid','profile','settings','save','delete','update')):
+            pats.add(p[:160])
+for p in sorted(pats): print(p)
+print('TOTAL',len(pats))

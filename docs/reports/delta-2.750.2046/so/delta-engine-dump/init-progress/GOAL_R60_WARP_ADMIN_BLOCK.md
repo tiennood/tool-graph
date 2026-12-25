@@ -1,0 +1,6 @@
+﻿# Goal round (getkey fastest) round 7 - WARP/IPv6 test: no admin, IPv6 unreachable
+- Tried to enable IPv6 egress without changing system: CloudflareWARP service exists (Manual, Stopped, path C:\Program Files\Cloudflare\Cloudflare WARP\warp-svc.exe); Start-Service / .NET Start() -> "Cannot open CloudflareWARP service on computer '.'" because current shell is Medium integrity / BUILTIN\Administrators deny-only (not elevated). warp-cli -> daemon unavailable.
+- Host IPv6: no global IPv6 default route; Teredo pseudo-interface is "qualified" (2001:0:14c9:d700:...), but TCP connect to Turnstile AAAA 2606:4700::6812:1192 / ::6812:1092 timed out 20s; curl -6 brunhild... -> 000 after 20s timeout; ipv6.google.com also fails. So no IPv6 path despite Teredo qualified.
+- No HTTP(S)_PROXY / WinHTTP proxy configured; vgate0 (Rust Wintun) up but no proxy listener on common ports 1080/1081/7890/2080/8080/10808 etc.
+- Phone/adb: tunnel ~/.vmoscloud listening 56935 but adb connect localhost:56935 refused (VM tunnel dead) -> couldn't test phone IPv6.
+- Conclusion: cannot enable IPv6 (requires admin WARP or IPv6-capable proxy). Turnstile backend brunhild.challenges.cloudflare.com is IPv6-only => captcha token unreachable from this host without elevated WARP or IPv6 proxy/paid solver. No key; autoexec marker not run.

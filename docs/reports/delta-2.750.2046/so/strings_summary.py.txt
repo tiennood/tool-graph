@@ -1,0 +1,18 @@
+﻿import subprocess, json, os, struct, glob
+out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+nm=r'C:\Users\Tein\AppData\Local\Android\Sdk\ndk\27.0.12077973\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
+for p in sorted(glob.glob(os.path.join(out,'*.so'))):
+    name=os.path.basename(p); d=open(p,'rb').read()
+    e_shoff=struct.unpack_from('<Q',d,0x28)[0]; e_shentsize=struct.unpack_from('<H',d,0x3A)[0]; e_shnum=struct.unpack_from('<H',d,0x3C)[0]
+    secs={}
+    for i in range(e_shnum):
+        b=e_shoff+i*e_shentsize; nm_off,typ=struct.unpack_from('<II',d,b); off,size=struct.unpack_from('<QQ',d,b+0x18); link=struct.unpack_from('<I',d,b+0x28)[0]
+        secs[i]=(typ,off,size,link)
+    # dynsym count
+    dyn=next((v for v in secs.values() if v[0]==11),None)
+    dyn_cnt=dyn[2]//24 if dyn else 0
+    # strings for interesting markers
+    interesting=[]
+    for pat in [b'JNI_OnLoad',b'SSL_read',b'SSL_write',b'ssl_init_wbio_buffer',b'trampoline',b'dlopen',b'dlsym',b'ptrace',b'frida',b'rustls',b'tokio',b'okhttp',b'RbxTransportTls',b'HttpClient',b'sign',b'Signature',b'HMAC',b'sha256']:
+        if pat in d: interesting.append(pat.decode())
+    print(f'{name:32s} dynsym={dyn_cnt:4d} markers={",".join(interesting)}')

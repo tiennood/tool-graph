@@ -1,0 +1,31 @@
+{
+ "name": "libsurface_util_jni.so",
+ "size": 4896,
+ "sha256": "6cb2eac3c68e6a82ce2a5ea5aba86749eb8c609914392e125f6cdfbc208992f8",
+ "export_count": 1,
+ "import_count": 9,
+ "export_categories": {
+  "JNI": 1
+ },
+ "import_categories": {
+  "other": 7,
+  "C++": 2
+ },
+ "jni_exports_sample": [
+  "Java_androidx_camera_core_impl_utils_SurfaceUtil_nativeGetSurfaceInfo"
+ ],
+ "urls_sample": [
+  "https://android.googlesource.com/toolchain/llvm-project"
+ ],
+ "markers": {
+  "has_JNI_OnLoad": 0,
+  "Dobby": 0,
+  "ptrace": 0,
+  "rustc": 0,
+  "imgui": 0,
+  "luau_lifter": 0,
+  "crashpad": 0,
+  "BoringSSL": 0,
+  "zstd": 0
+ }
+}

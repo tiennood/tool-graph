@@ -1,0 +1,8 @@
+﻿# GOAL BLOCKED after rounds 3-9: in-game script execution unresolved
+Same concrete condition persisted >=5 goal rounds:
+- libroblox.so is stripped: only 599 JNI exports/1205 dynsyms, no lua_* symbols; Roblox Luau fork compiles differently from our NDK clang18 Luau 0.751 build so instruction/constant fingerprints (lua_pcall movz #0x1f40; lua_pushcclosurek #0x1f3f0) find no candidates.
+- Found & verified only: luaD_call-like 0x31c0ae8(L, StkId func, nresults, flags); interpreter loop handler 0x31c7328 (safe to read); live lua_State layout top@0x28, base@0x20, ci@0x30, global@0x18; loader helper 0x31bd27c (byte reader; hooking it caused SIGTRAP crash in RBX_Worker_B).
+- Missing: callable luau_load / lua_pushcclosure / lua_pushlstring to create a closure/string on the live lua_State before calling 0x31c0ae8. Manual TValue push only covers numbers (TString/LClosure objects need VM allocation functions).
+- Alternatives assessed & rejected as not immediately viable: patching live Proto bytecode (requires Proto/constant table internals), Delta engine autoexec (none; engine has no autoexec//sdcard/scripts/.lua strings).
+What DOES work API-only (verified): endfu account cookie persisted, app auto DID_LOG_IN endfu (661389872/Hana_Cute), deep link intent roblox://experiences/start?placeId=920587237 -> Joining, Handshake complete, Connection accepted, Loading step Done (Adopt Me); Delta pid 26646 alive. No screenshots/clicks.
+# Unblock options for He: provide Roblox Luau source/binary with symbols matching libroblox build; or allow a different vector (e.g., a known open-source Android executor framework to adapt); or accept login+join as partial.

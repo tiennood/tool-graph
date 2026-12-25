@@ -1,0 +1,8 @@
+﻿# Round 25b (22:56-23:03) - Engine loading investigation
+- gloop.Loader class exists in app APK (classes4.dex) but is NOT loaded by default: after fresh login+join, gloop.Loader.get() returns singleton with activity=ActivitySplash@1f5d96a, but native methods fail: UnsatisfiedLinkError No implementation found for getDownloadUrl()/nativeContext(Context). So libzstd-jni JNI symbols for gloop Loader are NOT registered in this build.
+- Static call Loader.nativeStart(ActivitySplash, inst) returns 0 without crash, no effect (trampoline not loaded, libtrampoline.so not mapped, no logs).
+- Manually Module.load libtrampoline.so: loads, no exports.
+- libzstd-jni in-memory/rodata contains gloop curl paths /tmp/gloop-deps-build/... and luau mentions, but NO "Welcome Back!", "autoexec", "sdcard/Delta", "is_verified", "Scripts Ran", "LOAD UI" strings in mapped libzstd ranges. Delta UI strings/assets in APK assets/gloop/dlt.zip (74 files images+font), assets in /sdcard/Delta/Internals/Assets populated 21:45 (first run). Crash file from 21:49 not re-created on subsequent starts.
+- Antigra docs: engine loads via libtrampoline CrashpadHandlerMain dlopen of libzstd-jni; expected Loader.startLib -> nativeStart triggers; but our manual calls do nothing in 2.750 build. App might require native Hook site (classes2.dex startLaunchGame) not triggered in this environment? Still unresolved.
+- Allowlisted SwiftSolar9g5y works: fresh PoW login saved, Delta DID_LOG_IN SwiftSolar9g5y id 12244916561 persists across reboot. Joined place 1818 multiple times (GameLoaded placeId=1818) on pids 3730, 5315, 8653, 9489. Place 920587237 still captchav2-gated.
+- Autoexecute marker never produced logcat/stdout output. Do not claim executor works yet.

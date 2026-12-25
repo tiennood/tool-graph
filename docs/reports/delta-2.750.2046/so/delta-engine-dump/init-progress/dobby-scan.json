@@ -1,0 +1,24 @@
+{
+ "mods": {
+  "rb": {
+   "name": "libroblox.so",
+   "base": "0x7229708000",
+   "size": 128512000
+  },
+  "en": {
+   "name": "libzstd-jni-1.5.7-6.so",
+   "base": "0x7260f8c000",
+   "size": 19193856
+  }
+ },
+ "roblox": {
+  "label": "roblox",
+  "count": 0,
+  "list": []
+ },
+ "engine": {
+  "label": "engine",
+  "count": 0,
+  "list": []
+ }
+}

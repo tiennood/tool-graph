@@ -1,0 +1,38 @@
+{
+ "name": "libimage_processing_util_jni.so",
+ "size": 32544,
+ "sha256": "f0e4611db0d6b68942d8ba6977519f3dd1cdbffa87b7fc16d8006696ba954af4",
+ "export_count": 8,
+ "import_count": 18,
+ "export_categories": {
+  "JNI": 8
+ },
+ "import_categories": {
+  "other": 16,
+  "C++": 2
+ },
+ "jni_exports_sample": [
+  "Java_androidx_camera_core_ImageProcessingUtil_nativeConvertAndroid420ToABGR",
+  "Java_androidx_camera_core_ImageProcessingUtil_nativeConvertAndroid420ToBitmap",
+  "Java_androidx_camera_core_ImageProcessingUtil_nativeCopyBetweenByteBufferAndBitmap",
+  "Java_androidx_camera_core_ImageProcessingUtil_nativeGetYUVImageVUOff",
+  "Java_androidx_camera_core_ImageProcessingUtil_nativeNewDirectByteBuffer",
+  "Java_androidx_camera_core_ImageProcessingUtil_nativeRotateYUV",
+  "Java_androidx_camera_core_ImageProcessingUtil_nativeShiftPixel",
+  "Java_androidx_camera_core_ImageProcessingUtil_nativeWriteJpegToSurface"
+ ],
+ "urls_sample": [
+  "https://android.googlesource.com/toolchain/llvm-project"
+ ],
+ "markers": {
+  "has_JNI_OnLoad": 0,
+  "Dobby": 0,
+  "ptrace": 0,
+  "rustc": 0,
+  "imgui": 0,
+  "luau_lifter": 0,
+  "crashpad": 0,
+  "BoringSSL": 0,
+  "zstd": 0
+ }
+}
