@@ -2,8 +2,7 @@
 
 This folder is a copy of every text artifact (<2 MB) from the working evidence directory
 `api-re-glue/testdata/delta-2.750.2046/` (gitignored outside this repo): 219 files, ~1.15 MB.
-Large binaries are intentionally excluded and listed with sizes + sha256 prefixes in
-`MANIFEST_EXCLUDED_BINARIES.md`.
+Large binaries (`.so`, `.apk`, `.bin`, `.idsig`, `.pem`, harness executables) are included too — sizes and sha256 prefixes are listed in `MANIFEST_EXCLUDED_BINARIES.md` (file name kept for link stability; the manifest now records included binaries).
 
 ## What is inside
 

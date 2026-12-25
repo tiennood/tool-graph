@@ -1,0 +1,10 @@
+﻿import re, os, struct
+base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+d=open(os.path.join(base,'runtime-dump','rx_0.bin'),'rb').read()
+print('rx_0 size',len(d))
+# ARM64 BL/B detection: look for common function starts? count bti c (0xd503245f) etc
+print('bti c count', d.count(struct.pack('<I',0xd503245f)), 'ret', d.count(struct.pack('<I',0xd65f03c0)))
+# strings in rx_0? should be none mostly
+ss=re.findall(rb'[\x20-\x7e]{8,}', d); print('ascii strings',len(ss), ss[:20])
+# rw dump structure: look for ascii pointers/strings
+r=open(os.path.join(base,'runtime-dump','rw_0.bin'),'rb').read(); print('rw len',len(r)); print('rw strings', [s[:80] for s in re.findall(rb'[\x20-\x7e]{6,}', r)][:20])
