@@ -65,6 +65,11 @@ def main() -> int:
         "/public/redeem/6",
         "/public/expires",
         "KEY_NOT_FOUND",
+        "nerventualken.com/captcha",
+        "0x4AAAAAAEO6tvECK-X4VCvq",
+        "brunhild.challenges.cloudflare.com",
+        "patchright",
+        "CloudflareWARP",
     ):
         assert needle in gtext, f"getkey doc missing {needle!r}"
     for text in (rtext, ntext, dtext, gtext):
