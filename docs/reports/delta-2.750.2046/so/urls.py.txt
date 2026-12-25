@@ -1,5 +1,5 @@
 ﻿import json
 for n in ['libroblox.so','libzstd-jni-1.5.7-6.so','libbacktrace-native.so']:
-    j=json.load(open(rf'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\analysis\{n}.json',encoding='utf-8'))
+    j=json.load(open(rf'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\analysis\{n}.json',encoding='utf-8'))
     print('###',n,'urls',len(j['urls_sample']))
     for u in j['urls_sample'][:25]: print('  ',u[:160])

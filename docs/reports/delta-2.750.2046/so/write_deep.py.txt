@@ -1,5 +1,5 @@
 import os, hashlib, json
-base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+base=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
 bd=open(os.path.join(base,'libzstd-jni-1.5.7-6.so'),'rb').read()
 lb=open(os.path.join(base,'libroblox.so'),'rb').read()
 L=[]

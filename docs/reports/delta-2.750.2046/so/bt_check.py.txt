@@ -1,6 +1,6 @@
 ﻿import re
 for name in ['libbacktrace-native.so','libroblox.so']:
-    p=rf'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\{name}'
+    p=rf'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\{name}'
     d=open(p,'rb').read()
     print('###',name,'size',len(d))
     for pat in [b'backtrace',b'google_breakpad',b'sentry',b'crashpad',b'BoringSSL',b'OpenSSL',b'SSL_read',b'SSL_CTX_new',b'libssl',b'libcrypto',b'curl',b'nghttp2']:

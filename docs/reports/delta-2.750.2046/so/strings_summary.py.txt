@@ -1,6 +1,6 @@
 ﻿import subprocess, json, os, struct, glob
-out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
-nm=r'C:\Users\Tein\AppData\Local\Android\Sdk\ndk\27.0.12077973\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
+out=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+nm=r'%USERPROFILE%\AppData\Local\Android\Sdk\ndk\27.0.12077973\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
 for p in sorted(glob.glob(os.path.join(out,'*.so'))):
     name=os.path.basename(p); d=open(p,'rb').read()
     e_shoff=struct.unpack_from('<Q',d,0x28)[0]; e_shentsize=struct.unpack_from('<H',d,0x3A)[0]; e_shnum=struct.unpack_from('<H',d,0x3C)[0]

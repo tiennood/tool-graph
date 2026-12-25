@@ -7,7 +7,7 @@
   - `--sandbox --max-steps 50000 --eval 'while true do end'` -> rc 7, stderr instruction limit exceeded.
   - `error("boom")` -> rc 7 stderr `executor:1: boom`.
   - stdin `-` -> rc 0 stdout `stdin-ok`.
-- Luau VM stdlib feature test (`luau-feature-test.luau`, 863 B) run normal and `--sandbox`: exit 0 both; output:
+- Luau VM stdlib feature test (`luau-feature-check.luau`, 863 B) run normal and `--sandbox`: exit 0 both; output:
   - string.format/upper/rep: `num=255 hex=ff	ABC	xxx`
   - table.sort/concat: `1,3,5,9`
   - math.floor/max/sqrt: `3	7	4`

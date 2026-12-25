@@ -1,5 +1,5 @@
 import json, glob, os
-base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+base=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
 notes={
 'libroblox.so':'Main Roblox native engine: 597 JNI exports (account/auth/messagebus/call protocol), crashpad, ImGui, zstd, embedded OpenSSL strings, 40 URLs',
 'libbacktrace-native.so':'Backtrace/crashpad + statically linked BoringSSL/OpenSSL (2777 crypto exports incl SSL_read/write/SSL_CTX_new); 10,994 defined dynsyms (not stripped); 10 JNI',

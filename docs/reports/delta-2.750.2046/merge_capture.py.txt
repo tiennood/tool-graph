@@ -1,5 +1,5 @@
 ﻿import json, os
-out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046'
+out=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046'
 a=json.load(open(os.path.join(out,'delta-capture.json'),encoding='utf-8'))
 b=json.load(open(os.path.join(out,'delta-h2-transactions.json'),encoding='utf-8'))
 tx=a['transactions']

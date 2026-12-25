@@ -1,5 +1,5 @@
 ﻿import zipfile, os, hashlib, json
-apk=r'C:\Users\Tein\Downloads\20x12\Delta-2.750.2046-03.apk'; out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+apk=r'%USERPROFILE%\Downloads\20x12\Delta-2.750.2046-03.apk'; out=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
 rows=[]
 with zipfile.ZipFile(apk) as z:
     for i in z.infolist():

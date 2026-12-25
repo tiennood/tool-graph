@@ -1,5 +1,5 @@
 ﻿import struct, os
-base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\runtime-dump'
+base=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\runtime-dump'
 # seg_r_4.bin starts at module offset 0x1178000, contains relocated .data.rel.ro + init_array(0x1200f38..0x12026a8) probably entire r-- region 0x1178000..0x1205000 (577536 bytes). init_array size 0x1770 => 750 pointers?
 b=open(os.path.join(base,'seg_r_4.bin'),'rb').read(); base0=0x1178000
 mod=0x72620c0000

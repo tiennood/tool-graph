@@ -1,5 +1,5 @@
 ﻿import struct
-p=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so'
+p=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so'
 d=open(p,'rb').read(); e_shoff=struct.unpack_from('<Q',d,0x28)[0]; e_shentsize=struct.unpack_from('<H',d,0x3A)[0]; e_shnum=struct.unpack_from('<H',d,0x3C)[0]; e_shstrndx=struct.unpack_from('<H',d,0x3E)[0]
 shstr=struct.unpack_from('<Q',d,e_shoff+e_shstrndx*e_shentsize+0x18)[0]
 for i in range(e_shnum):

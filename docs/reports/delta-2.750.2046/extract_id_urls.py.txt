@@ -1,5 +1,5 @@
 ﻿import re, os, json
-d=open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libroblox.so','rb').read()
+d=open(r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libroblox.so','rb').read()
 urls=set(m.group(0).decode('latin1') for m in re.finditer(rb'https?://[A-Za-z0-9._~:/?&=%,+@#!$*-]{6,220}', d))
 # normalize: keep scheme://host/path?query, strip ids numbers -> placeholder, strip apostrophes/quotes
 cands={}
@@ -19,4 +19,4 @@ for u in urls:
     cands[p2]={'host':host,'path':p2,'sample_query':qs[:120]}
 print('id-bearing url patterns',len(cands))
 for p,v in sorted(cands.items())[:120]: print(v['host'],p)
-json.dump(cands, open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\id-url-patterns.json','w'), indent=1)
+json.dump(cands, open(r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\id-url-patterns.json','w'), indent=1)

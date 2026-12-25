@@ -1,5 +1,5 @@
 ﻿import struct
-p=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libtrampoline.so'
+p=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libtrampoline.so'
 d=open(p,'rb').read(); print(d[:4],len(d))
 for s in [b'libtrampoline',b'JNI_OnLoad',b'Java_',b'dlopen',b'dlsym',b'frida',b'hook',b'ptrace',b'mprotect',b'mmap']:
     print(s,d.count(s))

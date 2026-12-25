@@ -1,5 +1,5 @@
 ﻿import os, struct, hashlib, json
-base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+base=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
 orig=open(os.path.join(base,'libzstd-jni-1.5.7-6.so'),'rb').read()
 dump=os.path.join(base,'runtime-dump')
 # reconstruct hybrid ELF: copy original then overwrite file offsets with runtime bytes for regions (vaddr==file offset for first LOADs? mapping: off614000=vaddr614000, off114e000? vaddr=114de30? range starts 0x114e000 => file offset = vaddr? For .adi section original file offset 0x114de30 vaddr 0x114de30; runtime range 0x114e000 (page aligned), size 172032 = 0x2a000. write into same offset as vaddr (since LOAD mapping vaddr==offset for first segs; verify LOAD: seg2 off 0x614000 vaddr 0x614000 yes; seg .adi within same LOAD)

@@ -1,5 +1,5 @@
 ﻿import re, os, json
-d=open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libroblox.so','rb').read()
+d=open(r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libroblox.so','rb').read()
 urls=sorted(set(m.group(0).decode('latin1').rstrip('.,);\'"') for m in re.finditer(rb'https?://[^\x00-\x20"\'<>]+', d)))
 print('urls',len(urls))
 pat={}

@@ -1,5 +1,5 @@
 ﻿import re, os, hashlib, base64
-base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+base=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
 os.makedirs(os.path.join(base,'extracted'),exist_ok=True)
 d=open(os.path.join(base,'libroblox.so'),'rb').read()
 keys=list(re.finditer(rb'-----BEGIN PUBLIC KEY-----\n[A-Za-z0-9+/=\n]{100,}?-----END PUBLIC KEY-----', d))

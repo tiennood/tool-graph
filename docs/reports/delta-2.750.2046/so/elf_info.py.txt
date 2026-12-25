@@ -1,5 +1,5 @@
 ﻿import struct, glob, os
-for p in sorted(glob.glob(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\*.so')):
+for p in sorted(glob.glob(r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\*.so')):
     d=open(p,'rb').read()
     if d[:4]!=b'\x7fELF': print(os.path.basename(p),'NOT ELF'); continue
     cls=d[4]; e_machine=struct.unpack_from('<H',d,0x12)[0]

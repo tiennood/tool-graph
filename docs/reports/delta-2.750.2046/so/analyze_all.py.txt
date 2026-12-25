@@ -1,6 +1,6 @@
 ﻿import os, glob, struct, subprocess, json, re, hashlib
-out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
-nm=r'C:\Users\Tein\AppData\Local\Android\Sdk\ndk\27.0.12077973\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
+out=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+nm=r'%USERPROFILE%\AppData\Local\Android\Sdk\ndk\27.0.12077973\toolchains\llvm\prebuilt\windows-x86_64\bin\llvm-nm.exe'
 os.makedirs(os.path.join(out,'analysis'),exist_ok=True)
 summary=[]
 for p in sorted(glob.glob(os.path.join(out,'*.so'))):

@@ -1,5 +1,5 @@
 ﻿import re, os, struct
-base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+base=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
 d=open(os.path.join(base,'runtime-dump','rx_0.bin'),'rb').read()
 print('rx_0 size',len(d))
 # ARM64 BL/B detection: look for common function starts? count bti c (0xd503245f) etc

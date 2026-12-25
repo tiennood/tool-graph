@@ -1,6 +1,6 @@
 ﻿import struct, shutil, os
-src=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump\libzstd-runtime-reconstructed.so'
-out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump\libzstd-runtime-inert.so'
+src=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump\libzstd-runtime-reconstructed.so'
+out=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump\libzstd-runtime-inert.so'
 d=bytearray(open(src,'rb').read())
 # parse section headers to find .dynamic
 e_shoff=struct.unpack_from('<Q',d,0x28)[0]; e_shentsize=struct.unpack_from('<H',d,0x3A)[0]; e_shnum=struct.unpack_from('<H',d,0x3C)[0]; e_shstrndx=struct.unpack_from('<H',d,0x3E)[0]

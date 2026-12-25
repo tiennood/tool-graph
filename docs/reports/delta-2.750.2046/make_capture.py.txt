@@ -1,5 +1,5 @@
 ﻿import json, base64, re, struct, gzip, zlib, os, hashlib
-out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046'
+out=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046'
 raw=json.load(open(os.path.join(out,'frida-https-plaintext-raw.json'),encoding='utf-8'))
 tx=[]; seq=0
 def parse_http1(buf):

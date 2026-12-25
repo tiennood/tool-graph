@@ -1,5 +1,5 @@
 ﻿import os,glob,subprocess
-out=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
+out=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so'
 # inspect trampoline/libzstd/libbacktrace exports of interest, and check stripped/dwarf for all
 for name in ['libtrampoline.so','libzstd-jni-1.5.7-6.so','libbacktrace-native.so']:
     p=os.path.join(out,name)

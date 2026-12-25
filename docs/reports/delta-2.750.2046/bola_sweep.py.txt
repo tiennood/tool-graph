@@ -32,5 +32,5 @@ for group,host,paths in cands:
         if flag: print(f'    other={out["other"][1][:120]}')
         res.append({'group':group,'url':host+p,'owner':out['owner'],'other':out['other'],'flag':flag})
         time.sleep(0.15)
-json.dump(res, open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\bola-sweep-probe.json','w',encoding='utf-8'), ensure_ascii=False, indent=1)
+json.dump(res, open(r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\bola-sweep-probe.json','w',encoding='utf-8'), ensure_ascii=False, indent=1)
 print('probed',len(res))

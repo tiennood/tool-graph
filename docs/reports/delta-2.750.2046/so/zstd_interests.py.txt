@@ -1,5 +1,5 @@
 ﻿import re, os
-p=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so'
+p=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so'
 d=open(p,'rb').read()
 strings=re.findall(rb'[\x20-\x7e]{8,}', d)
 def find(pat, n=8):

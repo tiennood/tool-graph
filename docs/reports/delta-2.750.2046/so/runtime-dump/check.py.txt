@@ -1,6 +1,6 @@
 ﻿import re, math, collections, os, hashlib
-base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\runtime-dump'
-orig=open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so','rb').read()
+base=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\runtime-dump'
+orig=open(r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libzstd-jni-1.5.7-6.so','rb').read()
 o_data=orig[0x614000:0x614000+11771440]
 d=open(os.path.join(base,'rx_0.bin'),'rb').read()
 print('lens',len(o_data),len(d),'identical',o_data==d)

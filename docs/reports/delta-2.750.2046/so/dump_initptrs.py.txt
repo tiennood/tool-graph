@@ -1,5 +1,5 @@
 ﻿import struct, os, json
-base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\runtime-dump'; b=open(os.path.join(base,'seg_r_4.bin'),'rb').read(); mod=0x72620c0000
+base=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\runtime-dump'; b=open(os.path.join(base,'seg_r_4.bin'),'rb').read(); mod=0x72620c0000
 ptrs=struct.unpack_from('<750Q',b,0x1200f38-0x1178000); offs=[p-mod for p in ptrs if p>=mod]
-json.dump({'init_array_count':len(offs),'module_offsets':[hex(x) for x in offs]}, open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump\init-array-pointers.json','w'), indent=1)
+json.dump({'init_array_count':len(offs),'module_offsets':[hex(x) for x in offs]}, open(r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump\init-array-pointers.json','w'), indent=1)
 print('wrote',len(offs),'first',[hex(x) for x in offs[:8]])

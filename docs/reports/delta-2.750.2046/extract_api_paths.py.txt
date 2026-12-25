@@ -1,5 +1,5 @@
 ﻿import re, os, json
-d=open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libroblox.so','rb').read()
+d=open(r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\libroblox.so','rb').read()
 ss=[s.decode('latin1') for s in re.findall(rb'[\x20-\x7e]{6,}', d)]
 pats=set()
 for s in ss:

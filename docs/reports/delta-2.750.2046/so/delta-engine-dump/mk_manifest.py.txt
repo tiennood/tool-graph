@@ -1,5 +1,5 @@
 ﻿import os, hashlib, json
-base=r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump'
+base=r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\delta-engine-dump'
 rows=[]
 for p in sorted(os.listdir(base)):
     if p.endswith('.bin') or p.endswith('.so'):

@@ -1,5 +1,5 @@
 ﻿import re, os
-d=open(r'C:\Users\Tein\Downloads\api-re-glue\testdata\delta-2.750.2046\so\runtime-dump\ro_1.bin','rb').read()
+d=open(r'%USERPROFILE%\Downloads\api-re-glue\testdata\delta-2.750.2046\so\runtime-dump\ro_1.bin','rb').read()
 print('len',len(d))
 for pat in [b'luau-lifter',b'DobbyHook',b'ImGui',b'imgui',b'evaluateExpression',b'gate',b'key',b'verify',b'license',b'https://',b'key-check',b'KEY_UPDATE_ERROR',b'roblox',b'roblox.com']:
     print(pat, d.count(pat))

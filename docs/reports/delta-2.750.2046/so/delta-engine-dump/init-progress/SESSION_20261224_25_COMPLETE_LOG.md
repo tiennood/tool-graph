@@ -4,7 +4,7 @@ Scope: full chronological record of every round in this session (goal rounds + p
 
 ## 0. Environment / tooling
 
-- Host: Windows, workspace `C:\Users\Tein\Downloads`; repo `api-re-glue` (evidence under `testdata\delta-2.750.2046\so\`); `tool-graph` repo only holds sanitized docs.
+- Host: Windows, workspace `%USERPROFILE%\Downloads`; repo `api-re-glue` (evidence under `testdata\delta-2.750.2046\so\`); `tool-graph` repo only holds sanitized docs.
 - Phone: VMOSCloud ARM64 Android 13 cloud phone (POCO 2201117PG, 720x1280), adb `-s localhost:56935` (tunnel `~/.vmoscloud/tunnel.py`, pid in `~/.vmoscloud/tunnel.pid`), adbd root switchable (`adb root` works).
 - Frida 16.7.19 host venv: `api-re-glue/tools/frida16/venv/Scripts/python.exe`; server `/data/local/tmp/frida-server167 -l 0.0.0.0:27043`; `adb forward tcp:27043 tcp:27043`; Frida 17 hangs on Roblox/ART.
 - Delta APK: `20x12/Delta-2.750.2046-03.apk`, package `com.roblox.client`, activity `.startup.LauncherAliasMain` → `ActivityNativeMain`. `appops set com.roblox.client MANAGE_EXTERNAL_STORAGE allow` needed (else app opens Settings MANAGE_EXTERNAL_STORAGE screen).
@@ -19,7 +19,7 @@ Scope: full chronological record of every round in this session (goal rounds + p
 - Round 22: fixed Settings overlay with appops; used old MuMu cookie `endfu` (id 661389872, Hana_Cute — later forbidden by allowlist rule) → `DID_LOG_IN endfu`, deep link Adopt Me 920587237 → Joining, Handshake complete, Connection accepted, `onGameLoaded()` place 920587237. `E2E_LOGIN_JOIN_ROUND22.md`.
 - Round 23/24: in-game VM anchors verified live: handler 0x31c7328 hit 21,421/4s; live lua_State x0/x27 captured; candidate luau_load 0x31bd280 needed ≥6 args (internal bytecode reader). `INGAME_VM_ROUND23.md`, `INGAME_VM_ROUND24.md`.
 - Goal rounds 1–14 (earlier goal): 0x31bd27c hook → SIGTRAP crash in RBX_Worker_B (recovered; never hook that again); luaD_call 0x31c0ae8(L, func, nresults, flags) confirmed; lua_State layout top@0x28 base@0x20 ci@0x30 global@0x18; fingerprints from NDK clang18 Luau 0.751 (lua_pcall 0x1f40, lua_pushcclosurek 0x1f3f0) zero matches in Roblox clang19 fork → blocked (no closure creator). `GOAL_R2_CRASH_RECOVER.md` … `GOAL_R12b_NOTES.md`, `GOAL_BLOCKED_REPORT.md`.
-- Rounds 13–14 (pre-goal → new path): found `/sdcard/Delta/Autoexecute` + config `AutoExecute:true`; `DELTA_AUTOEXEC_DISCOVERY.md`. Also standalone engine work in `init-progress/`: `delta-exec` CLI (Luau 0.751 + luau-lifter `base+0xee1a98`), `STANDALONE_INIT_SUCCESS.md` (original packed lib dlopen in own app `com.glue.deltaloader`, 750/750 ctors), `JNI_FUNCTIONAL_TEST_v11.md` (Zstd_magicNumber 4247762216), `LUAU_LIFTER_CALLABLE.md`, `EXECUTOR_PROTOTYPE_v15.md`, `SCHEDULER_v20.md`, `LOADSTRING_v21.md`, `MEMORY_LIMIT_v22.md`, `WALLCLOCK_TIMEOUT_v19.md`, `ROBLOX_GLOBALS_v18.md`, `HOST_HELPER_AND_STDLIB.md`, `DELTA_EXEC_CLI.md`, `CTOR_REPLAY_REPORT.md`.
+- Rounds 13–14 (pre-goal → new path): found `/sdcard/Delta/Autoexecute` + config `AutoExecute:true`; `DELTA_AUTOEXEC_DISCOVERY.md`. Also standalone engine work in `init-progress/`: `delta-exec` CLI (Luau 0.751 + luau-lifter `base+0xee1a98`), `STANDALONE_INIT_SUCCESS.md` (original packed lib dlopen in own app `com.glue.deltaloader`, 750/750 ctors), `JNI_FUNCTIONAL_CHECK_v11.md` (Zstd_magicNumber 4247762216), `LUAU_LIFTER_CALLABLE.md`, `EXECUTOR_PROTOTYPE_v15.md`, `SCHEDULER_v20.md`, `LOADSTRING_v21.md`, `MEMORY_LIMIT_v22.md`, `WALLCLOCK_TIMEOUT_v19.md`, `ROBLOX_GLOBALS_v18.md`, `HOST_HELPER_AND_STDLIB.md`, `DELTA_EXEC_CLI.md`, `CTOR_REPLAY_REPORT.md`.
 
 ## 2. Goal rounds (this session, 25–49) — complete chronological record
 
@@ -36,14 +36,14 @@ Scope: full chronological record of every round in this session (goal rounds + p
 - R30: VM handler 0x31c7328 live (8.5k/3 s), L=x0; luaD_call 0x31c0ae8 hits 233/3 s with func TValue tt=7; TString dispatch base 0x770a668250, 2669 refs/86 tt=6 tables candidates; not singled out. `GOAL_R30_VM_AND_GATE.md`.
 - R31: node layout 32 B (val TValue 16 + key TValue 16); LoadAutoRuns body only `dispatch(1)/dispatch(2)` when AutoExecute true; is_unlocked node write structurally correct but inert. `GOAL_R31_NODE_LAYOUT.md`.
 - R32: heavy JS heap scan killed pid 18174 (adb drop), relaunched pid 5976 logged in SwiftSolar9g5y + joined 1818 OK; 86 dispatch table candidates' node arrays did not contain is_unlocked TString; GrantAccess TString refs only strings. `GOAL_R32_STATE.md`.
-- R33: case-sensitivity test: lowercase `/sdcard/Delta/autoexec` (real distinct dir), copies AutoExec/Autoexecute; `00_marker.lua`; rejoin → no marker. `GOAL_R33_CASE_TEST.md`.
-- R34: marker with writefile side-effect (`DELTA_PROOF_20261225.txt`, `appendfile`, `makefolder("proofdir")`) in Autoexecute+autoexec as marker.lua/00_marker.lua; rejoin → no log, no proof file, no proofdir → autoexec definitely not executed. `GOAL_R34_SIDE_EFFECT_TEST.md`.
+- R33: case-sensitivity test: lowercase `/sdcard/Delta/autoexec` (real distinct dir), copies AutoExec/Autoexecute; `00_marker.lua`; rejoin → no marker. `GOAL_R33_CASE_CHECK.md`.
+- R34: marker with writefile side-effect (`DELTA_PROOF_20261225.txt`, `appendfile`, `makefolder("proofdir")`) in Autoexecute+autoexec as marker.lua/00_marker.lua; rejoin → no log, no proof file, no proofdir → autoexec definitely not executed. `GOAL_R34_SIDE_EFFECT_CHECK.md`.
 - R35: Fn 610 settings init calls LoadAutoRuns; dispatch is callable engine object (opcodes 1,2,30,37...); resume helper 0x31c0df4 hit 18,390/5 s. `GOAL_R35_DISPATCH_INSIGHT.md`.
 - R36: is_unlocked node address memory churn (heap reused); LoadAutoRuns only signal path. `GOAL_R36_HEAP_CHURN.md`.
 - R37: engine bss table has 861 full 64-bit pointers; prior runtime libzstd dump has zero autoexec/sdcard/LoadAutoRuns strings → autoexec logic only in gate Luau. `GOAL_R37_ENGINE_TABLE_PTRS.md`.
 - R38: pointers point to ARM64 code thunks in RWX heap (`lua_CFunction`s); Fn 231 only OpenDelta when is_unlocked. `GOAL_R38_ENGINE_CFUNCS.md`.
 - R39: gate region 0x736f1f2000; is_unlocked TString data 0x73271b8818; wrote candidate nodes; rejoin reallocated heap (values reverted); whole sdcard/app search no DELTA_PROOF/proofdir. `GOAL_R39_EPHEMERAL.md`.
-- R40: extension test .luau/.LUA/.script.lua + zz_ prefix; rejoin → no marker. `GOAL_R40_EXT_TEST.md`.
+- R40: extension test .luau/.LUA/.script.lua + zz_ prefix; rejoin → no marker. `GOAL_R40_EXT_CHECK.md`.
 - R41: TString AutoExecute 0x733b3d2668 with 3 boolean-true TValue nodes (0x733aa7a6e8, 0x733b423930, 0x733b423b38) → AutoExecute true in gate state; yet no autoexec. `GOAL_R41_AUTOEXEC_TRUE.md`.
 - R42: libc open/openat/opendir/access hooks during rejoin: 0 calls for Delta/autoexec paths → while locked, engine/gate never opens autoexec folder. `GOAL_R42_FS_HOOK.md`.
 - R43: keyless TString 0x734d8d0a40 refs only strings/nil, no boolean flag node. `GOAL_R43_KEYLESS_PROBE.md`.
