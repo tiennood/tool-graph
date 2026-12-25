@@ -51,6 +51,15 @@ def main() -> int:
         "0x735af1f1e0",
         "RedeemKey",
         "SESSION_20261224_25_COMPLETE_LOG.md",
+        "END_TO_END.md",
+        "ACCOUNTS_AND_BOLA.md",
+        "SURVEY.md",
+        "DEEP_DIVE.md",
+        "5f0aa8d9cb8c2818e8e625d0d81e2b307ce21d2394d4f51349e2a7d9d9a41752",
+        "libroblox-rsa-pubkey",
+        "SignatureGuard",
+        "IntegrityCheckedProcessor",
+        "across-all-5",
     ):
         assert needle in dtext, f"deep notes missing {needle!r}"
     gtext = getkey.read_text(encoding="utf-8")
